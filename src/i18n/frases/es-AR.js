@@ -4466,4 +4466,6 @@ export default {
     "No grupo Wellhub / Gympass": "En el grupo Wellhub / Gympass",
     "Não dá para puxar este aluno": "No se puede sumar a este socio",
     "Não dá para puxar": "No se puede sumar",
+    "Dashboard → Relatórios": "Dashboard → Informes",
+    "O Chrome escondeu a pergunta. Abra o Chrome (o ícone do Chrome, não o do Vendas) → 3 pontinhos → Configurações → Configurações do site → Notificações → desligue \"Usar mensagens mais discretas\" e NÃO escolha \"Não permitir\". Feche o app Vendas, abra de novo e toque em \"Ativar avisos\".": "Chrome escondió la pregunta. Abrí Chrome (el ícono de Chrome, no el de Vendas) → 3 puntitos → Configuración → Configuración del sitio → Notificaciones → desactivá \"Usar mensajes más discretos\" y NO elijas \"No permitir\". Cerrá la app Vendas, abrila de nuevo y tocá \"Activar avisos\".",
 };

@@ -4466,4 +4466,6 @@ export default {
     "No grupo Wellhub / Gympass": "In the Wellhub / Gympass group",
     "Não dá para puxar este aluno": "This member cannot be pulled",
     "Não dá para puxar": "Cannot pull",
+    "Dashboard → Relatórios": "Dashboard → Reports",
+    "O Chrome escondeu a pergunta. Abra o Chrome (o ícone do Chrome, não o do Vendas) → 3 pontinhos → Configurações → Configurações do site → Notificações → desligue \"Usar mensagens mais discretas\" e NÃO escolha \"Não permitir\". Feche o app Vendas, abra de novo e toque em \"Ativar avisos\".": "Chrome hid the prompt. Open Chrome (the Chrome icon, not Vendas) → 3 dots → Settings → Site settings → Notifications → turn off \"Use quieter messaging\" and do NOT choose \"Don't allow\". Close the Vendas app, open it again and tap \"Enable notifications\".",
 };

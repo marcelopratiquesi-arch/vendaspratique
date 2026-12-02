@@ -15,6 +15,7 @@ self.addEventListener('push', (e) => {
         body: d.texto || '',
         icon: '/icons/icon-192.png',
         badge: '/icons/badge-96.png', // desenho branco sem fundo (barra do Android)
+        vibrate: [200, 100, 200], // o Android pode ignorar (vale a configuração do aparelho); o som é o do celular
         data: { link: d.link || '/' },
     }));
 });

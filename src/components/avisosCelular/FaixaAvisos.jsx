@@ -68,7 +68,7 @@ export default function FaixaAvisos({ papelReal }) {
                     <span className="block mt-1.5 rounded-lg bg-white/15 px-2 py-1.5">
                         ⚠️ {tx(problema)}{' '}
                         {problema === ERRO_PERGUNTA_NAO_APARECEU
-                            ? tx('Libere à mão: Configurações do celular → Apps → Vendas → Notificações → Permitir. Depois volte aqui e toque em "Ativar avisos" de novo.')
+                            ? tx('O Chrome escondeu a pergunta. Abra o Chrome (o ícone do Chrome, não o do Vendas) → 3 pontinhos → Configurações → Configurações do site → Notificações → desligue "Usar mensagens mais discretas" e NÃO escolha "Não permitir". Feche o app Vendas, abra de novo e toque em "Ativar avisos".')
                             : tx('Toque em "Ativar avisos" de novo. Se repetir, mande um print para o Admin.')}
                     </span>
                 )}
