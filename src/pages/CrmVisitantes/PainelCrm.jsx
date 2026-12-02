@@ -1,3 +1,4 @@
+import NaCamadaDoApp from '../../components/NaCamadaDoApp.jsx';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { supabase } from '../../supabaseClient.js';
 import { Loader2, AlertTriangle, Send, X, Copy, ArrowUp, ArrowDown, Moon, Sun, Clock3, MessageCircle, PhoneOff, Building2, ChevronDown, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
@@ -581,7 +582,7 @@ const PainelCrm = ({
             )}
 
             {mensagem !== null && (
-                <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4" onClick={() => setMensagem(null)}>
+                <NaCamadaDoApp><div className="fixed inset-0 z-[73] bg-slate-900/50 flex items-center justify-center p-4" onClick={() => setMensagem(null)}>
                     <div className="bg-white rounded-2xl shadow-xl w-[min(560px,100%)] max-h-[90dvh] overflow-y-auto p-4 md:p-5 space-y-3 dark:bg-slate-900" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-between">
                             <h3 className="text-[13px] font-black uppercase tracking-widest text-slate-800 dark:text-white">{tx('Cobrança do dia')}</h3>
@@ -593,7 +594,7 @@ const PainelCrm = ({
                             <button type="button" onClick={() => abrirNoWhatsApp('', mensagem)} className="h-10 max-md:h-12 justify-center text-center px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black uppercase tracking-widest flex items-center gap-2"><Send className="w-4 h-4" />{tx('Enviar no WhatsApp')}</button>
                         </div>
                     </div>
-                </div>
+                </div></NaCamadaDoApp>
             )}
 
             {erro && (

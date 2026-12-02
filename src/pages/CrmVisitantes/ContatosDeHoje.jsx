@@ -1,3 +1,4 @@
+import NaCamadaDoApp from '../../components/NaCamadaDoApp.jsx';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { CalendarCheck, X, MessageCircle, Loader2, Cake, UserCheck, Repeat, PenSquare, Ban, AlarmClock, PhoneCall } from 'lucide-react';
 import { JanelaNaoContatar, JanelaJustificativa } from './JanelasContato';
@@ -179,8 +180,8 @@ const ContatosDeHoje = ({ unidade, operador, leads = [], usuarioLogado, aberto, 
 
     if (!aberto) return null;
 
-    return (
-        <div className={embutido ? '' : 'fixed inset-0 z-[150] bg-slate-900/60 backdrop-blur-sm flex items-start justify-center p-3 md:p-8 overflow-y-auto animate-[fadeIn_0.15s_ease-out]'} onMouseDown={embutido ? undefined : (e) => { if (e.target === e.currentTarget) onFechar(); }}>
+    const conteudo = (
+        <div className={embutido ? '' : 'fixed inset-0 z-[72] bg-slate-900/60 backdrop-blur-sm flex items-start justify-center p-3 md:p-8 overflow-y-auto animate-[fadeIn_0.15s_ease-out]'} onMouseDown={embutido ? undefined : (e) => { if (e.target === e.currentTarget) onFechar(); }}>
             <div className={embutido ? 'w-full bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden' : 'w-full max-w-3xl bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 my-auto overflow-hidden'}>
                 <div className={`${embutido ? 'px-3 md:px-4 py-3' : 'px-3 md:px-6 py-3 md:py-5'} border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3`}>
                     <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -277,6 +278,7 @@ const ContatosDeHoje = ({ unidade, operador, leads = [], usuarioLogado, aberto, 
             )}
         </div>
     );
+    return embutido ? conteudo : <NaCamadaDoApp>{conteudo}</NaCamadaDoApp>;
 };
 
 export default ContatosDeHoje;

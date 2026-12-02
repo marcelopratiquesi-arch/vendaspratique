@@ -1,3 +1,4 @@
+import NaCamadaDoApp from '../../components/NaCamadaDoApp.jsx';
 import React, { useState, useEffect, useRef } from 'react';
 import { formatarDataHora, STATUS_TOKENS, COLUNAS_TELA, faseNaTela, estaEmEspera, dataDoLead, mesmoNome, contarPessoasDaMeta, abrirNoWhatsApp, destinoWhatsApp, definirDestinoWhatsApp, podeEscolherDestinoWhatsApp, situacaoProximoContato, formatarDiaCurto, gerarTextoWhatsApp, chaveMensagemDoLead, podeEditarMensagensProntas, textoMensagemEnviada, rotuloMensagemDoLead, dataLocalISO, diasParado, DIAS_PARADO_VERMELHO, ehVisitanteRecepcao, dataDaVisita } from './utils';
 import { carregarResumoDoDia } from './contatosFeitos';
@@ -266,7 +267,7 @@ const Modais = ({
             )}
 
             {modalWpp.show && modalWpp.lead && (
-                <div className="fixed inset-0 z-[250] pointer-events-none flex items-center justify-center p-4 max-md:p-0 max-md:items-start">
+                <NaCamadaDoApp><div className="fixed inset-0 z-[75] pointer-events-none flex items-center justify-center p-4 max-md:p-0 max-md:items-start">
                     <div className="max-md:w-full! max-md:h-[calc(100dvh-var(--faixa-instalar))]! max-md:max-h-none! max-md:min-h-0! max-md:rounded-none! max-md:border-0! max-md:transform-none! max-md:resize-none! relative bg-white dark:bg-slate-900 rounded-3xl shadow-[0_15px_50px_rgba(0,0,0,0.2)] flex flex-col border border-slate-300 dark:border-slate-700 pointer-events-auto overflow-hidden animate-[zoomIn_0.2s_ease-out]" style={{ width: 'min(550px, 100%)', minHeight: 'min(500px, 85vh)', maxHeight: '90vh', transform: `translate(${posWpp.x}px, ${posWpp.y}px)`, resize: 'both', overflow: 'hidden' }}>
                         <div onMouseDown={handleMouseDownWpp} className="p-3 md:p-5 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-800/60 cursor-move hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors shrink-0">
                             <h3 className="font-black text-slate-800 dark:text-white text-sm uppercase tracking-widest flex items-center gap-2 pointer-events-none">
@@ -323,14 +324,14 @@ const Modais = ({
                             </button>
                         </div>
                     </div>
-                </div>
+                </div></NaCamadaDoApp>
             )}
 
             {/* ==========================================
                 2. MODAL: FICHA COMPLETA DO LEAD (Aumentado para 1100x650)
                 ========================================== */}
             {modalDetalhe.show && modalDetalhe.lead && (
-                <div className="fixed inset-0 z-[200] pointer-events-none flex items-center justify-center p-4 lg:p-10 max-md:p-0 max-md:items-start">
+                <NaCamadaDoApp><div className="fixed inset-0 z-[74] pointer-events-none flex items-center justify-center p-4 lg:p-10 max-md:p-0 max-md:items-start">
                     <div className="max-md:w-full! max-md:h-[calc(100dvh-var(--faixa-instalar))]! max-md:max-h-none! max-md:min-h-0! max-md:rounded-none! max-md:border-0! max-md:transform-none! max-md:resize-none! relative bg-white dark:bg-slate-900 rounded-[2rem] shadow-[0_20px_60px_rgba(0,0,0,0.4)] flex flex-col pointer-events-auto border-2 border-slate-300 dark:border-slate-700 overflow-hidden animate-[scaleIn_0.2s_ease-out]" style={{ width: 'min(1100px, 100%)', minHeight: 'min(650px, 85vh)', maxHeight: '90vh', transform: `translate(${posDetalhe.x}px, ${posDetalhe.y}px)`, resize: 'both', overflow: 'hidden' }}>
                         
                         {/* CABEÇALHO ARRASTÁVEL ESCURO */}
@@ -520,14 +521,14 @@ const Modais = ({
                             </div>
                         </div>
                     </div>
-                </div>
+                </div></NaCamadaDoApp>
             )}
 
             {/* ==========================================
                 3. MODAL: RELATÓRIO DO DIA (FECHAMENTO)
                 ========================================== */}
             {mostrarRelatorio && (
-                <div className="fixed inset-0 z-[300] pointer-events-none flex items-center justify-center p-4 max-md:p-0 max-md:items-start">
+                <NaCamadaDoApp><div className="fixed inset-0 z-[77] pointer-events-none flex items-center justify-center p-4 max-md:p-0 max-md:items-start">
                     <div
                         className="max-md:w-full! max-md:h-[calc(100dvh-var(--faixa-instalar))]! max-md:max-h-none! max-md:min-h-0! max-md:rounded-none! max-md:border-0! max-md:transform-none! max-md:resize-none! relative bg-white dark:bg-slate-900 rounded-3xl shadow-[0_15px_50px_rgba(0,0,0,0.2)] flex flex-col pointer-events-auto border border-slate-300 dark:border-slate-700 overflow-hidden animate-[zoomIn_0.2s_ease-out]" 
                         style={{ 
@@ -582,7 +583,7 @@ const Modais = ({
                             </div>
                         </div>
                     </div>
-                </div>
+                </div></NaCamadaDoApp>
             )}
         </>
     );

@@ -1,3 +1,4 @@
+import NaCamadaDoApp from '../../components/NaCamadaDoApp.jsx';
 import React, { useEffect, useState } from 'react';
 import {
     ArrowLeft, ArrowRight, FileText, Target, Activity, CheckCircle2, Briefcase, MessageCircleOff, BarChart3, History,
@@ -70,7 +71,7 @@ const FichaRecepcionista = ({ recepcionista, linha, acoes = [], leadPorId, perio
     const ABAS = [['resultado', tx('Resultado do período'), BarChart3], ['acoes', tx('Últimas ações'), History]];
 
     return (
-        <div className="fixed inset-0 z-[200] bg-slate-900/60 backdrop-blur-sm flex items-start justify-center p-3 md:p-8 overflow-y-auto animate-[fadeIn_0.15s_ease-out]" onMouseDown={(e) => { if (e.target === e.currentTarget) onFechar(); }}>
+        <NaCamadaDoApp><div className="fixed inset-0 z-[74] bg-slate-900/60 backdrop-blur-sm flex items-start justify-center p-3 md:p-8 overflow-y-auto animate-[fadeIn_0.15s_ease-out]" onMouseDown={(e) => { if (e.target === e.currentTarget) onFechar(); }}>
             <div className="w-full min-w-0 max-w-6xl my-auto bg-[#F8FAFC] dark:bg-slate-950 rounded-[20px] p-4 md:p-6 flex flex-col shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="titulo-ficha-recepcionista">
 
                 <div className="mb-5 flex items-center">
@@ -219,7 +220,7 @@ const FichaRecepcionista = ({ recepcionista, linha, acoes = [], leadPorId, perio
                     )}
                 </div>
             </div>
-        </div>
+        </div></NaCamadaDoApp>
     );
 };
 

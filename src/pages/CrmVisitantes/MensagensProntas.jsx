@@ -1,3 +1,4 @@
+import NaCamadaDoApp from '../../components/NaCamadaDoApp.jsx';
 import React, { useState, useMemo } from 'react';
 import { X, Save, Loader2, RotateCcw, RefreshCw, Info } from 'lucide-react';
 import { salvarMensagemPronta } from './contatosFeitos';
@@ -43,7 +44,7 @@ const MensagensProntas = ({ mensagens, usuarioLogado, onFechar, onSalvo, chaveIn
     };
 
     return (
-        <div className="fixed inset-0 z-[260] bg-slate-900/60 backdrop-blur-sm flex items-start justify-center p-3 md:p-8 overflow-y-auto" onMouseDown={(e) => { if (e.target === e.currentTarget) onFechar(); }}>
+        <NaCamadaDoApp><div className="fixed inset-0 z-[76] bg-slate-900/60 backdrop-blur-sm flex items-start justify-center p-3 md:p-8 overflow-y-auto" onMouseDown={(e) => { if (e.target === e.currentTarget) onFechar(); }}>
             <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 my-auto overflow-hidden" style={{ width: 'min(980px, 100%)' }}>
                 <div className="px-4 md:px-6 py-3 md:py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
                     <div className="min-w-0">
@@ -105,7 +106,7 @@ const MensagensProntas = ({ mensagens, usuarioLogado, onFechar, onSalvo, chaveIn
                     </button>
                 </div>
             </div>
-        </div>
+        </div></NaCamadaDoApp>
     );
 };
 

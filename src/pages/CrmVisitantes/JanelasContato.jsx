@@ -1,3 +1,4 @@
+import NaCamadaDoApp from '../../components/NaCamadaDoApp.jsx';
 import React, { useState } from 'react';
 import { X, Loader2, Ban, CheckCircle2, Snowflake, CalendarClock } from 'lucide-react';
 import { MOTIVOS_NAO_CONTATAR, JUSTIFICATIVAS_SEM_WHATSAPP, MOTIVOS_PERDA, PREFIXO_MOTIVO_OUTRO, diaISO, formatarDiaCurto } from './utils';
@@ -15,7 +16,7 @@ import { tx } from '../../i18n/traduzir.js';
 
 // semFechar: a janela só sai pelos botões dela (usado depois de um contato, para a data não ficar esquecida)
 const Moldura = ({ titulo, subtitulo, icone: Icone, cor, onFechar, children, semFechar = false }) => (
-    <div className="fixed inset-0 z-[260] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4" onMouseDown={(e) => { if (!semFechar && e.target === e.currentTarget) onFechar(); }}>
+    <NaCamadaDoApp><div className="fixed inset-0 z-[76] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4" onMouseDown={(e) => { if (!semFechar && e.target === e.currentTarget) onFechar(); }}>
         <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800">
             <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
@@ -29,7 +30,7 @@ const Moldura = ({ titulo, subtitulo, icone: Icone, cor, onFechar, children, sem
             </div>
             {children}
         </div>
-    </div>
+    </div></NaCamadaDoApp>
 );
 
 const EscolhaComOutro = ({ opcoes, valor, setValor, outro, setOutro }) => (

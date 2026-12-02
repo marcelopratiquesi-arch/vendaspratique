@@ -1,3 +1,4 @@
+import NaCamadaDoApp from '../../components/NaCamadaDoApp.jsx';
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../../supabaseClient.js';
 import { Loader2, ArrowLeft, UserX } from 'lucide-react';
@@ -58,7 +59,7 @@ const FichaAlunoPopup = ({ contato, usuarioLogado, onFechar, rotuloVoltar = "Vol
     }, [onFechar, editando]);
 
     return (
-        <div className="fixed inset-0 z-[200] bg-slate-900/60 backdrop-blur-sm flex items-start justify-center p-3 md:p-8 overflow-y-auto animate-[fadeIn_0.15s_ease-out]" onMouseDown={(e) => { if (e.target === e.currentTarget) onFechar(); }}>
+        <NaCamadaDoApp><div className="fixed inset-0 z-[74] bg-slate-900/60 backdrop-blur-sm flex items-start justify-center p-3 md:p-8 overflow-y-auto animate-[fadeIn_0.15s_ease-out]" onMouseDown={(e) => { if (e.target === e.currentTarget) onFechar(); }}>
             <div className="w-full max-w-6xl my-auto">
                 {carregando ? (
                     <div className="bg-white dark:bg-slate-900 rounded-2xl p-16 flex flex-col items-center justify-center">
@@ -101,7 +102,7 @@ const FichaAlunoPopup = ({ contato, usuarioLogado, onFechar, rotuloVoltar = "Vol
                     unidadeDestino={usuarioLogado?.unidade && usuarioLogado.unidade !== 'TODAS' ? usuarioLogado.unidade : undefined}
                 />
             )}
-        </div>
+        </div></NaCamadaDoApp>
     );
 };
 
