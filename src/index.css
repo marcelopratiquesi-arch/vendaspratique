@@ -51,7 +51,7 @@ body {
    CELULAR (26/11/2026, projeto "todas as telas no celular", decisão do dono)
    Tudo aqui só vale com a tela até 767px: o computador não muda.
    ========================================================================== */
-:root { --faixa-instalar: 0px; } /* altura da faixa "Instale o app" (BotaoInstalar grava quando aparece) */
+:root { --cartoes-canto: 0px; --faixa-instalar: 0px; } /* altura da faixa "Instale o app" (BotaoInstalar grava quando aparece) */
 
 @media (max-width: 767px) {
   /* iPhone dá zoom sozinho ao tocar em campo com letra menor que 16px */

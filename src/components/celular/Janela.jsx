@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
 import { tx } from '../../i18n/traduzir.js';
+import NaCamadaDoApp from '../NaCamadaDoApp.jsx';
 
 // ==========================================
 // JANELA PADRÃO (26/11/2026, projeto celular)
@@ -23,7 +24,9 @@ const Janela = ({
     }, [onFechar]);
 
     const baixo = modoCelular === 'baixo';
+    // Desenhada na caixa do app, fora do <main>: lá dentro a barra do topo ficava por cima do título e do X (conferido em 02/12/2026)
     return (
+        <NaCamadaDoApp>
         <div
             className={`fixed inset-0 ${camada} flex justify-center ${baixo ? 'items-end' : 'items-stretch'} md:items-center md:p-4 bg-slate-900/60 backdrop-blur-[2px]`}
             onMouseDown={(e) => { if (fecharNoFundo && onFechar && e.target === e.currentTarget) onFechar(); }}
@@ -57,6 +60,7 @@ const Janela = ({
                 )}
             </div>
         </div>
+        </NaCamadaDoApp>
     );
 };
 
