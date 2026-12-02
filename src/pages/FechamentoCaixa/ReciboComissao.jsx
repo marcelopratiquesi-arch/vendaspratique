@@ -42,8 +42,8 @@ const ReciboComissao = ({ row, unidade, lider, periodo, onFechar }) => {
     const unidadeTxt = nomeProprio(unidade);
 
     const hoje = new Date().toLocaleDateString('pt-BR');
-    const cpfDig = String(row.cpf || '').replace(/D/g, '');
-    const cpfTxt = cpfDig.length === 11 ? cpfDig.replace(/(d{3})(d{3})(d{3})(d{2})/, '$1.$2.$3-$4') : '';
+    const cpfDig = String(row.cpf || '').replace(/\D/g, '');
+    const cpfTxt = cpfDig.length === 11 ? cpfDig.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : '';
     const pagamentoTxt = row.tipo_conta === 'INTER' && row.conta_inter ? `Banco Inter · conta ${row.conta_inter}` : row.tipo_conta === 'PIX_CPF' ? 'PIX (chave CPF)' : '';
 
     const th = { padding: '8px 10px', textAlign: 'left', fontSize: 11, letterSpacing: 1, textTransform: 'uppercase', color: '#fff', fontWeight: 700 };
