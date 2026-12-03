@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import GestaoAVistaProdutos from './gestaoAVista/GestaoAVistaProdutos.jsx';
 import { tx, localeAtual } from '../../i18n/traduzir.js';
-import { frasesAgressivas, frasesProfissionais } from './frasesRanking.js';
+import { frasesAgressivas, frasesProfissionais, frasesPadraoExtras, frasesParabens } from './frasesRanking.js';
 import Dica from '../../components/celular/Dica.jsx';
 import { useEhCelular } from '../../components/celular/ehCelular.js';
 
@@ -706,8 +706,8 @@ const DashboardTab = ({
         abrirModalWhatsapp(txt, { titulo: `Status das Metas`, icone: 'target', cor: 'blue' });
     };
 
-    // blocoCobranca = frase de quem está zerado (muda conforme o estilo escolhido na janela)
-    const montarRankingGrupo = (blocoCobranca) => {
+    // bloco = frase de quem está zerado ou, se ninguém está zerado, de parabéns (muda conforme o estilo escolhido na janela)
+    const montarRankingGrupo = (bloco) => {
         let txt = `${t('analytics.dashboard.wppRankingTitle', { defaultValue: '*🏆 Ranking de Vendas de Produtos 🏆*' })}\n`;
         txt += `${t('analytics.dashboard.wppTotalSales', { defaultValue: '*Total de Vendas:*' })} ${String(totalProdutosValidos).padStart(2, '0')} / ${String(metaProdutos || 0).padStart(2, '0')}\n\n`;
 
@@ -728,13 +728,15 @@ const DashboardTab = ({
 
         if (zerados.length > 0) {
             txt += `\n➖➖➖➖➖➖➖➖➖➖\n`;
-            txt += `${blocoCobranca}\n\n`;
+            txt += `${bloco}\n\n`;
             zerados.forEach((item) => {
                 const nome = item[0].split(' ')[0];
                 const daUnidade = visaoRede && unidadeDoVendedor.get(item[0]) ? ` (${unidadeDoVendedor.get(item[0])})` : '';
                 txt += `${posicaoAtual} ❌❌❌ ${nome}${daUnidade}\n`;
                 posicaoAtual++;
             });
+        } else if (vendidos.length > 0) {
+            txt += `\n➖➖➖➖➖➖➖➖➖➖\n${bloco}\n`;
         }
 
         // Doses únicas (Whey e Energy) da unidade no mês: limite de 10 que contam para a meta (regra 15; decisão do dono, 04/11/2026)
@@ -760,13 +762,12 @@ const DashboardTab = ({
             t('analytics.dashboard.wppAlertSub', { defaultValue: '_Todos abaixo ainda não pontuaram hoje._' }),
             t('analytics.dashboard.wppAlertHelp', { defaultValue: '*SOCORRO, DEUS!!! 🙏*' }),
         ].join('\n');
+        const temCobranca = rankingOrdenado.some(item => item[1] === 0);
+        const frases = temCobranca
+            ? { padrao: [padrao, ...frasesPadraoExtras()], agressiva: frasesAgressivas(), profissional: frasesProfissionais() }
+            : frasesParabens();
         const variacoes = {
-            temCobranca: rankingOrdenado.some(item => item[1] === 0),
-            estilos: {
-                padrao: [montarRankingGrupo(padrao)],
-                agressiva: frasesAgressivas().map(montarRankingGrupo),
-                profissional: frasesProfissionais().map(montarRankingGrupo),
-            },
+            estilos: Object.fromEntries(Object.entries(frases).map(([estilo, lista]) => [estilo, lista.map(montarRankingGrupo)])),
         };
         // Abre sempre na Padrão
         abrirModalWhatsapp(variacoes.estilos.padrao[0], { titulo: t('analytics.dashboard.wppModalTitle', { defaultValue: 'Ranking para Grupo' }), icone: 'send', cor: 'emerald', variacoes });

@@ -15,10 +15,6 @@ const SeletorEstilo = ({ variacoes, texto, setTexto }) => {
     const [escolha, setEscolha] = useState({ estilo: 'padrao', indice: 0 });
     const lista = variacoes.estilos[escolha.estilo];
 
-    if (!variacoes.temCobranca) {
-        return <p className="shrink-0 px-3 py-2 md:px-6 text-[12px] font-bold text-slate-500 border-b border-slate-200 dark:border-slate-800 dark:text-slate-400">{tx('Todos já pontuaram: a mensagem não leva frase de cobrança.')}</p>;
-    }
-
     const trocar = (estilo, indice) => {
         const editado = texto !== variacoes.estilos[escolha.estilo][escolha.indice];
         if (editado && !window.confirm(tx('Você mudou o texto à mão. Trocar a frase apaga essa mudança. Continuar?'))) return;
