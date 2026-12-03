@@ -68,6 +68,13 @@ export const aprovarPedido = async (id, papel, unidades, posto = null) => {
     if (error) throw error;
     return data;
 };
+// Pedido aprovado como líder temporário (03/12/2026; sql/2026-12-03-pedido-temporario)
+export const aprovarPedidoTemporario = async (id, prazo, data = null) => {
+    const { data: r, error } = await supabase.rpc('acesso_aprovar_temporario', { p_id: id, p_prazo: prazo, p_data: data || null });
+    if (semParametroNovo(error)) throw new Error(tx('Para aprovar como temporário, rode no Supabase o SQL de sql/2026-12-03-pedido-temporario.'));
+    if (error) throw error;
+    return r;
+};
 export const rejeitarPedido = async (id, motivo) => {
     const { error } = await supabase.rpc('acesso_rejeitar', { p_id: id, p_motivo: motivo });
     if (error) throw error;

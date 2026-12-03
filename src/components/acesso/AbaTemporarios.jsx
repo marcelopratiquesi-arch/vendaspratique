@@ -1,12 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Clock, Loader2, Plus, CalendarPlus, Power, MessageCircle, Check, AlertTriangle } from 'lucide-react';
 import { tx } from '../../i18n/traduzir.js';
 import { avisar } from '../avisar.js';
 import CopyButton from '../../pages/HistoricoVendas/CopyButton.jsx';
 import { abrirNoWhatsApp } from '../whatsapp.js';
 import ModalTextoWhatsapp from '../../pages/AnaliseVendas/Modais.jsx';
-import { liberarTemporario, prorrogarTemporario, encerrarTemporario, previaTemporario } from './acessoBanco.js';
-import { PRAZOS_TEMPORARIO, calcularValeAte, hojeEmBrasilia, dataBr, telefoneValido, juntarTelefone, telefoneBonito, normalizarEmail } from './regrasAcesso.js';
+import { liberarTemporario, prorrogarTemporario, encerrarTemporario } from './acessoBanco.js';
+import { PRAZOS_TEMPORARIO, dataBr, telefoneValido, juntarTelefone, telefoneBonito, normalizarEmail } from './regrasAcesso.js';
+import { usePrevia } from './usePrevia.js';
 
 // ==========================================
 // ACESSOS → TEMPORÁRIOS (13/11/2026, decisão do dono). Quem cobre férias ou ausência ganha um acesso com data
@@ -44,26 +45,7 @@ const mensagemParaPessoa = (t, dias) => {
     return txt;
 };
 
-// Prévia da data final: pede ao banco (hora do servidor); sem resposta, mostra a conta local avisando
-const usePrevia = (prazo, data, id = null) => {
-    const [previa, setPrevia] = useState(null);
-    useEffect(() => {
-        let vivo = true;
-        if (!prazo || (prazo === 'data' && !data)) { setPrevia(null); return undefined; }
-        previaTemporario(prazo, data, id)
-            .then(r => { if (vivo) setPrevia({ ...r, doBanco: true }); })
-            .catch(e => {
-                if (!vivo) return;
-                const hoje = hojeEmBrasilia();
-                const fim = id ? null : calcularValeAte(prazo, hoje, data);
-                setPrevia(fim ? { inicio: hoje, vale_ate: fim, doBanco: false } : { erro: e.message || tx('Data inválida.') });
-            });
-        return () => { vivo = false; };
-    }, [prazo, data, id]);
-    return previa;
-};
-
-const EscolhaPrazo = ({ prazo, setPrazo, data, setData }) => (
+export const EscolhaPrazo = ({ prazo, setPrazo, data, setData }) => (
     <div>
         <div className="flex flex-wrap gap-1.5">
             {PRAZOS_TEMPORARIO.map(([v, r]) => (
@@ -75,7 +57,7 @@ const EscolhaPrazo = ({ prazo, setPrazo, data, setData }) => (
     </div>
 );
 
-const LinhaPrevia = ({ previa }) => {
+export const LinhaPrevia = ({ previa }) => {
     if (!previa) return null;
     if (previa.erro) return <p className="text-[12px] font-bold text-rose-600 dark:text-rose-400">{previa.erro}</p>;
     return (

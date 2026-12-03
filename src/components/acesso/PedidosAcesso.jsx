@@ -3,13 +3,16 @@ import { Check, X, Loader2, ArrowRightLeft, AlertTriangle, UserPlus } from 'luci
 import { tx, localeAtual } from '../../i18n/traduzir.js';
 import { avisar } from '../avisar.js';
 import CopyButton from '../../pages/HistoricoVendas/CopyButton.jsx';
-import { aprovarPedido, rejeitarPedido } from './acessoBanco.js';
-import { telefoneBonito } from './regrasAcesso.js';
+import { aprovarPedido, aprovarPedidoTemporario, rejeitarPedido } from './acessoBanco.js';
+import { telefoneBonito, dataBr } from './regrasAcesso.js';
+import { EscolhaPrazo, LinhaPrevia } from './AbaTemporarios.jsx';
+import { usePrevia } from './usePrevia.js';
 
 // ==========================================
 // PEDIDOS DE ACESSO PARA APROVAR (12/11/2026) — usada na janela ao entrar (Admin/Mentor) e na aba Pendências.
 // Aprovar (o Admin pode corrigir papel e unidade antes) · Rejeitar (motivo obrigatório, a pessoa vê ao entrar).
 // TROCA DE LÍDER: líder atual × novo lado a lado; ao aprovar, o atual fica INATIVO (nada é apagado).
+// LÍDER TEMPORÁRIO (03/12/2026): aprova com prazo, sem ocupar a vaga e sem tirar ninguém.
 // O banco confere quem pode aprovar (Mentor: só Líder das unidades dele; Mentor novo: só o Admin).
 // ==========================================
 
@@ -31,12 +34,18 @@ const CartaoPedido = ({ p, ehAdmin, unidades, onDecidido }) => {
     const [unidade, setUnidade] = useState((p.unidades || [])[0] || '');
     const [posto, setPosto] = useState(p.posto === 'ASPIRA' ? 'ASPIRA' : 'TITULAR'); // Líder ou Aspira (13/11/2026)
     const [gravando, setGravando] = useState(false);
-    const troca = p.tipo === 'TROCA_LIDER';
+    const [temporario, setTemporario] = useState(false);
+    const [prazo, setPrazo] = useState('30d');
+    const [data, setData] = useState('');
+    const comPrazo = temporario && papel === 'LIDER';
+    const previa = usePrevia(prazo, data);
+    const troca = p.tipo === 'TROCA_LIDER' && !comPrazo;
     const atual = (p.lider_atual || [])[0] || null;
     const nomePosto = posto === 'ASPIRA' ? tx('Aspira') : tx('Líder');
 
     const aprovar = async () => {
         const unidadesFinais = papel === 'LIDER' ? [unidade] : p.unidades;
+        if (comPrazo) return aprovarComPrazo();
         const texto = troca && papel === 'LIDER'
             ? tx('Aprovar a TROCA em {unidade}? {atual} fica INATIVO e {novo} passa a ser o {posto}. O outro posto não muda.', { unidade, atual: atual?.nome || tx('o líder atual'), novo: p.nome, posto: nomePosto })
             : tx('Aprovar o acesso de {nome}?', { nome: p.nome });
@@ -44,6 +53,17 @@ const CartaoPedido = ({ p, ehAdmin, unidades, onDecidido }) => {
         setGravando(true);
         try {
             await aprovarPedido(p.id, papel, unidadesFinais, papel === 'LIDER' ? posto : null);
+            avisar(tx('Acesso aprovado: {nome}.', { nome: p.nome }), 'sucesso');
+            onDecidido?.();
+        } catch (e) { avisar(e.message || tx('Não foi possível aprovar.'), 'erro'); } finally { setGravando(false); }
+    };
+    // O temporário vale para a unidade que a pessoa pediu
+    const aprovarComPrazo = async () => {
+        if (!previa || previa.erro) { avisar(tx('Escolha um prazo válido.'), 'atencao'); return; }
+        if (!window.confirm(tx('Aprovar {nome} como LÍDER TEMPORÁRIO de {unidade} até {fim} às 23:59? Ninguém perde o acesso.', { nome: p.nome, unidade: (p.unidades || []).join(', '), fim: dataBr(previa.vale_ate) }))) return;
+        setGravando(true);
+        try {
+            await aprovarPedidoTemporario(p.id, prazo, prazo === 'data' ? data : null);
             avisar(tx('Acesso aprovado: {nome}.', { nome: p.nome }), 'sucesso');
             onDecidido?.();
         } catch (e) { avisar(e.message || tx('Não foi possível aprovar.'), 'erro'); } finally { setGravando(false); }
@@ -89,10 +109,28 @@ const CartaoPedido = ({ p, ehAdmin, unidades, onDecidido }) => {
                     {papel === 'LIDER' && (
                         <label className="block">
                             <span className="block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1 dark:text-slate-400">{tx('Unidade')}</span>
-                            <select value={unidade} onChange={e => setUnidade(e.target.value)} className="w-full h-9 max-md:h-10 px-2 rounded-lg border border-slate-200 bg-white text-[12px] font-bold uppercase dark:bg-slate-900 dark:border-slate-700 dark:text-white">
+                            <select disabled={comPrazo} value={comPrazo ? (p.unidades || [])[0] : unidade} onChange={e => setUnidade(e.target.value)} className="w-full h-9 max-md:h-10 px-2 rounded-lg border border-slate-200 bg-white text-[12px] font-bold uppercase dark:bg-slate-900 dark:border-slate-700 dark:text-white">
                                 {[...new Set([unidade, ...unidades].filter(Boolean))].map(u => <option key={u} value={u}>{u}</option>)}
                             </select>
                         </label>
+                    )}
+                </div>
+            )}
+            {papel === 'LIDER' && (
+                <div className="mt-3 space-y-2">
+                    <span className="block text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">{tx('Como a pessoa entra')}</span>
+                    <div className="flex flex-wrap gap-1.5">
+                        {[[false, tx('{posto} fixo', { posto: nomePosto })], [true, tx('Líder temporário (com prazo)')]].map(([v, r]) => (
+                            <button key={String(v)} type="button" onClick={() => setTemporario(v)} aria-pressed={temporario === v}
+                                className={`h-9 max-md:h-10 px-3 rounded-lg border text-[11px] font-black uppercase tracking-wide ${temporario === v ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-300'}`}>{r}</button>
+                        ))}
+                    </div>
+                    {comPrazo && (
+                        <>
+                            <EscolhaPrazo prazo={prazo} setPrazo={setPrazo} data={data} setData={setData} />
+                            <LinhaPrevia previa={previa} />
+                            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">{tx('Não ocupa a vaga de Líder nem de Aspira, e ninguém perde o acesso.')}</p>
+                        </>
                     )}
                 </div>
             )}
