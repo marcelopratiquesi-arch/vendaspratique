@@ -51,6 +51,35 @@ export const frasesProfissionais = () => [
         tx('_Os colaboradores abaixo ainda não pontuaram._'),
         tx('*Conto com o empenho de todos. 🤝*'),
     ]),
+    juntar([
+        tx('*📊 Acompanhamento da meta*'),
+        tx('_Ainda sem vendas registradas:_'),
+        tx('Peço atenção às oportunidades'),
+        tx('em cada atendimento.'),
+        tx('*Conto com vocês. 🤝*'),
+    ]),
+    juntar([
+        tx('*🎯 Foco no resultado*'),
+        tx('_Colaboradores sem pontuação:_'),
+        tx('Vamos apresentar os produtos'),
+        tx('de forma ativa aos alunos.'),
+        tx('*Cada venda contribui com a equipe.*'),
+    ]),
+    juntar([
+        tx('*🤝 Meta em equipe*'),
+        tx('_Aguardando a primeira venda:_'),
+        tx('O resultado é construído por todos.'),
+        tx('Em caso de dúvida sobre os produtos,'),
+        tx('procure a liderança.'),
+        tx('*Obrigado pelo empenho.*'),
+    ]),
+    juntar([
+        tx('*✅ Lembrete do dia*'),
+        tx('_Os nomes abaixo ainda não pontuaram._'),
+        tx('Reforcem a oferta na recepção'),
+        tx('e no salão.'),
+        tx('*Vamos juntos até a meta.*'),
+    ]),
 ];
 
 // Outras frases do estilo Padrão (a 1ª vem das traduções)
