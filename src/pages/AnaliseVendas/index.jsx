@@ -483,7 +483,7 @@ const AnaliseDashboard = ({ usuarioLogado, vendas = [], visitantes = [], avaliac
 
     const abrirModalWhatsapp = (texto, config = {}) => {
         setTextoEditavel(texto);
-        setModalConfig({ titulo: config.titulo || 'Mensagem', icone: config.icone || 'send', cor: config.cor || 'emerald', registroFechamento: config.registroFechamento || null });
+        setModalConfig({ titulo: config.titulo || 'Mensagem', icone: config.icone || 'send', cor: config.cor || 'emerald', registroFechamento: config.registroFechamento || null, variacoes: config.variacoes || null });
         setIsModalTextoOpen(true);
     };
 
@@ -521,6 +521,7 @@ const AnaliseDashboard = ({ usuarioLogado, vendas = [], visitantes = [], avaliac
                 titulo={modalConfig.titulo}
                 icone={modalConfig.icone}
                 corIcone={modalConfig.cor}
+                variacoes={modalConfig.variacoes}
                 texto={textoEditavel}
                 setTexto={setTextoEditavel}
                 copiado={copiadoSucesso}
