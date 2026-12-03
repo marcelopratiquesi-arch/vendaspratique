@@ -745,8 +745,8 @@ const DashboardTab = ({
             const usadas = Math.min(dosesValidasNoMes(vendasTodas, planos, produtos, unidadeAtual, mesHoje), LIMITE_DOSES_POR_UNIDADE_MES);
             txt += `\n━━━━━━━━━━\n🥤 *DOSES ÚNICAS (WHEY E ENERGY)*\n`;
             if (usadas >= LIMITE_DOSES_POR_UNIDADE_MES) {
-                txt += `✅ Limite do mês já feito: ${usadas} de ${LIMITE_DOSES_POR_UNIDADE_MES} (100%).\n`;
-                txt += `As próximas doses de Whey e Energy *não contam* para a meta da unidade nem para a gratificação.\n💪 Foquem nos outros produtos!`;
+                txt += `✅ Meta de doses completa: ${usadas} de ${LIMITE_DOSES_POR_UNIDADE_MES}.\n`;
+                txt += `Daqui pra frente, Whey e Energy não somam mais na meta nem no ranking.\n💰 *Mas a comissão continua: vendeu, ganhou!*\n💪 Pra bater a meta, foco nos outros produtos.`;
             } else {
                 const faltam = LIMITE_DOSES_POR_UNIDADE_MES - usadas;
                 txt += `Já contaram ${usadas} de ${LIMITE_DOSES_POR_UNIDADE_MES} no mês.\nAinda ${faltam === 1 ? 'falta' : 'faltam'} *${faltam} ${faltam === 1 ? 'dose' : 'doses'}* que contam para a meta.`;
