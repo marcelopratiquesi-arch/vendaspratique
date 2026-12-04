@@ -264,6 +264,12 @@ Sistema de vendas usado por uma rede de academias (Pratique). O dono do projeto 
 
 30. **Ranking para Grupo com 3 estilos (decisão do dono, 03/12/2026).** A janela do Dashboard > Ranking de produtos tem os botões Padrão / Agressiva / Profissional e "Outra frase" (aparece quando o estilo tem 2 ou mais). Abre sempre na Padrão. Só muda o bloco de cobrança; ranking, marquinhas e doses não mudam. Frases em [frasesRanking.js](src/pages/AnaliseVendas/frasesRanking.js) (a Padrão fica nas traduções). Padrão tem 5 frases, Agressiva 4, Profissional 5; sem ninguém zerado, cada estilo leva 1 frase de parabéns. A palavra "hoje" da 1ª frase Padrão fica como está (dono). Texto novo para o grupo: aprovar com o dono antes.
 
+31. **Aviso de plano repetido (decisão do dono, 03/12/2026; SQL [sql/2026-12-03-plano-repetido/](sql/2026-12-03-plano-repetido/) 1 + 9 desfazer, a rodar pelo dono).** Regra única em [planoRepetido.js](src/pages/Lancamentos/planoRepetido.js) (teste `node scripts/teste-plano-repetido.mjs`).
+   - **60 dias contados da última compra** (o sistema não sabe a data do cancelamento): o mesmo plano não deve ser relançado nesse prazo. Rede inteira.
+   - Plano com plano base: mesmo plano = vermelho; outro plano = amarelo. Nutri sozinho só no mesmo dia. Produto, serviço, Reavaliação e Férias não entram.
+   - **Nova Venda:** avisa embaixo da linha e, ao confirmar, **não trava, mas pede o motivo** (Troca de plano, Voltou depois de cancelar, Correção de lançamento, Outro). Motivo na tabela `vendas_repeticao_motivo` (não mexe em `vendas`).
+   - **Histórico:** etiqueta "também adquiriu há X dias" com o motivo; "Voltou depois de cancelar" em vermelho. Consulta segura `planos_dos_alunos` (sem valor nem comissão), só dos CPFs da página. Sem o SQL o aviso funciona, mas o motivo não é gravado (a tela avisa) e o Histórico só enxerga o que já carregou.
+
 ## CRM — PUBLICADO em 29/10/2026 (estava pausado desde 28/10)
 
 Em 29/10/2026 o dono mandou publicar tudo (CRM + Histórico com Duplicidades/Lixeira + proteções de vendas). As notas abaixo são de quando o CRM estava pausado; os itens "pendentes de teste" foram para produção sem esse teste e devem ser conferidos com o uso.

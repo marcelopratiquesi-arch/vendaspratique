@@ -12,6 +12,8 @@ import { tx } from '../../i18n/traduzir.js';
 import { podeVer, podeFazer } from '../../permissoes/catalogoPermissoes.js';
 import CopyButton from './CopyButton.jsx';
 import CartoesHistorico from './CartoesHistorico.jsx';
+import EtiquetaPlanoRepetido from './EtiquetaPlanoRepetido.jsx';
+import { usePlanosRepetidos } from './usePlanosRepetidos.js';
 import { consumirSubaba, avisarSubabaAtual, EVENTO_PEDIR_SUBABA } from '../../components/subAbas.js';
 
 // ==========================================
@@ -319,6 +321,8 @@ const TabelaHistorico = ({ data, setData, vendasFiltradas, temVisaoGlobal, podeE
 
     const totalPaginas = Math.ceil(vendasOrdenadas.length / itensPorPagina);
     const vendasPaginadas = vendasOrdenadas.slice((paginaAtual - 1) * itensPorPagina, paginaAtual * itensPorPagina);
+    // "Também adquiriu há X dias" (03/12/2026): só das linhas desta página
+    const repetidos = usePlanosRepetidos(vendasPaginadas, mapCatalogo, data);
 
     useEffect(() => {
         setPaginaAtual(1);
@@ -558,6 +562,7 @@ const TabelaHistorico = ({ data, setData, vendasFiltradas, temVisaoGlobal, podeE
                                                         {row.produto}
                                                     </div>
                                                 )}
+                                                {!isEditing && <EtiquetaPlanoRepetido anterior={repetidos[row.id]} />}
                                             </td>
 
                                             {/* COLUNA 4: VENDEDOR */}
@@ -641,7 +646,7 @@ const TabelaHistorico = ({ data, setData, vendasFiltradas, temVisaoGlobal, podeE
 
                     {/* Celular: cartões no lugar da tabela */}
                     <CartoesHistorico
-                        linhas={vendasPaginadas} vazio={vendasOrdenadas.length === 0} ordenacao={ordenacao} setOrdenacao={setOrdenacao}
+                        linhas={vendasPaginadas} repetidos={repetidos} vazio={vendasOrdenadas.length === 0} ordenacao={ordenacao} setOrdenacao={setOrdenacao}
                         temVisaoGlobal={temVisaoGlobal} podeEditar={podeEditar} podeEditarVenda={podeEditarVenda} podeExcluirVenda={podeExcluirVenda}
                         editandoId={editandoId} dadosEdicao={dadosEdicao} isSubmitting={isSubmitting} catalogoGeral={catalogoGeral} colaboradores={colaboradores}
                         onAbrirAluno={onAbrirAluno} abrirFichaDoAluno={abrirFichaDoAluno} abrindoAlunoId={abrindoAlunoId}

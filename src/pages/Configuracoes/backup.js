@@ -30,7 +30,7 @@ export const TABELAS_PRINCIPAIS = [
 // Histórico (quem fez o quê): auditoria e lixeira das vendas, cadastros, avaliações apagadas, acessos, permissões
 export const TABELAS_HISTORICO = [
     'vendas_auditoria', 'auditoria_cadastros', 'avaliacoes_lixeira', 'acessos_log', 'acesso_alertas',
-    'permissoes_log', 'mentor_unidades_log', 'backups_log'
+    'permissoes_log', 'mentor_unidades_log', 'backups_log', 'vendas_repeticao_motivo'
 ];
 
 export const TODAS_TABELAS_BACKUP = [...TABELAS_PRINCIPAIS, ...TABELAS_HISTORICO];

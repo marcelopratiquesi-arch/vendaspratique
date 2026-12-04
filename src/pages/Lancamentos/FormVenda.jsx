@@ -14,6 +14,9 @@ import { avisar } from '../../components/avisar.js';
 import { tx, localeAtual } from '../../i18n/traduzir.js';
 import { fecharContatosPelaVenda } from '../CrmVisitantes/compraDePlano.js';
 import { ehDoseUnica, dosesValidasNoMes, LIMITE_DOSES_POR_UNIDADE_MES, INICIO_LIMITE_DOSES } from '../AnaliseVendas/limiteDoses.js';
+import { avaliarItens } from './planoRepetido.js';
+import { buscarPlanosDoAluno, gravarMotivoRepeticao } from './comprasDePlanoDoAluno.js';
+import { FaixaPlanoRepetido, JanelaMotivoRepeticao } from './AvisoPlanoRepetido.jsx';
 
 const apenasDigitos = (valor) => String(valor || '').replace(/\D/g, '');
 
@@ -84,6 +87,18 @@ const FormVenda = ({
         buscarUnidadesDoAluno(id).then(lista => { if (ativo) setUnidadesAluno(lista); });
         return () => { ativo = false; };
     }, [alunoEncontrado?.id]);
+
+    // Plano repetido (03/12/2026): compras de plano do aluno, lidas uma vez quando o CPF é localizado
+    const [comprasDoAluno, setComprasDoAluno] = useState({ cpf: '', linhas: [] });
+    const [confirmarRepeticao, setConfirmarRepeticao] = useState(null);
+    const cpfDoAluno = apenasDigitos(alunoEncontrado?.cpf);
+    useEffect(() => {
+        if (cpfDoAluno.length !== 11) return undefined;
+        let ativo = true;
+        buscarPlanosDoAluno(cpfDoAluno).then(linhas => { if (ativo) setComprasDoAluno({ cpf: cpfDoAluno, linhas: linhas || [] }); });
+        return () => { ativo = false; };
+    }, [cpfDoAluno]);
+    const avisosRepeticao = avaliarItens(itensForm, formData.data, comprasDoAluno.cpf === cpfDoAluno ? comprasDoAluno.linhas : []);
 
     // 🔥 Filtra os consultores com base na unidade selecionada na tela
     const vendedoresDaUnidade = colaboradores.filter(c => {
@@ -211,8 +226,9 @@ const FormVenda = ({
 
     const totalVenda = itensForm.reduce((acc, curr) => acc + safeNumber(curr.valorCalculado), 0);
 
-    const handleSubmitVenda = async (e) => {
-        e.preventDefault();
+    // repeticao = { motivo, detalhe } depois que a pessoa confirma na janela do plano repetido
+    const handleSubmitVenda = async (e, repeticao = null) => {
+        e?.preventDefault();
 
         if (envioTravadoRef.current || isSubmitting || sucesso) return;
         
@@ -231,6 +247,17 @@ const FormVenda = ({
         setIsSubmitting(true);
 
         try {
+            // Confere de novo na hora de gravar (alguém pode ter lançado agora há pouco)
+            const comprasAgora = await buscarPlanosDoAluno(alunoEncontrado.cpf);
+            if (comprasAgora) setComprasDoAluno({ cpf: apenasDigitos(alunoEncontrado.cpf), linhas: comprasAgora });
+            const repetidos = avaliarItens(itensValidos, formData.data, comprasAgora || comprasDoAluno.linhas);
+            const linhasRepetidas = itensValidos.filter(i => repetidos[i.id]).map(i => ({ id: i.id, nomeItem: i.nomeItem, aviso: repetidos[i.id] }));
+            if (linhasRepetidas.length > 0 && !repeticao) {
+                envioTravadoRef.current = false;
+                setConfirmarRepeticao(linhasRepetidas);
+                return;
+            }
+
             const novosLancamentos = itensValidos.map(item => {
                 const valorPuro = safeNumber(item.valorCalculado); 
                 return {
@@ -254,6 +281,13 @@ const FormVenda = ({
             if (error) throw error;
 
             if (data) {
+                // O motivo é gravado antes do reverse abaixo: a ordem de "data" é a mesma dos itens
+                const idsRepetidos = data.filter((_, i) => repetidos[itensValidos[i]?.id]).map(v => v.id);
+                if (repeticao && idsRepetidos.length > 0) {
+                    const gravou = await gravarMotivoRepeticao(idsRepetidos, repeticao.motivo, repeticao.detalhe, usuarioLogado?.nome);
+                    if (!gravou) avisar(tx('A venda foi salva, mas o motivo do plano repetido NÃO foi gravado. Avise o administrador.'), 'atencao');
+                }
+
                 if(onAddMultiple) onAddMultiple(data.reverse());
 
                 // REGRA: o vínculo do aluno é a unidade onde ele compra. Qualquer venda MOVE o vínculo para a
@@ -381,7 +415,7 @@ const FormVenda = ({
     const [dadosDoCrm, setDadosDoCrm] = useState(null);
     const abrirCadastro = async (mensagem) => {
         if (!formData.unidade) return avisar(mensagem);
-        const cpfDig = String(cpfBusca || '').replace(/D/g, '');
+        const cpfDig = String(cpfBusca || '').replace(/\D/g, '');
         setDadosDoCrm(null);
         if (!alunoEncontrado && cpfDig.length === 11) {
             try {
@@ -403,6 +437,14 @@ const FormVenda = ({
                 usuarioLogado={usuarioLogado}
                 unidadeDestino={formData.unidade}
             />
+
+            {confirmarRepeticao && (
+                <JanelaMotivoRepeticao
+                    linhas={confirmarRepeticao}
+                    onVoltar={() => setConfirmarRepeticao(null)}
+                    onConfirmar={(motivo, detalhe) => { setConfirmarRepeticao(null); handleSubmitVenda(null, { motivo, detalhe }); }}
+                />
+            )}
 
             <form id="form-venda" onSubmit={handleSubmitVenda} className="space-y-4 animate-[fadeIn_0.3s_ease-out] pb-14 md:pb-10">
                 {sucesso && (
@@ -631,6 +673,8 @@ const FormVenda = ({
                                                 : tx('⚠️ Só {n} destas doses conta(m) para a meta; as outras geram comissão, mas não contam.', { n: avisosDoses[item.id].n })}
                                         </p>
                                     )}
+
+                                    {avisosRepeticao[item.id] && <FaixaPlanoRepetido aviso={avisosRepeticao[item.id]} />}
 
                                     {/* Lixeira: só com mais de um item */}
                                     {itensForm.length > 1 && (

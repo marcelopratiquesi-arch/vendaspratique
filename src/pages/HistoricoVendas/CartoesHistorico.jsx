@@ -6,6 +6,7 @@ import React from 'react';
 import { User, Edit3, Trash2, Check, X, FilterX, Loader2 } from 'lucide-react';
 import { CartaoCelular, OrdenarCelular } from '../../components/celular/Cartao.jsx';
 import CopyButton from './CopyButton.jsx';
+import EtiquetaPlanoRepetido from './EtiquetaPlanoRepetido.jsx';
 import { formatMoney, formatDataBR, formatarCPF, extrairHoraCriacao, toTitleCase, itensCatalogoParaEdicao } from './utils.js';
 import { tx } from '../../i18n/traduzir.js';
 
@@ -13,7 +14,7 @@ const campo = 'w-full min-w-0 h-11 bg-white border border-blue-300 text-blue-800
 const rotulo = 'block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1 dark:text-slate-400';
 
 const CartoesHistorico = ({
-    linhas, vazio, ordenacao, setOrdenacao, temVisaoGlobal, podeEditar, podeEditarVenda, podeExcluirVenda,
+    linhas, repetidos = {}, vazio, ordenacao, setOrdenacao, temVisaoGlobal, podeEditar, podeEditarVenda, podeExcluirVenda,
     editandoId, dadosEdicao, isSubmitting, catalogoGeral, colaboradores, onAbrirAluno, abrirFichaDoAluno, abrindoAlunoId,
     iniciarEdicao, handleEdicaoChange, cancelarEdicao, salvarEdicao, removerLancamento,
 }) => {
@@ -126,6 +127,7 @@ const CartoesHistorico = ({
                             <span className="shrink-0 bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded text-[10px] dark:bg-blue-500/20 dark:text-blue-300">{row.quantidade || '1'}x</span>
                             <span className="min-w-0 break-words">{row.produto}</span>
                         </div>
+                        <EtiquetaPlanoRepetido anterior={repetidos[row.id]} />
 
                         <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
                             <span className="inline-flex items-center gap-1.5 bg-slate-100 px-2 py-1 rounded-md text-[10px] font-bold text-slate-600 uppercase tracking-widest max-w-full break-words dark:bg-slate-800 dark:text-slate-300">
