@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Search, Edit3, Power, PowerOff, UserPlus, Building, Zap, MapPin, RefreshCw, AlertTriangle, Sun, Moon, FileSpreadsheet } from 'lucide-react';
+import { Search, Edit3, Power, PowerOff, UserPlus, Building, Zap, MapPin, RefreshCw, AlertTriangle, Sun, Moon, FileSpreadsheet, LayoutGrid } from 'lucide-react';
 import { tx } from '../../i18n/traduzir.js';
 import { ORDEM_NORMAL, proximaOrdem, ordenarLinhas } from '../../components/ordenacao.js';
 import TituloOrdenavel from '../../components/TituloOrdenavel.jsx';
@@ -32,7 +32,7 @@ const VALORES = {
     banco: c => c.tipo_conta || null,
 };
 
-const TabEquipe = ({ colaboradores = [], onEdit, onToggleStatus, temVisaoGlobal, unidades = [], onOpenModal, podeEditarEquipe = true, ehAdmin = false, listaSetores = [] }) => {
+const TabEquipe = ({ colaboradores = [], onEdit, onToggleStatus, temVisaoGlobal, unidades = [], onOpenModal, podeEditarEquipe = true, ehAdmin = false, listaSetores = [], onSetores }) => {
     const [termoBusca, setTermoBusca] = useState('');
     const [filtroUnidade, setFiltroUnidade] = useState('TODOS');
     const [filtroSetor, setFiltroSetor] = useState('TODOS');
@@ -194,6 +194,11 @@ const TabEquipe = ({ colaboradores = [], onEdit, onToggleStatus, temVisaoGlobal,
                     <button type="button" onClick={exportarPlanilha} disabled={dadosProcessados.length === 0} title={tx('Baixa a lista que está na tela (com dados bancários), para abrir no Excel')}
                         className="h-10 px-3 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 disabled:opacity-40 text-[11px] font-black uppercase tracking-widest inline-flex items-center gap-1.5 dark:bg-emerald-500/10 dark:border-emerald-500/30 dark:text-emerald-400">
                         <FileSpreadsheet className="w-4 h-4" />{tx('Exportar planilha')}
+                    </button>
+                )}
+                {onSetores && (
+                    <button type="button" onClick={onSetores} className="h-10 px-3 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-blue-700 hover:border-blue-200 text-[11px] font-black uppercase tracking-widest inline-flex items-center gap-1.5 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-300">
+                        <LayoutGrid className="w-4 h-4" />{tx('Setores')}
                     </button>
                 )}
                 {podeEditarEquipe && (

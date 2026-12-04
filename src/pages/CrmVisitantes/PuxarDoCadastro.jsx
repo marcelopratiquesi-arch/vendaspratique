@@ -92,7 +92,7 @@ const PuxarDoCadastro = ({ unidade, onSalvos }) => {
                     </span>
                 </div>
             ) : status.length === 0 ? (
-                <p className="text-xs font-bold text-slate-400">{tx("Nenhum aluno desta unidade com status para puxar. Importe a lista em Cadastro → Alunos.")}</p>
+                <p className="text-xs font-bold text-slate-400">{tx("Nenhum aluno desta unidade com status para puxar. Importe a lista em Alunos → Smart Paste.")}</p>
             ) : (
                 <>
                     <div className="flex flex-wrap items-center gap-2 mb-4">

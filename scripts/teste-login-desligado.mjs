@@ -1,0 +1,14 @@
+import { loginDoDesligado as acha } from '../src/pages/CadastroGeral/loginDoDesligado.js';
+let falhas = 0;
+const teste = (n, ok) => { console.log(`${ok ? 'OK  ' : 'ERRO'} ${n}`); if (!ok) falhas++; };
+const ana = { nome: 'Ana Souza', telefone: '31988887777' };
+const lider = { email: 'a@x.com', nome: 'ANA SOUZA', role: 'LIDER', status: 'ATIVO', telefone: '5531988887777' };
+teste('líder com o mesmo nome', acha(ana, [lider]).estado === 'unico');
+teste('mesmo telefone e primeiro nome', acha(ana, [{ ...lider, nome: 'Ana S.' }]).estado === 'unico');
+teste('telefone igual com nome diferente: dúvida', acha(ana, [{ ...lider, nome: 'Bruno Lima' }]).estado === 'duvida');
+teste('dois logins: dúvida', acha(ana, [lider, { ...lider, email: 'b@x.com' }]).estado === 'duvida');
+teste('login da Recepção nunca entra', acha(ana, [{ ...lider, role: 'RECEPCAO' }]).estado === 'nenhum');
+teste('Admin não é mexido', acha(ana, [{ ...lider, role: 'ADMIN' }]).estado === 'nenhum');
+teste('login já inativo', acha(ana, [{ ...lider, status: 'INATIVO' }]).estado === 'nenhum');
+teste('professor sem login', acha({ nome: 'Carlos Dias' }, [lider]).estado === 'nenhum');
+process.exit(falhas ? 1 : 0);

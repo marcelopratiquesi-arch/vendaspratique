@@ -1,58 +1,19 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { supabase } from '../../supabaseClient.js';
-import { Search, Users, FileText, X, Loader2, Save, UserRoundPen, ShieldAlert, ClipboardPaste, Info, AlertTriangle, ArrowRightLeft, Globe2 } from 'lucide-react';
-import { useI18n } from '../../i18n/I18nContext.jsx';
-import { parseSmartPaste, mascaraCPF, formatarTelefone, telefoneFalso, emailFalso } from './utilsAlunos.js';
-import { buscarAlunosNaRede } from '../Alunos/utils.js';
-import EtiquetasUnidade from '../../components/EtiquetasUnidade.jsx';
-import FichaAlunoPopup from '../CrmVisitantes/FichaAlunoPopup.jsx';
-import { localeAtual } from '../../i18n/traduzir.js';
-import { SITUACAO, SITUACOES_COM_CONFIRMACAO, SITUACOES_ERRO, auditarImportacao, aplicarImportacao, linhaVaiGravar, unidadesDaPlanilha, lembrarUnidades, statusEhAtivo } from './importacaoAlunos.js';
-import ModalAluno from '../../components/Modals/ModalAluno.jsx';
+import React, { useState, useMemo } from 'react';
+import { FileText, X, Loader2, Save, ClipboardPaste, Info, AlertTriangle, ArrowRightLeft } from 'lucide-react';
+import { parseSmartPaste, mascaraCPF } from '../CadastroGeral/utilsAlunos.js';
+import { SITUACAO, SITUACOES_COM_CONFIRMACAO, SITUACOES_ERRO, auditarImportacao, aplicarImportacao, linhaVaiGravar, unidadesDaPlanilha, lembrarUnidades, statusEhAtivo } from '../CadastroGeral/importacaoAlunos.js';
 import { avisar } from '../../components/avisar.js';
 import { tx } from '../../i18n/traduzir.js';
 
-// Cor da situação (a mesma da Central de Alunos, ListaAlunos.jsx)
-const corSituacaoAluno = (s) => {
-    if (['ATIVO', 'CLIENTE'].includes(s)) return 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/30';
-    if (['FINALIZADO', 'CANCELADO', 'BLOQUEADO'].includes(s)) return 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/10 dark:text-rose-400 dark:border-rose-500/30';
-    if (s === 'VISITANTE') return 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/10 dark:text-indigo-400 dark:border-indigo-500/30';
-    return 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/30';
-};
+// ==========================================
+// SMART PASTE: importação de alunos (menu Alunos; veio de Cadastros → Alunos em 04/12/2026, decisão do dono).
+// Janela: colar → (ligar unidades) → prévia → (resultado). Regras em CadastroGeral/importacaoAlunos.js.
+// ==========================================
+const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou }) => {
+    const unidadeAtiva = String(usuarioLogado?.unidade || '').toUpperCase().trim();
+    const roleBaseApp = String(usuarioLogado?.role || '').toUpperCase().trim();
+    const isVisaoGlobal = (roleBaseApp === 'ADMIN' || roleBaseApp === 'MENTOR') && (!unidadeAtiva || unidadeAtiva === 'TODAS' || unidadeAtiva.includes('GLOBAL'));
 
-const AlunosTab = (props) => {
-    const { usuarioLogado, usuarioVirtual, unidades } = props;
-    const { t, locale, language } = useI18n();
-    const langAtual = locale || language || 'pt-BR';
-
-    // ==========================================
-    // 1. A FONTE ÚNICA DE VERDADE (SSOT)
-    // ==========================================
-    const propUnidade = props.unidadeAtiva || props.unidadeSelecionada || props.unidade || '';
-    const storageUnidade = localStorage.getItem('unidadeAtiva') || localStorage.getItem('unidadeSelecionada') || localStorage.getItem('unidade') || '';
-    
-    const unidadeRaw = usuarioVirtual?.unidade || propUnidade || usuarioLogado?.unidade || storageUnidade || '';
-    const unidadeAtiva = unidadeRaw.toUpperCase().trim();
-
-    // ==========================================
-    // 2. REGRAS DE PERMISSÃO
-    // ==========================================
-    const roleBaseApp = (usuarioVirtual?.role || usuarioLogado?.role || '').toUpperCase().trim();
-    const temPermissaoGlobal = roleBaseApp === 'ADMIN' || roleBaseApp === 'MENTOR';
-    
-    const isVisaoGlobal = temPermissaoGlobal && (!unidadeAtiva || unidadeAtiva === 'TODAS' || unidadeAtiva.includes('GLOBAL'));
-    const erroUnidadePerdida = !temPermissaoGlobal && !unidadeAtiva;
-
-    const [alunos, setAlunos] = useState([]);
-    const [totalItems, setTotalItems] = useState(0);
-    const [loading, setLoading] = useState(true);
-    const [pagina, setPagina] = useState(1);
-    const ITENS_POR_PAGINA = 50; // era 15 (revisão de 10/11/2026)
-
-    const [busca, setBusca] = useState('');
-    const [termoBusca, setTermoBusca] = useState('');
-
-    const [modalPasteOpen, setModalPasteOpen] = useState(false);
     const [rawText, setRawText] = useState('');
     const [previewData, setPreviewData] = useState([]);
     const [analisando, setAnalisando] = useState(false);
@@ -67,108 +28,6 @@ const AlunosTab = (props) => {
     const [mapaUnidades, setMapaUnidades] = useState([]);
     const [camposNovos, setCamposNovos] = useState(true);
     const [resultado, setResultado] = useState(null);
-
-    const [modalAlunoAberto, setModalAlunoAberto] = useState(false);
-    const [fichaAberta, setFichaAberta] = useState(null); // ficha do aluno em pop-up (revisão 360, 09/11/2026)
-    const [temMaisRede, setTemMaisRede] = useState(false);
-    const [alunoEditando, setAlunoEditando] = useState(null);
-
-    useEffect(() => {
-        const timer = setTimeout(() => {
-            setTermoBusca(busca);
-            setPagina(1); 
-        }, 500); 
-        return () => clearTimeout(timer);
-    }, [busca]);
-
-    // ==========================================
-    // 3. BUSCA BLINDADA
-    // ==========================================
-    const carregarAlunos = async () => {
-        if (erroUnidadePerdida) {
-            setLoading(false); return;
-        }
-
-        setLoading(true);
-        try {
-            // Com busca digitada (revisão 360, 09/11/2026): REDE INTEIRA, igual à Central de Alunos e ao Ctrl+K (regra 8),
-            // por nome, CPF, telefone, e-mail ou matrícula; os da unidade de quem busca aparecem primeiro.
-            if (termoBusca.trim().length >= 2) {
-                const { alunos: achados, temMais } = await buscarAlunosNaRede({
-                    busca: termoBusca, unidadePreferida: isVisaoGlobal ? '' : unidadeAtiva, limite: 50, roleUsuario: roleBaseApp,
-                });
-                setAlunos(achados.map(a => ({ ...a, unidade_vinculo: a.unidade || '', total_vinculos: (a.unidades || []).length })));
-                setTotalItems(achados.length);
-                setTemMaisRede(temMais);
-                return;
-            }
-            setTemMaisRede(false);
-            const uniAcento = unidadeAtiva.replace('INES', 'INÊS');
-            const uniSemAcento = unidadeAtiva.replace('INÊS', 'INES');
-
-            let query = supabase.from('alunos');
-
-            if (isVisaoGlobal) {
-                query = query.select(`*, alunos_unidades(unidade, matricula, status)`, { count: 'exact' });
-            } else {
-                query = query.select(`*, alunos_unidades!inner(unidade, matricula, status)`, { count: 'exact' })
-                             .in('alunos_unidades.unidade', [unidadeAtiva, uniAcento, uniSemAcento]);
-            }
-
-            if (termoBusca) {
-                const bNumeros = termoBusca.replace(/\D/g, '');
-                if (bNumeros) {
-                    query = query.or(`nome.ilike.%${termoBusca}%,cpf.ilike.%${bNumeros}%`);
-                } else {
-                    query = query.ilike('nome', `%${termoBusca}%`);
-                }
-            }
-
-            query = query.order('created_at', { ascending: false });
-
-            const from = (pagina - 1) * ITENS_POR_PAGINA;
-            const to = from + ITENS_POR_PAGINA - 1;
-            query = query.range(from, to);
-
-            const { data, count, error } = await query;
-            
-            if (error) throw error;
-
-            const alunosPlanificados = (data || []).map(item => {
-                const vinculoArray = item.alunos_unidades || [];
-                let vinculoLocal = vinculoArray[0] || {};
-                
-                if (!isVisaoGlobal) {
-                    vinculoLocal = vinculoArray.find(v => {
-                        const uni = v.unidade?.toUpperCase().trim() || '';
-                        return uni === unidadeAtiva || uni === uniAcento || uni === uniSemAcento;
-                    }) || vinculoArray[0] || {};
-                }
-
-                return {
-                    ...item,
-                    unidades: vinculoArray.map(v => v.unidade).filter(Boolean),
-                    matricula: vinculoLocal.matricula || '',
-                    unidade_vinculo: vinculoLocal.unidade || '',
-                    status_unidade: vinculoLocal.status || 'ATIVO',
-                    total_vinculos: vinculoArray.length
-                };
-            });
-
-            setAlunos(alunosPlanificados);
-            setTotalItems(count || 0);
-        } catch (error) {
-            console.error("Erro ao buscar alunos:", error);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    useEffect(() => {
-        carregarAlunos();
-    }, [pagina, termoBusca, unidadeAtiva, isVisaoGlobal, erroUnidadePerdida]);
-
-    const handleSaveAlunoSuccess = () => { carregarAlunos(); };
 
     // ==========================================
     // 4. SMART PASTE (decisões do dono, 06/11/2026 — regras em importacaoAlunos.js)
@@ -237,7 +96,7 @@ const AlunosTab = (props) => {
         setProgresso(0);
         try {
             const { total, falhas } = await aplicarImportacao({ linhas: previewData, camposNovos, onProgresso: setProgresso });
-            carregarAlunos();
+            onImportou?.();
             if (falhas.length > 0) {
                 console.warn('Importação: linhas não gravadas', falhas);
                 setResultado({ total, falhas });
@@ -255,19 +114,6 @@ const AlunosTab = (props) => {
             setProgresso(0);
         }
     };
-
-    const totalPaginas = Math.ceil(totalItems / ITENS_POR_PAGINA);
-    const buscandoRede = termoBusca.trim().length >= 2;
-    // Barra de páginas (em cima e embaixo da tabela)
-    const barraPaginas = (borda) => (!buscandoRede && totalPaginas > 1 ? (
-        <div className={`px-4 py-2 ${borda} border-slate-100 bg-slate-50 flex items-center justify-between shrink-0 dark:border-slate-800 dark:bg-slate-800/60`}>
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{t('students.pagination.page')} {pagina} {t('students.pagination.of')} {totalPaginas}</span>
-            <div className="flex gap-2">
-                <button onClick={() => setPagina(p => Math.max(1, p - 1))} disabled={pagina === 1} className="max-md:h-10 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-500 disabled:opacity-50 hover:bg-slate-100 text-[10px] font-black uppercase tracking-widest transition-colors dark:bg-slate-900 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-800">{t('students.pagination.prev')}</button>
-                <button onClick={() => setPagina(p => Math.min(totalPaginas, p + 1))} disabled={pagina === totalPaginas} className="max-md:h-10 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-500 disabled:opacity-50 hover:bg-slate-100 text-[10px] font-black uppercase tracking-widest transition-colors dark:bg-slate-900 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-800">{t('students.pagination.next')}</button>
-            </div>
-        </div>
-    ) : null);
 
     const contar = (...situacoes) => previewData.filter(p => situacoes.includes(p.status)).length;
     const origensTransferidos = Object.entries(previewData.filter(p => p.origem && (p.status === SITUACAO.TRANSFERIR || p.status === SITUACAO.CONFIRMAR_TRANSFERENCIA))
@@ -300,7 +146,7 @@ const AlunosTab = (props) => {
     }, [previewData, filtroDashboard]);
 
     const handleCloseModal = () => {
-        setModalPasteOpen(false);
+        onFechar();
         setPreviewData([]);
         setParsedBase([]);
         setMapaUnidades([]);
@@ -319,140 +165,7 @@ const AlunosTab = (props) => {
     const dataBR = (iso) => iso ? iso.split('-').reverse().join('/') : '—';
 
 
-    if (erroUnidadePerdida) {
-        return (
-            <div className="flex flex-col items-center justify-center h-[60vh] bg-rose-50 border-2 border-dashed border-rose-200 rounded-[32px] p-8 text-center animate-[fadeIn_0.3s_ease-out] dark:bg-rose-500/10 dark:border-rose-500/30">
-                <div className="w-20 h-20 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center mb-6 shadow-inner dark:bg-rose-500/20 dark:text-rose-400"><ShieldAlert className="w-10 h-10" /></div>
-                <h2 className="text-2xl font-black text-rose-800 uppercase tracking-tight dark:text-rose-300">{tx("FALHA DE AUTORIZAÇÃO")}</h2>
-                <p className="text-sm font-bold text-rose-600 mt-2 max-w-md dark:text-rose-400">{tx("Não foi possível identificar a sua unidade de trabalho ativa. Por motivos de segurança, o acesso ao banco de alunos foi bloqueado.")}</p>
-                <button onClick={() => window.location.reload()} className="mt-8 px-6 py-3 bg-rose-600 text-white rounded-xl text-xs font-black uppercase tracking-widest shadow-md hover:bg-rose-700 transition-colors">{tx("Recarregar Sistema")}</button>
-            </div>
-        );
-    }
-
     return (
-        <div className="space-y-3 animate-[fadeIn_0.3s_ease-out]">
-            
-            <ModalAluno 
-                isOpen={modalAlunoAberto} 
-                onClose={() => setModalAlunoAberto(false)} 
-                alunoInicial={alunoEditando} 
-                onSaveSuccess={handleSaveAlunoSuccess}
-                usuarioLogado={usuarioLogado}
-                unidadeDestino={isVisaoGlobal ? '' : unidadeAtiva} 
-            />
-
-            {/* TOPO COMPACTO (revisão 360, 09/11/2026): título, unidade, busca e Smart Paste numa faixa só */}
-            <div className="bg-white rounded-2xl border border-slate-200 px-4 py-3 flex flex-wrap items-center gap-3 dark:bg-slate-900 dark:border-slate-800">
-                <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 dark:bg-blue-500/10 dark:text-blue-400"><Users className="w-4 h-4" /></span>
-                    <div className="min-w-0">
-                        <h2 className="text-[15px] font-black text-slate-800 tracking-tight dark:text-white">{t('students.title', {defaultValue: 'Banco de Alunos'})}</h2>
-                        <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                            {buscandoRede
-                                ? <span className="inline-flex items-center gap-1"><Globe2 className="w-3 h-3" />{tx('Busca na rede inteira')} · {temMaisRede ? tx('50 primeiros resultados (refine a busca)') : tx('{qtd} encontrados', { qtd: totalItems })}</span>
-                                : <>{isVisaoGlobal ? tx("Visão Global") : unidadeAtiva} · {isVisaoGlobal ? tx("{qtd} alunos na rede", { qtd: totalItems.toLocaleString(localeAtual()) }) : tx("{qtd} alunos na unidade", { qtd: totalItems.toLocaleString(localeAtual()) })}</>}
-                        </p>
-                    </div>
-                </div>
-                <label className="flex-1 min-w-[min(260px,100%)] h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center gap-2 focus-within:ring-2 focus-within:ring-blue-500 dark:bg-slate-800/60 dark:border-slate-700">
-                    <Search className="w-4 h-4 text-slate-400 shrink-0" />
-                    <input type="text" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder={tx('Buscar por nome, CPF, telefone ou matrícula (rede inteira)...')} aria-label={tx('Buscar aluno')}
-                        className="flex-1 min-w-0 bg-transparent outline-none text-[13px] font-bold text-slate-800 placeholder-slate-400 dark:text-white" />
-                    {busca && <button type="button" onClick={() => setBusca('')} aria-label={tx('Limpar busca')} className="max-md:p-3 max-md:-mr-3 text-slate-400 hover:text-slate-700 dark:hover:text-white"><X className="w-4 h-4" /></button>}
-                </label>
-                <button type="button" onClick={() => setModalPasteOpen(true)}
-                    className="h-10 px-4 inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[11px] font-black uppercase tracking-widest dark:bg-emerald-500/10 dark:border-emerald-500/30 dark:text-emerald-400 dark:hover:bg-emerald-500/20">
-                    <ClipboardPaste className="w-4 h-4" />{tx("Smart Paste (Colar Dados)")}
-                </button>
-            </div>
-
-            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col dark:bg-slate-900 dark:border-slate-800">
-                {barraPaginas('border-b')}
-                <div className="overflow-x-auto custom-scrollbar relative min-h-[240px]">
-                    {loading && (
-                        <div className="absolute inset-0 flex items-center justify-center bg-white/60 backdrop-blur-sm z-10 dark:bg-slate-900/60">
-                            <Loader2 className="w-7 h-7 text-blue-500 animate-spin" />
-                        </div>
-                    )}
-                    <table className="tabela-arrasta w-full text-left min-w-[980px]">
-                        <thead className="bg-slate-50 border-b border-slate-200 dark:bg-slate-800/60 dark:border-slate-800">
-                            <tr>
-                                {[t('students.table.name'), t('students.table.cpf'), tx('Unidade'), t('students.table.enrollment'), tx('Situação'), t('students.table.contact')].map(rotulo => (
-                                    <th key={rotulo} className="px-4 py-2.5 text-[10px] font-black text-slate-500 uppercase tracking-widest whitespace-nowrap dark:text-slate-400">{rotulo}</th>
-                                ))}
-                                <th className="px-4 py-2.5 text-[10px] font-black text-slate-500 uppercase tracking-widest whitespace-nowrap dark:text-slate-400" title={tx('Data de cadastro do TECACE (quando importada); senão, a data em que o aluno entrou no sistema.')}>{t('students.table.created')} <span className="text-slate-400 cursor-help">?</span></th>
-                                <th className="px-4 py-2.5 text-[10px] font-black text-slate-500 uppercase tracking-widest text-center dark:text-slate-400">{t('students.table.actions')}</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                            {alunos.map(a => {
-                                const situacao = String(a.situacao || a.status_aluno || '').toUpperCase().trim();
-                                const telFalso = a.telefone && telefoneFalso(a.telefone);
-                                const mailFalso = a.email && emailFalso(a.email);
-                                const dataCad = a.data_cadastro || a.created_at;
-                                return (
-                                    <tr key={a.id} className="hover:bg-slate-50/70 transition-colors dark:hover:bg-slate-800/40">
-                                        <td className="px-4 py-2.5 max-md:px-3 max-md:w-[150px] max-md:min-w-[150px] max-md:max-w-[150px] max-md:break-words">
-                                            <button type="button" onClick={() => setFichaAberta(a)} title={tx('Abrir a ficha do aluno')}
-                                                className="text-[13px] font-black text-slate-800 uppercase text-left hover:text-blue-700 hover:underline dark:text-white dark:hover:text-blue-400">{a.nome}</button>
-                                        </td>
-                                        <td className="px-4 py-2.5 text-[12px] font-bold text-slate-600 tracking-wide whitespace-nowrap dark:text-slate-300">{a.cpf ? mascaraCPF(a.cpf) : '—'}</td>
-                                        <td className="px-4 py-2.5 max-w-[200px]">
-                                            <EtiquetasUnidade unidades={a.unidades || (a.unidade_vinculo ? [a.unidade_vinculo] : [])} unidadeMinha={isVisaoGlobal ? '' : unidadeAtiva} />
-                                        </td>
-                                        <td className="px-4 py-2.5 text-[12px] font-bold text-slate-500 dark:text-slate-400">{a.matricula || '—'}</td>
-                                        <td className="px-4 py-2.5 whitespace-nowrap">
-                                            {situacao
-                                                ? <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-widest border ${corSituacaoAluno(situacao)}`}>{situacao}</span>
-                                                : <span className="text-[13px] text-slate-300 dark:text-slate-600" title={tx("Ainda sem situação: importe a lista em Cadastro → Alunos")}>—</span>}
-                                        </td>
-                                        <td className="px-4 py-2.5">
-                                            <div className="flex flex-col">
-                                                <span className={`text-[12px] font-bold ${telFalso ? 'text-amber-600 dark:text-amber-400' : 'text-slate-700 dark:text-slate-200'}`} title={telFalso ? tx('Telefone de preenchimento: corrigir no cadastro') : undefined}>
-                                                    {a.telefone ? formatarTelefone(a.telefone) : '—'}{telFalso && ' ⚠️'}
-                                                </span>
-                                                <span className={`text-[10px] font-semibold truncate max-w-[220px] ${mailFalso ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400'}`} title={mailFalso ? tx('E-mail de preenchimento: corrigir no cadastro') : a.email}>
-                                                    {a.email || '—'}{mailFalso && ' ⚠️'}
-                                                </span>
-                                            </div>
-                                        </td>
-                                        <td className="px-4 py-2.5 text-[12px] font-bold text-slate-500 whitespace-nowrap dark:text-slate-400" title={a.data_cadastro ? tx('Data de cadastro no TECACE') : tx('Data em que entrou no sistema')}>
-                                            {dataCad ? new Date(String(dataCad).length === 10 ? `${dataCad}T12:00:00` : dataCad).toLocaleDateString(langAtual) : '—'}
-                                        </td>
-                                        <td className="px-4 py-2.5 text-center">
-                                            <button type="button" onClick={() => { setAlunoEditando(a); setModalAlunoAberto(true); }} title={tx('Editar')} aria-label={tx('Editar')}
-                                                className="max-md:p-3 p-2 bg-white text-slate-400 hover:text-blue-600 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 rounded-lg transition-colors dark:bg-slate-900 dark:hover:text-blue-400 dark:hover:bg-blue-500/10 dark:border-slate-700 dark:hover:border-blue-500/30">
-                                                <UserRoundPen className="w-4 h-4" />
-                                            </button>
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-                            {!loading && alunos.length === 0 && (
-                                <tr>
-                                    <td colSpan="8" className="text-center py-16">
-                                        <Users className="w-10 h-10 text-slate-200 mx-auto mb-3 dark:text-slate-700" />
-                                        <p className="text-slate-500 font-bold uppercase tracking-widest text-[10px] dark:text-slate-400">
-                                            {buscandoRede ? tx('Nenhum aluno encontrado na rede com essa busca.') : <>{tx("NENHUM ALUNO CADASTRADO PARA A UNIDADE:")}{' '}<span className="text-blue-600 dark:text-blue-400">{unidadeAtiva}</span></>}
-                                        </p>
-                                    </td>
-                                </tr>
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-
-                {barraPaginas('border-t')}
-            </div>
-
-            {fichaAberta && (
-                <FichaAlunoPopup contato={{ aluno_id: fichaAberta.id, cpf: fichaAberta.cpf, nome: fichaAberta.nome }} usuarioLogado={usuarioLogado}
-                    rotuloVoltar="Voltar para Cadastros" onFechar={() => { setFichaAberta(null); carregarAlunos(); }} />
-            )}
-
-            {/* MODAL SMART PASTE: colar → (ligar unidades) → prévia → (resultado) */}
-            {modalPasteOpen && (
                 <div className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-900/80 backdrop-blur-sm p-0 md:p-8 animate-[fadeIn_0.2s_ease-out]">
                     <div className="bg-slate-50 rounded-none md:rounded-[32px] shadow-2xl w-full max-w-7xl flex flex-col h-[100dvh] md:h-full md:max-h-[90vh] overflow-hidden border border-slate-200 dark:bg-slate-900 dark:border-slate-800">
 
@@ -713,9 +426,7 @@ const AlunosTab = (props) => {
                         </div>
                     </div>
                 </div>
-            )}
-        </div>
     );
 };
 
-export default AlunosTab;
+export default ImportarAlunos;

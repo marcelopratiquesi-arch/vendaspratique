@@ -105,7 +105,6 @@ const TabUnidades = ({ unidades = [], setUnidades, nomeUsuario = null, planos = 
     };
     const handleAtivarUnidade = acoesUnidade.ativar;
     const handleDeleteUnidade = acoesUnidade.excluir;
-    const salvarMentoresDaUnidade = acoesUnidade.salvarMentores;
     const marcarPersonal = acoesUnidade.marcarPersonal;
 
     const situacao = (l) => (l.desativada
@@ -260,7 +259,6 @@ const TabUnidades = ({ unidades = [], setUnidades, nomeUsuario = null, planos = 
                     vinculos={vinculos}
                     prontidao={linhaDaFicha.prontidao}
                     semPersonal={linhaDaFicha.semPersonal}
-                    onSalvarMentores={(emails) => salvarMentoresDaUnidade(linhaDaFicha.u, emails)}
                     onMarcarPersonal={(valor) => marcarPersonal(linhaDaFicha.u, valor)}
                     onAtivar={handleAtivarUnidade}
                     onExcluir={handleDeleteUnidade}

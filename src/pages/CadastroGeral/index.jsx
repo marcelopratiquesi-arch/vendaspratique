@@ -1,15 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../../supabaseClient.js';
-import { Database, Users, LayoutGrid, Layers, UserCircle, Building } from 'lucide-react';
+import { Database, Users, Layers, Building, ArrowLeft } from 'lucide-react';
 
 import TabEquipe from './TabEquipe.jsx';
 import ModalColaborador from './ModalColaborador.jsx';
 import JanelaDesligamento from './JanelaDesligamento.jsx';
+import { loginDoDesligado } from './loginDoDesligado.js';
+import { mudarSituacao } from '../../components/acesso/acessoBanco.js';
 import TabCatalogo from './TabCatalogo.jsx';
 import ModalCatalogo from './ModalCatalogo.jsx';
 import TabSetores from './TabSetores.jsx';
 import ModalSetor from './ModalSetor.jsx';
-import AlunosTab from './AlunosTab.jsx';
 import TabUnidades from './TabUnidades.jsx';
 import { useI18n } from '../../i18n/I18nContext.jsx';
 import { avisar } from '../../components/avisar.js';
@@ -21,11 +22,11 @@ import { normalizeString } from '../AnaliseVendas/utils.js';
 // 🔥 CORREÇÃO: Adicionado 'usuarioVirtual' à assinatura de props para espelhar a unidade da TopBar
 // todasUnidades/setUnidades (09/11/2026): a aba Unidades mostra também as desativadas (o "unidades" daqui são só as visíveis)
 const CadastroGeral = ({ usuarioLogado, usuarioVirtual, unidades = [], todasUnidades, setUnidades, pendencias = [], pendenciasCarregadas = true, abrirTela, gruposCatalogo = [], recarregarCatalogo, planos, setPlanos, produtos, setProdutos, servicos, setServicos, colaboradores, setColaboradores }) => {
-    const { t } = useI18n(); 
+    useI18n(); // redesenha ao trocar o idioma
     // A aba pode vir pedida pelo menu lateral (subabas, 09/11/2026)
-    const [abaAtiva, setAbaAtiva] = useState(() => consumirSubaba('cadastros') || 'alunos');
+    const [abaAtiva, setAbaAtiva] = useState(() => consumirSubaba('cadastros') || 'equipe');
     useEffect(() => {
-        const aoPedir = (e) => { if (e.detail?.tela !== 'cadastros') return; const aba = consumirSubaba('cadastros'); if (aba) setAbaAtiva(aba); };
+        const aoPedir = (e) => { if (e.detail?.tela !== 'cadastros') return; const aba = consumirSubaba('cadastros'); if (aba) { setAbaAtiva(aba === 'setores' ? 'equipe' : aba); setVerSetores(aba === 'setores'); } };
         window.addEventListener(EVENTO_PEDIR_SUBABA, aoPedir);
         return () => window.removeEventListener(EVENTO_PEDIR_SUBABA, aoPedir);
     }, []);
@@ -52,21 +53,22 @@ const CadastroGeral = ({ usuarioLogado, usuarioVirtual, unidades = [], todasUnid
     const ehAdmin = (usuarioLogado?.roleReal || roleBaseApp) === 'ADMIN';
 
     // Abas pelas permissões (Configurações → Permissões, 06/11/2026; padrão = como era)
+    // Setores é um botão dentro da Equipe e Alunos foi para o menu Alunos (04/12/2026, decisão do dono)
+    const veEquipe = podeVer(usuarioLogado, '802');
+    const veSetores = podeVer(usuarioLogado, '804');
     const abaLiberada = {
-        alunos: podeVer(usuarioLogado, '801'),
-        equipe: podeVer(usuarioLogado, '802'),
+        equipe: veEquipe || veSetores,
         catalogo: podeVer(usuarioLogado, '803'),
-        setores: podeVer(usuarioLogado, '804'),
         // Unidades (09/11/2026, veio de Configurações): só o Admin de verdade, mesmo com uma unidade no topo
         unidades: ehAdmin && podeVer(usuarioLogado, '808') && typeof setUnidades === 'function',
     };
     const ABAS = [
-        ['alunos', t('management.tabs.students', { defaultValue: 'Alunos' }), UserCircle],
         ['equipe', tx("Equipe"), Users],
         ['catalogo', tx("Catálogo Geral"), Layers],
-        ['setores', tx("Setores"), LayoutGrid],
         ['unidades', tx("Unidades"), Building],
     ];
+    const [verSetores, setVerSetores] = useState(() => abaAtiva === 'setores');
+    const setoresAbertos = veSetores && (verSetores || !veEquipe);
     const abaMostrada = abaLiberada[abaAtiva] ? abaAtiva : (Object.keys(abaLiberada).find(id => abaLiberada[id]) || null);
     useEffect(() => { if (abaMostrada) avisarSubabaAtual('cadastros', abaMostrada); }, [abaMostrada]);
 
@@ -152,6 +154,20 @@ const CadastroGeral = ({ usuarioLogado, usuarioVirtual, unidades = [], todasUnid
             setIsSubmitting(false);
         }
     };
+    // Desligamento: a pessoa tem login pessoal? (sem permissão para ler os logins, nada é perguntado)
+    const [acessoDoDesligado, setAcessoDoDesligado] = useState(null);
+    useEffect(() => {
+        setAcessoDoDesligado(null);
+        if (!desligando) return undefined;
+        let vivo = true;
+        supabase.from('usuarios_sistema').select('*').then(({ data, error }) => {
+            if (!vivo) return;
+            if (error) { console.warn('Desligamento: não deu para conferir os logins.', error); return; }
+            setAcessoDoDesligado(loginDoDesligado(desligando, data || []));
+        });
+        return () => { vivo = false; };
+    }, [desligando]);
+
     const handleToggleStatusColaborador = async (colab) => {
         const statusAtual = colab.ativo !== false;
         if (statusAtual) { setDesligando(colab); return; }
@@ -161,9 +177,17 @@ const CadastroGeral = ({ usuarioLogado, usuarioVirtual, unidades = [], todasUnid
         if (!window.confirm(tx("Atenção! {msg}", { msg: msg }))) return;
         await gravarStatusColaborador(colab, { ativo: true, desligado_em: null, motivo_desligamento: null });
     };
-    const confirmarDesligamento = async ({ data, motivo }) => {
+    const confirmarDesligamento = async ({ data, motivo, tirarAcessoDe }) => {
         const ok = await gravarStatusColaborador(desligando, { ativo: false, desligado_em: data, motivo_desligamento: motivo });
-        if (ok) setDesligando(null);
+        if (!ok) return;
+        setDesligando(null);
+        if (!tirarAcessoDe) return;
+        try {
+            await mudarSituacao(tirarAcessoDe, 'INATIVO', `Desligamento: ${motivo}`);
+            avisar(tx('Acesso inativado: {email}.', { email: tirarAcessoDe }), 'sucesso');
+        } catch (error) {
+            avisar(tx('A pessoa foi desligada, mas o acesso NÃO foi tirado: {erro}. Faça pelo menu Acessos.', { erro: error.message }), 'erro');
+        }
     };
 
     // --- CRUD: CATÁLOGO ---
@@ -310,7 +334,7 @@ const CadastroGeral = ({ usuarioLogado, usuarioVirtual, unidades = [], todasUnid
     return (
         <div className="space-y-4 animate-[fadeIn_0.3s_ease-out] max-w-[1400px] mx-auto relative pb-10">
             <ModalColaborador isOpen={modalColabAberto} onClose={() => setModalColabAberto(false)} onSave={handleSaveColaborador} isSubmitting={isSubmitting} dadosEdicao={colabEditando} listaSetores={listaSetores} unidades={unidades} temVisaoGlobal={temVisaoGlobal} />
-            <JanelaDesligamento colaborador={desligando} salvando={isSubmitting} onConfirmar={confirmarDesligamento} onCancelar={() => setDesligando(null)} />
+            <JanelaDesligamento key={desligando?.id || 'nenhum'} acesso={acessoDoDesligado} podeTirarAcesso={['ADMIN', 'MENTOR'].includes(String(usuarioLogado?.roleReal || roleBaseApp).toUpperCase())} colaborador={desligando} salvando={isSubmitting} onConfirmar={confirmarDesligamento} onCancelar={() => setDesligando(null)} />
             <ModalCatalogo isOpen={modalCatAberto} onClose={() => setModalCatAberto(false)} onSave={handleSaveCatalogo} isSubmitting={isSubmitting} dadosEdicao={catEditando} grupos={gruposCatalogo} />
             <ModalSetor isOpen={modalSetorAberto} onClose={() => setModalSetorAberto(false)} onSave={handleSaveSetor} isSubmitting={isSubmitting} dadosEdicao={setorEditando} />
 
@@ -331,17 +355,9 @@ const CadastroGeral = ({ usuarioLogado, usuarioVirtual, unidades = [], todasUnid
             </div>
 
             <div className="w-full">
-                {/* 🔥 CORREÇÃO SINTÁTICA CIRÚRGICA (Parse Error Resolvido) */}
-                {abaMostrada === 'alunos' && (
-                    <AlunosTab 
-                        usuarioLogado={usuarioLogado} 
-                        usuarioVirtual={usuarioVirtual}
-                        unidades={unidades}
-                    />
-                )}
-
-                {abaMostrada === 'equipe' && (
+                {abaMostrada === 'equipe' && !setoresAbertos && (
                     <TabEquipe 
+                        onSetores={veSetores ? () => setVerSetores(true) : undefined}
                         colaboradores={colaboradores} 
                         temVisaoGlobal={temVisaoGlobal} 
                         unidades={unidades} 
@@ -368,14 +384,20 @@ const CadastroGeral = ({ usuarioLogado, usuarioVirtual, unidades = [], todasUnid
                         planos={planos} produtos={produtos} pendencias={pendencias} pendenciasCarregadas={pendenciasCarregadas} abrirTela={abrirTela} />
                 )}
 
-                {abaMostrada === 'setores' && (
+                {abaMostrada === 'equipe' && setoresAbertos && (<div className="space-y-3">
+                    {veEquipe && (
+                        <button type="button" onClick={() => { setVerSetores(false); if (abaAtiva === 'setores') setAbaAtiva('equipe'); }}
+                            className="h-10 px-3 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-blue-700 text-[11px] font-black uppercase tracking-widest inline-flex items-center gap-1.5 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-300">
+                            <ArrowLeft className="w-4 h-4" />{tx('Voltar para a Equipe')}
+                        </button>
+                    )}
                     <TabSetores 
                         listaSetores={listaSetores} ehAdmin={ehAdmin} colaboradores={colaboradores}
                         onEdit={(setor) => { setSetorEditando(setor); setModalSetorAberto(true); }}
                         onDelete={handleDeleteSetor}
                         onOpenModal={() => { setSetorEditando(null); setModalSetorAberto(true); }}
                     />
-                )}
+                </div>)}
             </div>
         </div>
     );

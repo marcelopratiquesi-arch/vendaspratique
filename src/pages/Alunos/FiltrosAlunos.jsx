@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Search, X, RefreshCw, Building2, Bookmark, UserPlus, ChevronDown, Users, BadgeCheck, AlertTriangle } from 'lucide-react';
+import { Search, X, RefreshCw, Building2, Bookmark, UserPlus, ClipboardPaste, ChevronDown, Users, BadgeCheck, AlertTriangle } from 'lucide-react';
 import { OPCOES_SITUACAO } from './utils.js';
 
 // Texto de cada opção do filtro de situação (o valor é o que vai para o banco)
@@ -25,7 +25,7 @@ const FiltrosAlunos = ({
     dataInicio, setDataInicio,
     dataFim, setDataFim,
     limparFiltros, temVisaoGlobal, unidades = [], planos = [],
-    totalFiltrados = 0, loading = false, onNovoAluno,
+    totalFiltrados = 0, loading = false, onNovoAluno, onImportar,
     ultimaAtualizacao
 }) => {
     // Filtro de período padrão do sistema. "filtroPeriodo" guarda o atalho (hoje, 7d, mes, personalizado...);
@@ -77,6 +77,9 @@ const FiltrosAlunos = ({
                             <RefreshCw className="w-3 h-3" />{' '}{tx("Limpar")}
                         </button>
                     )}
+                    {onImportar && <button type="button" onClick={onImportar} className="flex-1 md:flex-none justify-center h-10 md:h-auto px-4 md:py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[11px] font-black uppercase tracking-widest flex items-center gap-2 dark:bg-emerald-500/10 dark:border-emerald-500/30 dark:text-emerald-400">
+                        <ClipboardPaste className="w-4 h-4" /><span className="whitespace-nowrap">Smart Paste</span>
+                    </button>}
                     {onNovoAluno && <button onClick={onNovoAluno} className="flex-1 md:flex-none justify-center h-10 md:h-auto px-5 md:py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-black uppercase tracking-widest shadow-sm flex items-center gap-2 transition-all">
                         <UserPlus className="w-4 h-4" />{' '}{tx("Novo Aluno")}
                     </button>}
@@ -117,7 +120,7 @@ const FiltrosAlunos = ({
                     </div>
 
                     {/* SITUAÇÃO (07/11/2026): vem da importação do Cadastro → Alunos */}
-                    <div className="relative basis-full sm:basis-auto min-w-[170px] flex-1 lg:flex-none" title={tx("Situação do aluno, vinda da importação em Cadastro → Alunos")}>
+                    <div className="relative basis-full sm:basis-auto min-w-[170px] flex-1 lg:flex-none" title={tx("Situação do aluno, vinda da importação em Alunos → Smart Paste")}>
                         <BadgeCheck className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${filtroSituacao !== 'TODAS' ? 'text-blue-500' : 'text-slate-400'}`} />
                         <select
                             value={filtroSituacao}

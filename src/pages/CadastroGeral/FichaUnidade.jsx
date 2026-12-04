@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-    ArrowLeft, CheckCircle2, XCircle, UserCog, Phone, Sun, Moon, AlertTriangle, Save, Loader2, Users, KeyRound,
+    ArrowLeft, CheckCircle2, XCircle, UserCog, Phone, Sun, Moon, AlertTriangle, Users, KeyRound,
     Dumbbell, Trash2, Monitor, LayoutDashboard, Settings2, Target, Power, ArrowRight, Mail, Gauge,
 } from 'lucide-react';
 import { tx } from '../../i18n/traduzir.js';
+import { pedirTela } from '../../components/subAbas.js';
 import { NOME_PAPEL } from '../../permissoes/catalogoPermissoes.js';
 import { normalizarUnidade, ordenarLogins, unidadesDoMentorEm } from '../Configuracoes/conferenciaLogins.js';
 import CopyButton from '../HistoricoVendas/CopyButton.jsx';
@@ -16,7 +17,7 @@ import { abrirCentralColaborador } from '../../components/centralColaborador.js'
 // Janela grande no meio, com rolagem (o mesmo formato do pop-up da ficha do aluno):
 // cabeçalho (nome, selos, Mentor, Líder com telefone, login da Recepção) + 5 cartões + abas
 // Visão geral ("Unidade pronta?") · Equipe · Logins · Mentor · Configurações (Personal Class).
-// Quem grava é o TabUnidades.jsx (onSalvarMentores / onMarcarPersonal / onAtivar / onExcluir).
+// Quem grava é o TabUnidades.jsx (onMarcarPersonal / onAtivar / onExcluir).
 // ==========================================
 
 const papelDe = (u) => String(u?.role || '').toUpperCase().trim();
@@ -67,7 +68,11 @@ const Quadro = ({ children, className = '' }) => (
 const th = 'px-4 py-2.5 text-left text-[10px] font-bold uppercase tracking-wider text-slate-500 whitespace-nowrap dark:text-slate-400';
 const td = 'px-4 py-2.5 text-[12px] font-semibold text-slate-700 dark:text-slate-200';
 
-const FichaUnidade = ({ unidade, usuarios = [], colaboradores = [], vinculos = {}, prontidao, semPersonal = false, onSalvarMentores, onMarcarPersonal, onAtivar, onExcluir, onFechar, planos = [], produtos = [], pendencia, abrirTela, modo = 'completo', abaInicial = 'geral', rotuloVoltar }) => {
+const BotaoAlterar = ({ onClick }) => (
+    <button type="button" onClick={onClick} className="ml-2 h-10 md:h-8 px-3 rounded-lg border border-blue-200 bg-white text-blue-700 hover:bg-blue-50 text-[10px] font-black uppercase tracking-widest align-middle dark:bg-slate-900 dark:border-blue-500/30 dark:text-blue-300">{tx('Alterar')}</button>
+);
+
+const FichaUnidade = ({ unidade, usuarios = [], colaboradores = [], vinculos = {}, prontidao, semPersonal = false, onMarcarPersonal, onAtivar, onExcluir, onFechar, planos = [], produtos = [], pendencia, abrirTela, modo = 'completo', abaInicial = 'geral', rotuloVoltar }) => {
     // modo 'leitura' (Mentor e Líder, aberta pelo Dashboard; 09/11/2026): só Panorama e Equipe, sem ações
     const completo = modo !== 'leitura';
     const abasVisiveis = completo ? ABAS : ABAS.filter(([id]) => id === 'panorama' || id === 'equipe');
@@ -75,23 +80,17 @@ const FichaUnidade = ({ unidade, usuarios = [], colaboradores = [], vinculos = {
     const chave = normalizarUnidade(unidade.nome);
     const desativada = unidade.ativa === false;
 
-    // ---------- Mentores (marcar pela unidade) ----------
+    // ---------- Mentores (só consulta) ----------
     const mentoresTodos = useMemo(() => ordenarLogins(usuarios.filter(u => papelDe(u) === 'MENTOR')), [usuarios]);
     const marcadosIniciais = useMemo(() => new Set(mentoresTodos
         .filter(m => unidadesDoMentorEm(vinculos, m.email).some(n => normalizarUnidade(n) === chave))
         .map(m => String(m.email).toLowerCase().trim())), [mentoresTodos, vinculos, chave]);
-    const [marcados, setMarcados] = useState(marcadosIniciais);
-    const [salvando, setSalvando] = useState(false);
-    useEffect(() => { setMarcados(new Set(marcadosIniciais)); }, [marcadosIniciais]);
-    const mudouMentores = marcados.size !== marcadosIniciais.size || [...marcados].some(e => !marcadosIniciais.has(e));
-    const alternar = (email) => setMarcados(atual => { const n = new Set(atual); if (n.has(email)) n.delete(email); else n.add(email); return n; });
-    const salvarMentores = async () => { setSalvando(true); await onSalvarMentores([...marcados]); setSalvando(false); };
 
     useEffect(() => {
-        const aoTeclar = (e) => { if (e.key === 'Escape' && !salvando) onFechar(); };
+        const aoTeclar = (e) => { if (e.key === 'Escape') onFechar(); };
         window.addEventListener('keydown', aoTeclar);
         return () => window.removeEventListener('keydown', aoTeclar);
-    }, [onFechar, salvando]);
+    }, [onFechar]);
 
     // ---------- Dados da unidade ----------
     const logins = ordenarLogins(usuarios.filter(u => normalizarUnidade(u.unidade) === chave));
@@ -130,11 +129,11 @@ const FichaUnidade = ({ unidade, usuarios = [], colaboradores = [], vinculos = {
     const botaoTopo = 'max-md:h-10 flex-1 sm:flex-none px-4 py-2 rounded-lg border text-[11px] font-bold uppercase tracking-wider transition-colors shadow-sm flex items-center justify-center gap-1.5';
 
     return (
-        <div className="fixed inset-0 z-[200] bg-slate-900/60 backdrop-blur-sm flex items-start justify-center p-0 md:p-8 overflow-y-auto animate-[fadeIn_0.15s_ease-out]" onMouseDown={(e) => { if (e.target === e.currentTarget && !salvando) onFechar(); }}>
+        <div className="fixed inset-0 z-[200] bg-slate-900/60 backdrop-blur-sm flex items-start justify-center p-0 md:p-8 overflow-y-auto animate-[fadeIn_0.15s_ease-out]" onMouseDown={(e) => { if (e.target === e.currentTarget) onFechar(); }}>
             <div className="w-full min-w-0 max-w-6xl max-md:min-h-[100dvh] md:my-auto bg-[#F8FAFC] dark:bg-slate-950 rounded-none md:rounded-[20px] p-3 md:p-6 flex flex-col shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="titulo-central-unidade">
 
                 <div className="max-md:sticky max-md:top-0 max-md:z-30 max-md:-mx-3 max-md:-mt-3 max-md:px-3 max-md:py-2 max-md:bg-[#F8FAFC] max-md:dark:bg-slate-950 mb-3 md:mb-5 flex items-center">
-                    <button type="button" onClick={onFechar} disabled={salvando}
+                    <button type="button" onClick={onFechar}
                         className="max-md:h-10 inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-200 rounded-lg text-[10px] font-bold uppercase tracking-wider text-slate-600 hover:bg-slate-50 transition-colors shadow-sm dark:bg-slate-900 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800/60">
                         <ArrowLeft className="w-3.5 h-3.5" />{rotuloVoltar || tx('Voltar para Unidades')}
                     </button>
@@ -326,37 +325,29 @@ const FichaUnidade = ({ unidade, usuarios = [], colaboradores = [], vinculos = {
                                 </div>
                             )}
                             <p className="px-4 py-2.5 border-t border-slate-100 text-[11px] font-semibold text-slate-400 dark:border-slate-800">
-                                {tx('Logins são criados e editados em Configurações → Logins. O Mentor aparece na aba Mentor.')}
+                                {tx('Aqui é só consulta. Logins são criados e editados no menu Acessos. O Mentor aparece na aba Mentor.')}
+                                <BotaoAlterar onClick={() => { onFechar(); pedirTela('acessos', 'logins'); }} />
                             </p>
                         </Quadro>
                     )}
 
-                    {/* MENTOR */}
+                    {/* MENTOR: só mostra; quem altera é o menu Acessos (04/12/2026, decisão do dono) */}
                     {aba === 'mentor' && (
                         <Quadro className="p-5 space-y-4">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                                <p className="text-[12px] font-semibold text-slate-500 dark:text-slate-400">{tx('Clique para marcar ou tirar. É o mesmo que o botão "Unidades" do Mentor em Configurações.')}</p>
-                                {mudouMentores && (
-                                    <button type="button" onClick={salvarMentores} disabled={salvando} className="h-10 md:h-9 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 disabled:opacity-60">
-                                        {salvando ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}{tx('Salvar')}
-                                    </button>
-                                )}
+                                <p className="text-[12px] font-semibold text-slate-500 dark:text-slate-400">{tx('Mentores desta unidade. Para marcar ou tirar, use o botão "Unidades" do Mentor no menu Acessos.')}</p>
+                                <BotaoAlterar onClick={() => { onFechar(); pedirTela('acessos', 'logins'); }} />
                             </div>
-                            {mentoresTodos.length === 0 ? <p className="text-[12px] font-bold text-slate-400">{tx('Nenhum login de Mentor cadastrado.')}</p> : (
+                            {mentores.length === 0 ? <p className="text-[12px] font-bold text-slate-400">{tx('Nenhum Mentor ligado a esta unidade.')}</p> : (
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                                    {mentoresTodos.map(m => {
-                                        const email = String(m.email).toLowerCase().trim();
-                                        const ligado = marcados.has(email);
+                                    {mentores.map(m => {
                                         const qtd = unidadesDoMentorEm(vinculos, m.email).length;
                                         return (
-                                            <button key={email} type="button" onClick={() => alternar(email)} aria-pressed={ligado}
-                                                className={`text-left p-3 rounded-xl border transition-colors flex items-center gap-3 ${ligado ? 'bg-purple-50 border-purple-300 dark:bg-purple-500/10 dark:border-purple-500/40' : 'bg-white border-slate-200 hover:border-purple-200 dark:bg-slate-900 dark:border-slate-700'}`}>
-                                                <span className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${ligado ? 'bg-purple-600 border-purple-600 text-white' : 'border-slate-300 dark:border-slate-600'}`}>{ligado && <CheckCircle2 className="w-3.5 h-3.5" />}</span>
-                                                <span className="min-w-0">
-                                                    <span className="block text-[12px] font-bold uppercase text-slate-800 truncate dark:text-white">{m.nome || m.email}</span>
-                                                    <span className="block text-[11px] font-semibold text-slate-400 truncate">{m.email} · {qtd === 1 ? tx('1 unidade') : tx('{qtd} unidades', { qtd })}</span>
-                                                </span>
-                                            </button>
+                                            <div key={m.email} className="p-3 rounded-xl border bg-purple-50 border-purple-200 dark:bg-purple-500/10 dark:border-purple-500/30 min-w-0">
+                                                <span className="block text-[12px] font-bold uppercase text-slate-800 truncate dark:text-white">{m.nome || m.email}</span>
+                                                <span className="flex items-center gap-1 text-[11px] font-semibold text-slate-500 min-w-0 dark:text-slate-400"><span className="truncate">{m.email}</span><CopyButton textToCopy={m.email} label={tx('Copiar e-mail')} /></span>
+                                                <span className="block text-[11px] font-semibold text-slate-400">{qtd === 1 ? tx('1 unidade') : tx('{qtd} unidades', { qtd })}</span>
+                                            </div>
                                         );
                                     })}
                                 </div>

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-    KeyRound, UserPlus, LogIn, ShieldAlert, Crown, UserCheck, AlertOctagon, Users, RefreshCw, Loader2, Globe, Timer,
+    UserPlus, LogIn, ShieldAlert, Crown, UserCheck, AlertOctagon, Users, RefreshCw, Loader2, Globe,
 } from 'lucide-react';
 import { tx, localeAtual } from '../../i18n/traduzir.js';
 import { avisar } from '../../components/avisar.js';
@@ -53,9 +53,8 @@ const Pessoa = ({ l }) => (
 const Caixa = ({ children }) => <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden dark:bg-slate-900 dark:border-slate-800">{children}</div>;
 const Vazio = ({ texto }) => <p className="px-4 py-8 text-center text-[14px] font-bold text-emerald-600 dark:text-emerald-400">✓ {texto || tx('Tudo certo.')}</p>;
 
-// somenteAbas / esconderAbas (12/11/2026): a lista "Todos os logins" também aparece em Configurações → Entradas e senha
-// (só ela) e, para o Admin, sai da aba Acessos do menu; o Mentor continua vendo a lista aqui.
-const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = null, esconderAbas = [], podeLiberar = true, colaboradores = [] }) => {
+// somenteAbas (04/12/2026): cada aba do menu Acessos (Central.jsx) mostra um grupo destas listas.
+const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = null, podeLiberar = true, colaboradores = [] }) => {
     const { contas, painel, mudancas, carregando, recarregar, semSql } = acessos || {};
     const [aba, setAba] = useState(somenteAbas?.[0] || 'pedidos');
     const [tempInicial, setTempInicial] = useState(null); // "Cobrir com temporário": abre o formulário já com a unidade
@@ -150,31 +149,24 @@ const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = 
     const qtdGoogle = logins.filter(l => String(l.status || 'ATIVO') === 'ATIVO' && l.ultimo_metodo === 'google').length;
     const qtdAtivos = logins.filter(l => String(l.status || 'ATIVO') === 'ATIVO').length;
     const ABAS_TODAS = [
-        ['pedidos', 'Pedidos', UserPlus, contas.pedidos.length, 'rose'],
+        ['pedidos', 'Pedidos', UserPlus, contas.pedidos.length + (mudancas?.pedidos || []).filter(x => x.pode_decidir).length, 'rose'],
         ['recentes', 'Entradas recentes', LogIn, contas.recentes.filter(r => r.evento === 'LOGIN').length, 'azul'],
         ['sem', 'Sem acesso', ShieldAlert, contas.semAcesso.length, 'rose'],
-        ['lideres', 'Líderes por unidade', Crown, contas.unidadesSemLider.length + (mudancas?.pedidos || []).filter(x => x.pode_decidir).length, 'amarelo'],
-        ['temporarios', 'Temporários', Timer, contas.tempVencendo?.length || 0, 'amarelo'],
+        ['lideres', 'Líderes por unidade', Crown, contas.unidadesSemLider.length, 'amarelo'],
         ['dados', 'Dados não confirmados', UserCheck, contas.naoConfirmados.length, 'amarelo'],
         ['alertas', '"Não fui eu"', AlertOctagon, contas.alertas.length, 'rose'],
-        ['logins', 'Todos os logins', Users, qtdAtivos, 'cinza'],
+        ['logins', 'Entradas e senha', Users, qtdAtivos, 'cinza'],
     ];
-    const ABAS = ABAS_TODAS.filter(([id]) => (!somenteAbas || somenteAbas.includes(id)) && !esconderAbas.includes(id));
+    const ABAS = ABAS_TODAS.filter(([id]) => !somenteAbas || somenteAbas.includes(id));
     const corNumero = { rose: 'bg-rose-500 text-white', amarelo: 'bg-amber-500 text-white', azul: 'bg-blue-600 text-white', cinza: 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200' };
 
     return (
-        <div className="max-w-[1400px] mx-auto space-y-3 pb-10 animate-[fadeIn_0.3s_ease-out]">
-            {/* TOPO EM UMA FAIXA */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3 dark:bg-slate-900 dark:border-slate-800">
-                <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center dark:bg-blue-500/10 dark:text-blue-400"><KeyRound className="w-5 h-5" /></div>
-                    <div className="min-w-0">
-                        <h1 className="text-sm font-black uppercase tracking-widest text-slate-800 dark:text-white">{somenteAbas ? tx('Entradas e senha') : tx('Acessos')}</h1>
-                        <p className="text-[13px] font-semibold text-slate-500 dark:text-slate-400">
-                            {tx('{qtd} pedidos', { qtd: contas.pedidos.length })} · {tx('{qtd} sem acesso há 7+ dias', { qtd: contas.semAcesso.length })} · <Globe className="inline w-3.5 h-3.5 -mt-0.5" /> {tx('Google: {feito} de {total} já entraram', { feito: qtdGoogle, total: qtdAtivos })}
-                        </p>
-                    </div>
-                </div>
+        <div className="space-y-3">
+            {/* RESUMO E ATUALIZAR (o título e as abas principais ficam em Central.jsx) */}
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                <p className="text-[13px] font-semibold text-slate-500 dark:text-slate-400">
+                    {tx('{qtd} pedidos', { qtd: contas.pedidos.length })} · {tx('{qtd} sem acesso há 7+ dias', { qtd: contas.semAcesso.length })} · <Globe className="inline w-3.5 h-3.5 -mt-0.5" /> {tx('Google: {feito} de {total} já entraram', { feito: qtdGoogle, total: qtdAtivos })}
+                </p>
                 <button type="button" onClick={atualizar} className="h-9 max-md:h-10 px-3 rounded-xl text-[13px] font-bold text-slate-600 hover:bg-slate-100 inline-flex items-center gap-1.5 dark:text-slate-300 dark:hover:bg-slate-800">
                     {carregando ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}{tx('Atualizar')}
                     <span className="text-[11px] font-semibold text-slate-400">{atualizadoEm.toLocaleTimeString(localeAtual(), { hour: '2-digit', minute: '2-digit' })}</span>
@@ -245,18 +237,19 @@ const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = 
             )}
 
             {/* LÍDERES POR UNIDADE */}
-            {aba === 'lideres' && <PedidosMudanca pedidos={mudancas?.pedidos || []} onAprovar={(pedido) => setMovendo({ pedido })} onMudou={atualizar} />}
+            {aba === 'pedidos' && <PedidosMudanca pedidos={mudancas?.pedidos || []} onAprovar={(pedido) => setMovendo({ pedido })} onMudou={atualizar} />}
             {aba === 'lideres' && (
                 <LideresUnidades lideres={contas.lideres} tempPorUnidade={contas.tempPorUnidade} candidatos={candidatosLider} colaboradores={colaboradores}
                     ehAdmin={ehAdmin} podeLiberar={podeLiberar} onFuncao={setMudanca} onMover={setMovendo} onFeito={atualizar}
-                    onTemporario={(unidade) => { setTempInicial({ unidades: [unidade], chave: Date.now() }); setAba('temporarios'); }} />
+                    onTemporario={(unidade) => { setTempInicial({ unidades: [unidade], chave: Date.now() }); }} />
             )}
 
             {movendo && <JanelaMoverUnidade {...movendo} mudancas={mudancas} todas={contas.lideres} ehAdmin={ehAdmin} onFechar={() => setMovendo(null)} onFeito={() => { setMovendo(null); atualizar(); }} />}
             {mudanca && <JanelaFuncaoLider {...mudanca} ehAdmin={ehAdmin} onFechar={() => setMudanca(null)} onFeito={() => { setMudanca(null); atualizar(); }} />}
 
             {/* TEMPORÁRIOS (13/11/2026) */}
-            {aba === 'temporarios' && <AbaTemporarios key={tempInicial?.chave || 'temp'} contas={contas} ehAdmin={ehAdmin} unidades={unidades} podeLiberar={podeLiberar} onMudou={atualizar}
+            {aba === 'lideres' && <h3 className="px-1 pt-2 text-[12px] font-black uppercase tracking-widest text-slate-600 dark:text-slate-300">{tx('Temporários')}</h3>}
+            {aba === 'lideres' && <AbaTemporarios key={tempInicial?.chave || 'temp'} contas={contas} ehAdmin={ehAdmin} unidades={unidades} podeLiberar={podeLiberar} onMudou={atualizar}
                 inicial={tempInicial} pessoas={logins.filter(l => String(l.status || 'ATIVO') === 'ATIVO' && papelDe(l) !== 'RECEPCAO')} />}
 
             {/* DADOS NÃO CONFIRMADOS */}

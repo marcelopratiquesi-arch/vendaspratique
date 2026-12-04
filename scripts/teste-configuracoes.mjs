@@ -149,7 +149,8 @@ const ordemCelulas = ['{u.email}', 'EtiquetaPapel papel', 'etiquetaExcecoes(u) |
 teste('títulos e células na mesma ordem', ordemTitulos === 'nome,email,nivel,excecoes,unidade' && ordemCelulas.every((pos, i) => pos > 0 && (i === 0 || pos > ordemCelulas[i - 1])));
 
 // 20) Nada foi tirado: cadastrar, desativar/reativar, excluir (unidade_uso) e unidades do Mentor continuam
-const cfg = fs.readFileSync('src/pages/Configuracoes/index.jsx', 'utf8');
+// (04/12/2026) o cadastro de logins foi para o menu Acessos
+const cfg = fs.readFileSync('src/pages/Acessos/GestaoLogins.jsx', 'utf8');
 // (13/11/2026, decisão do dono: Revogar passou a INATIVAR o login pelo banco, mudarSituacao; nada é apagado)
 teste('funções antigas continuam (unidade_definir_ativa, unidade_uso, mentor_unidades, signUp, revogar = inativar)',
     tab.includes("rpc('unidade_definir_ativa'") && tab.includes("rpc('unidade_uso'") && tab.includes("from('unidades').insert")
@@ -166,8 +167,8 @@ teste('Central da Unidade em janela no meio, com as 5 abas',
     janelaNoMeio(fichaU) && ["'geral'", "'equipe'", "'logins'", "'mentor'", "'config'"].every(a => fichaU.includes(`[${a}`)));
 
 // 22) Central da Unidade mantém tudo o que a ficha antiga fazia
-teste('Central da Unidade mantém Mentores, Personal Class, Desativar e Excluir',
-    ['onSalvarMentores(', 'onMarcarPersonal(', 'onAtivar(unidade', 'onExcluir(unidade', 'Voltar para Unidades'].every(t => fichaU.includes(t)));
+teste('Central da Unidade mostra Mentores (alterar no menu Acessos), Personal Class, Desativar e Excluir',
+    ["pedirTela('acessos', 'logins')", 'Mentores desta unidade', 'onMarcarPersonal(', 'onAtivar(unidade', 'onExcluir(unidade', 'Voltar para Unidades'].every(t => fichaU.includes(t)));
 
 // 23) Ficha da recepcionista: janela no meio, e o CRM não tem mais o painel lateral
 teste('ficha da recepcionista em janela no meio; painel lateral removido',

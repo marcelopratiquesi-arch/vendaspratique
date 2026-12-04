@@ -62,7 +62,6 @@ const CentralUnidadeGlobal = ({ usuario, unidades = [], unidadesPermitidas = nul
             vinculos={dados.vinculos}
             prontidao={linha?.prontidao}
             semPersonal={!!linha?.semPersonal}
-            onSalvarMentores={(emails) => dados.acoes.salvarMentores(unidadeAberta, emails)}
             onMarcarPersonal={(valor) => dados.acoes.marcarPersonal(unidadeAberta, valor)}
             onAtivar={dados.acoes.ativar}
             onExcluir={dados.acoes.excluir}

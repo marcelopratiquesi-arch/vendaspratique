@@ -3,6 +3,7 @@ import FiltrosAlunos from './FiltrosAlunos.jsx';
 import ListaAlunos from './ListaAlunos.jsx';
 import { ModalConfirmarExclusaoAluno } from './ModaisAlunos.jsx';
 import ModalAluno from '../../components/Modals/ModalAluno.jsx';
+import ImportarAlunos from './ImportarAlunos.jsx';
 import { buscarAlunosPaginado, buscarAlunosNaRede, anexarUnidades, alunoCombinaSituacao, contarSituacoesAlunos, resumirSituacoes } from './utils.js';
 
 // Máximo de alunos trazidos numa busca pela rede (acima disso, pedimos para refinar a busca)
@@ -14,7 +15,7 @@ import { CheckCircle2 } from 'lucide-react';
 import FichaAluno from './ficha/index.jsx';
 import { supabase } from '../../supabaseClient.js';
 import { addRecente } from '../../components/layout/recentesAlunos.js';
-import { podeFazer } from '../../permissoes/catalogoPermissoes.js';
+import { podeFazer, podeVer } from '../../permissoes/catalogoPermissoes.js';
 
 const getBRDateString = () => {
     const d = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
@@ -46,6 +47,9 @@ const ModuloAlunos360 = ({
     const ehAdmin = roleReal === 'ADMIN';
     // Cadastrar e editar aluno nesta tela: permissão 607 (Configurações → Permissões)
     const podeCadastrarAluno = podeFazer(usuarioReal || usuarioLogado, '607');
+    // Smart Paste (importar alunos): permissão 801; veio de Cadastros → Alunos (04/12/2026, decisão do dono)
+    const podeImportar = podeVer(usuarioReal || usuarioLogado, '801');
+    const [importando, setImportando] = useState(false);
 
     const unidadeTravada = temVisaoGlobal
         ? (unidadeGlobal || 'TODAS')
@@ -364,6 +368,10 @@ const ModuloAlunos360 = ({
                 unidadeDestino={temVisaoGlobal && filtroUnidade !== 'TODAS' ? filtroUnidade : usuarioLogado?.unidade}
             />
 
+            {importando && (
+                <ImportarAlunos usuarioLogado={usuarioLogado} unidades={unidades} onFechar={() => setImportando(false)} onImportou={() => recarregar()} />
+            )}
+
             <ModalConfirmarExclusaoAluno
                 isOpen={Boolean(alunoExcluindo)}
                 aluno={alunoExcluindo}
@@ -405,6 +413,7 @@ const ModuloAlunos360 = ({
                             setModalAlunoOpen(true);
                         } : undefined}
                         ultimaAtualizacao={ultimaAtualizacao}
+                        onImportar={podeImportar ? () => setImportando(true) : undefined}
                     />
 
                     <ListaAlunos

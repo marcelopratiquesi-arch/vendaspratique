@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../supabaseClient.js';
 import { avisar } from '../../components/avisar.js';
 import { tx } from '../../i18n/traduzir.js';
-import { resumoDaUnidade, mentoresDaUnidade, prontidaoDaUnidade, normalizarUnidade, unidadesDoMentorEm } from '../Configuracoes/conferenciaLogins.js';
+import { resumoDaUnidade, mentoresDaUnidade, prontidaoDaUnidade, normalizarUnidade } from '../Configuracoes/conferenciaLogins.js';
 import { metasDaUnidade } from '../Pendencias/pendencias.js';
 
 // ==========================================
@@ -137,29 +137,6 @@ export const useDadosUnidades = ({ ativo = true, completo = true, unidades = [],
         avisar(tx("Unidade excluída."), 'sucesso');
     };
 
-    // Mentores marcados pela Central (o mesmo que o botão "Unidades" do Mentor em Configurações; tabela mentor_unidades)
-    const salvarMentores = async (unidade, emailsMarcados) => {
-        const chave = normalizarUnidade(unidade.nome);
-        const marcados = new Set(emailsMarcados.map(e => String(e).toLowerCase().trim()));
-        const mentores = usuarios.filter(u => String(u.role).toUpperCase() === 'MENTOR');
-        const falhou = async (error) => { avisar(tx("Não foi possível salvar as unidades do mentor.\n\n{v2}", { v2: error?.message || '' }), 'erro'); await carregarVinculos(); return false; };
-        for (const m of mentores) {
-            const email = String(m.email).toLowerCase().trim();
-            const nomesGravados = unidadesDoMentorEm(vinculos, email).filter(n => normalizarUnidade(n) === chave);
-            if (marcados.has(email) && nomesGravados.length === 0) {
-                const { error } = await supabase.from('mentor_unidades').insert({ mentor_email: m.email, unidade: unidade.nome });
-                if (error) return falhou(error);
-            } else if (!marcados.has(email) && nomesGravados.length > 0) {
-                const { error } = await supabase.from('mentor_unidades').delete().eq('mentor_email', m.email).in('unidade', nomesGravados);
-                if (error) return falhou(error);
-            }
-        }
-        await carregarVinculos();
-        avisar(tx('Mentores da unidade {nome} salvos.', { nome: unidade.nome }), 'sucesso');
-        return true;
-    };
-
-    // "Não tem Personal Class": o mesmo campo da aba Metas (tabela unidades_sem_personal)
     const marcarPersonal = async (unidade, valor) => {
         const u = String(unidade.nome).toUpperCase();
         if (valor && !window.confirm(tx('Marcar que a unidade {unidade} NÃO TEM Personal Class? O Personal some das metas (Start e Mensal) e a gratificação mensal fica com 3 indicadores.', { unidade: u }))) return;
@@ -169,5 +146,5 @@ export const useDadosUnidades = ({ ativo = true, completo = true, unidades = [],
         avisar(valor ? tx('Unidade marcada sem Personal Class.') : tx('Personal Class voltou para as metas.'), 'sucesso');
     };
 
-    return { usuarios, colaboradores, vinculos, metas, semPersonal, linhas, carregado, carregarVinculos, acoes: { cadastrar, ativar, excluir, salvarMentores, marcarPersonal } };
+    return { usuarios, colaboradores, vinculos, metas, semPersonal, linhas, carregado, carregarVinculos, acoes: { cadastrar, ativar, excluir, marcarPersonal } };
 };

@@ -22,3 +22,10 @@ export const avisarSubabaAtual = (tela, aba) => {
     window.dispatchEvent(new CustomEvent(EVENTO_SUBABA_ATUAL, { detail: { tela, aba } }));
 };
 export const subabaAtual = (tela) => atuais[tela] || null;
+
+// Ir para outra tela a partir de qualquer lugar (ex.: Central da Unidade → "Alterar" abre Acessos). O App escuta.
+export const EVENTO_PEDIR_TELA = 'pedir-tela';
+export const pedirTela = (tela, aba) => {
+    if (aba) pedirSubaba(tela, aba);
+    window.dispatchEvent(new CustomEvent(EVENTO_PEDIR_TELA, { detail: { tela, aba } }));
+};

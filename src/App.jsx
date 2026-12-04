@@ -32,7 +32,7 @@ import Login from './pages/Login.jsx';
 import AvaliacaoFisica from './pages/AvaliacaoFisica/index.jsx';
 import CentralComunicados from './pages/Comunicados/index.jsx';
 import { pedirAbaAnalise } from './pages/AnaliseVendas/movimentoDiario.js';
-import { pedirSubaba } from './components/subAbas.js';
+import { pedirSubaba, EVENTO_PEDIR_TELA } from './components/subAbas.js';
 import { pedirConferencia } from './pages/FechamentoCaixa/cobrancaAuditoria.js';
 import PaginaPendencias from './pages/Pendencias/index.jsx';
 import JanelaPendencias from './pages/Pendencias/JanelaPendencias.jsx';
@@ -58,7 +58,7 @@ import TelaAcesso from './components/acesso/TelaAcesso.jsx';
 import JanelaConfirmarDados from './components/acesso/JanelaConfirmarDados.jsx';
 import JanelaPedidosAcesso from './components/acesso/JanelaPedidosAcesso.jsx';
 import MeusAcessos from './components/acesso/MeusAcessos.jsx';
-import PaginaAcessos from './pages/Acessos/index.jsx';
+import CentralAcessos from './pages/Acessos/Central.jsx';
 import { ehAppInstalado, marcarInicioLoginApp, loginDoAppVenceu, esquecerInicioLoginApp, HORAS_LOGIN_APP } from './components/appInstalado.js';
 import FaixaAvisos from './components/avisosCelular/FaixaAvisos.jsx';
 import { soltarAparelho } from './components/avisosCelular/avisosPush.js';
@@ -251,6 +251,13 @@ export default function App() {
             setActiveTab(tabId);
         }
     };
+
+    // "Alterar" na Central da Unidade (e afins): abre outra tela do menu
+    useEffect(() => {
+        const aoPedir = (e) => handleNavigation(e.detail?.tela);
+        window.addEventListener(EVENTO_PEDIR_TELA, aoPedir);
+        return () => window.removeEventListener(EVENTO_PEDIR_TELA, aoPedir);
+    });
 
     const handleSelecionarAlunoGlobal = (aluno) => {
         setAlunoGlobalPreSelecionado(aluno);
@@ -1132,10 +1139,8 @@ export default function App() {
             { id: 'lixeira', label: 'Lixeira', codigo: '707' },
         ],
         cadastros: [
-            { id: 'alunos', label: 'Alunos', codigo: '801' },
             { id: 'equipe', label: 'Equipe', codigo: '802' },
             { id: 'catalogo', label: 'Catálogo Geral', codigo: '803' },
-            { id: 'setores', label: 'Setores', codigo: '804' },
             { id: 'unidades', label: 'Unidades', codigo: '808', soAdmin: true },
         ],
     };
@@ -1166,7 +1171,7 @@ export default function App() {
             {!confirmarDadosAgora && !janelaAcessosFechada && (
                 <JanelaPedidosAcesso contas={acessos.contas} ehAdmin={papelCobranca === 'ADMIN'} unidades={unidadesVisiveis.map(u => u.nome)}
                     onDecidido={acessos.recarregar} onFechar={() => setJanelaAcessosFechada(true)}
-                    onVerPendencias={() => { setJanelaAcessosFechada(true); handleNavigation('acessos'); }} />
+                    onVerPendencias={() => { setJanelaAcessosFechada(true); pedirSubaba('acessos', 'pendentes'); handleNavigation('acessos'); }} />
             )}
             {meusAcessosAberto && <MeusAcessos onFechar={() => setMeusAcessosAberto(false)} />}
             {/* Acesso temporário (13/11/2026): etiqueta com o prazo e aviso faltando 7, 3 e 1 dia */}
@@ -1343,9 +1348,9 @@ export default function App() {
                         pendencias={pendencias.lista} pendenciasCarregadas={pendencias.carregado} abrirTela={abrirTelaDaUnidade} />}
                     {telaAtual === 'comunicados' && <CentralComunicados usuarioLogado={usuarioComPode} unidades={unidadesVisiveis} />}
                     {telaAtual === 'pendencias' && ehChefe && <PaginaPendencias pendencias={pendencias} colaboradores={colaboradores} unidadeGlobal={unidadeGlobal} ehMentor={ehMentor} lideresAcesso={acessos.contas?.lideres} />}
-                    {telaAtual === 'acessos' && (papelCobranca === 'ADMIN' || papelCobranca === 'MENTOR') && <PaginaAcessos acessos={acessos} esconderAbas={papelCobranca === 'ADMIN' ? ['logins'] : []} ehAdmin={papelCobranca === 'ADMIN'} unidades={unidadesVisiveis.map(u => u.nome)} colaboradores={colaboradores}
+                    {telaAtual === 'acessos' && (papelCobranca === 'ADMIN' || papelCobranca === 'MENTOR') && <CentralAcessos usuario={usuarioComPode} acessos={acessos} ehAdmin={papelCobranca === 'ADMIN'} unidades={unidadesVisiveis.map(u => u.nome)} todasUnidades={unidades} colaboradores={colaboradores}
                         podeLiberar={pode('911') && ['ADMIN', 'MENTOR'].includes(String(usuarioLogado && 'roleFixo' in usuarioLogado ? usuarioLogado.roleFixo : usuarioLogado?.role).toUpperCase())} />}
-                    {telaAtual === 'config' && <Configuracoes unidades={unidades} emailLogado={usuarioLogado?.email} nomeLogado={usuarioLogado?.nome} acessos={acessos} unidadesAcesso={unidadesVisiveis.map(u => u.nome)} />}
+                    {telaAtual === 'config' && <Configuracoes emailLogado={usuarioLogado?.email} nomeLogado={usuarioLogado?.nome} />}
                     </>)}
                     </ProtecaoTela>
                 </main>

@@ -52,9 +52,9 @@ export const CATALOGO_PERMISSOES = [
     { codigo: '008', nome: 'Cadastros', tipo: 'ver', padrao: GESTAO },
     { codigo: '009', nome: 'Comunicados', tipo: 'ver', padrao: TODOS },
     { codigo: '010', nome: 'Pendências', tipo: 'ver', padrao: GLOBAL, rede: true },
-    { codigo: '011', nome: 'Configurações', tipo: 'ver', padrao: SO_ADMIN, travada: true, descricao: 'Logins e permissões: só o Admin (as unidades ficam em Cadastros desde 09/11/2026).' },
+    { codigo: '011', nome: 'Configurações', tipo: 'ver', padrao: SO_ADMIN, travada: true, descricao: 'Backup: só o Admin (logins e permissões foram para o menu Acessos em 04/12/2026).' },
     { codigo: '012', nome: 'Trocar a unidade no topo', tipo: 'fazer', padrao: GLOBAL, travada: true, descricao: 'Regra das unidades (Admin e Mentor).' },
-    { codigo: '013', nome: 'Acessos', tipo: 'ver', padrao: GLOBAL, mudavelPara: ['MENTOR'], descricao: 'Pedidos de acesso, entradas recentes, sem acesso, líderes por unidade e logins (login com Google, 12/11/2026). Admin todas as unidades; Mentor as dele.' },
+    { codigo: '013', nome: 'Acessos', tipo: 'ver', padrao: GLOBAL, mudavelPara: ['MENTOR'], descricao: 'Liderança, logins, pendentes e histórico (Permissões e cadastro de logins só o Admin). Admin todas as unidades; Mentor as dele.' },
 
     // ---------- 1xx NOVA VENDA ----------
     { codigo: '101', nome: 'Lançar venda', tipo: 'fazer', padrao: TODOS },
@@ -140,10 +140,10 @@ export const CATALOGO_PERMISSOES = [
     { codigo: '707', nome: 'Lixeira das avaliações (ver)', tipo: 'ver', padrao: TODOS },
 
     // ---------- 8xx CADASTROS ----------
-    { codigo: '801', nome: 'Aba Alunos (Smart Paste)', tipo: 'ver', padrao: GESTAO },
+    { codigo: '801', nome: 'Alunos: Smart Paste (importar)', tipo: 'ver', padrao: GESTAO },
     { codigo: '802', nome: 'Aba Equipe', tipo: 'ver', padrao: GESTAO },
     { codigo: '803', nome: 'Aba Catálogo (ver)', tipo: 'ver', padrao: GESTAO },
-    { codigo: '804', nome: 'Aba Setores', tipo: 'ver', padrao: GESTAO },
+    { codigo: '804', nome: 'Equipe: botão Setores', tipo: 'ver', padrao: GESTAO },
     { codigo: '805', nome: 'Alterar o catálogo (valor da comissão)', tipo: 'fazer', padrao: SO_ADMIN, travada: true, descricao: 'É o valor da comissão: só o Admin.' },
     { codigo: '806', nome: 'Alterar setores', tipo: 'fazer', padrao: SO_ADMIN, travada: true, descricao: 'Só o Admin.' },
     { codigo: '807', nome: 'Editar a equipe (Líder só a unidade dele)', tipo: 'fazer', padrao: GESTAO, banco: true, descricao: 'Inclui marcar o turno das recepcionistas.' },
@@ -158,8 +158,8 @@ export const CATALOGO_PERMISSOES = [
     { codigo: '909', nome: 'Lembrete para fazer o CRM', tipo: 'fazer', padrao: ['RECEPCAO'], mudavelPara: ['RECEPCAO'], descricao: 'Só a Recepção: janela nos horários do CRM (seg-sex 8h, 10h, 12h, 14h30, 15h30, 17h30, 19h30; sáb/dom/feriado 9h e 11h).' },
     { codigo: '910', nome: 'Aviso de cadastro da equipe incompleto (PIX → Banco Inter)', tipo: 'fazer', padrao: ['MENTOR', 'LIDER'], mudavelPara: ['MENTOR', 'LIDER'], descricao: 'Janela ao entrar e cartão no canto até corrigir (Líder: a unidade dele; Mentor: as dele); dá para desligar.' },
     { codigo: '911', nome: 'Liberar acesso temporário', tipo: 'fazer', padrao: GLOBAL, mudavelPara: ['MENTOR'], descricao: 'Acessos → Temporários (13/11/2026): quem cobre férias ou ausência. Admin libera Líder ou Mentor em qualquer unidade; Mentor só Líder temporário nas unidades dele (o banco confere).' },
-    { codigo: '905', nome: 'Configurações: Logins', tipo: 'ver', padrao: SO_ADMIN, travada: true },
-    { codigo: '907', nome: 'Configurações: Permissões', tipo: 'ver', padrao: SO_ADMIN, travada: true },
+    { codigo: '905', nome: 'Acessos: Cadastro de logins', tipo: 'ver', padrao: SO_ADMIN, travada: true },
+    { codigo: '907', nome: 'Acessos: Permissões', tipo: 'ver', padrao: SO_ADMIN, travada: true },
     { codigo: '908', nome: 'Marcar as unidades de cada Mentor', tipo: 'fazer', padrao: SO_ADMIN, travada: true, descricao: 'Só o Admin.' },
     { codigo: '912', nome: 'Configurações: Backup', tipo: 'ver', padrao: SO_ADMIN, travada: true, descricao: 'Só o Admin (19/11/2026): cópia de segurança dos dados e dos arquivos, conferir um arquivo e o aviso ao entrar quando a última cópia passa de 7 dias.' },
     { codigo: '913', nome: 'Enviar aviso no celular', tipo: 'fazer', padrao: SO_ADMIN, mudavelPara: ['MENTOR'], banco: true, descricao: 'Comunicados → Aviso no celular e a caixinha "Avisar também no celular" do comunicado (25/11/2026). Só o Admin; dá para liberar o Mentor.' },

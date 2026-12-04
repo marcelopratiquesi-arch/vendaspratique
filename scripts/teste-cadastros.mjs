@@ -77,13 +77,14 @@ teste('Setores: renomear atualiza a Equipe e excluir só setor sem ninguém',
     cad.includes(".update({ role: payload.nome }).ilike('role', antigo.nome)") && cad.includes("window.confirm(tx('Renomear o setor")
     && cad.includes("if (count > 0) {") && ler('src/pages/CadastroGeral/TabSetores.jsx').includes('Pessoas na equipe'));
 
-// 9) Item 4: busca de Alunos na rede inteira (regra 8) por nome, CPF, telefone, e-mail ou matrícula + ficha + Situação
-const alunos = ler('src/pages/CadastroGeral/AlunosTab.jsx');
+// 9) Alunos (04/12/2026): a lista de Cadastros foi unida à Central de Alunos; busca na rede, Situação e ⚠️ de preenchimento
+const alunos = ler('src/pages/Alunos/index.jsx');
+const listaAlunos = ler('src/pages/Alunos/ListaAlunos.jsx');
+const importar = ler('src/pages/Alunos/ImportarAlunos.jsx');
 const utilsAlunos = ler('src/pages/Alunos/utils.js');
-teste('Alunos: busca na rede (com matrícula), ficha em pop-up, Situação, cadastro do TECACE e dado de preenchimento',
-    alunos.includes('buscarAlunosNaRede({') && utilsAlunos.includes('matricula.ilike') && alunos.includes('<FichaAlunoPopup')
-    && alunos.includes('corSituacaoAluno(situacao)') && alunos.includes('a.data_cadastro || a.created_at')
-    && alunos.includes('telefoneFalso(a.telefone)') && alunos.includes('<EtiquetasUnidade'));
+teste('Alunos: busca na rede (com matrícula), editar, Situação e dado de preenchimento',
+    alunos.includes('buscarAlunosNaRede({') && utilsAlunos.includes('matricula.ilike') && alunos.includes('<ModalAluno')
+    && listaAlunos.includes('telefoneFalso(aluno.telefone)') && listaAlunos.includes('emailFalso(aluno.email)'));
 
 // 10) Ordenar pelo título (regra única) em Equipe, Catálogo e Setores; nada de botões escondidos no "passar o mouse"
 const catalogo = ler('src/pages/CadastroGeral/TabCatalogo.jsx');
@@ -93,15 +94,14 @@ teste('ordenar pelo título e botões sempre visíveis em Equipe, Catálogo e Se
 
 // 11) Nada foi tirado: Smart Paste, Novo colaborador, Novo item, Novo setor, desligar/reativar, descontinuar/reativar
 teste('funções antigas continuam (Smart Paste, novos cadastros, desligar, descontinuar, editar aluno)',
-    alunos.includes('setModalPasteOpen(true)') && alunos.includes('setModalAlunoAberto(true)')
+    alunos.includes("podeVer(usuarioReal || usuarioLogado, '801')") && alunos.includes('<ImportarAlunos') && importar.includes('aplicarImportacao(')
     && equipe.includes('onOpenModal') && equipe.includes('onToggleStatus(c)')
     && catalogo.includes('onOpenModal') && catalogo.includes('onToggleStatus(item)')
     && setores.includes('onOpenModal') && setores.includes('onDelete(s.id, s.nome)'));
 
-// 12) O pop-up da ficha continua dizendo "Voltar para o CRM" no CRM (o texto novo é só para Cadastros)
-const popup = ler('src/pages/CrmVisitantes/FichaAlunoPopup.jsx');
-teste('ficha em pop-up: "Voltar para o CRM" continua o padrão',
-    popup.includes('rotuloVoltar = "Voltar para o CRM"') && alunos.includes('rotuloVoltar="Voltar para Cadastros"'));
+// 12) Cadastros com 3 abas: Setores é botão dentro da Equipe
+teste('Cadastros: sem aba Alunos e Setores dentro da Equipe',
+    !ler('src/pages/CadastroGeral/index.jsx').includes('<AlunosTab') && ler('src/pages/CadastroGeral/TabEquipe.jsx').includes('onClick={onSetores}'));
 
 // ---------- Subabas de 10/11/2026: Histórico, Fechamento, CRM e Avaliação ----------
 const appTxt = ler('src/App.jsx');
@@ -168,10 +168,8 @@ teste('Janelas: setor fora da lista, aviso RECEP/LIDER, unidade sem vermelho, co
 
 // 22) Itens 10 e 11: planilha da Equipe só para o Admin e 50 alunos por página (com páginas em cima e embaixo)
 const eq2 = ler('src/pages/CadastroGeral/TabEquipe.jsx');
-const al2 = ler('src/pages/CadastroGeral/AlunosTab.jsx');
-teste('Equipe: Exportar planilha só Admin · Alunos: 50 por página, páginas em cima e embaixo',
-    eq2.includes('{ehAdmin && (\n') && eq2.includes('onClick={exportarPlanilha}') && eq2.includes("'\\ufeff'")
-    && al2.includes('const ITENS_POR_PAGINA = 50;') && al2.includes("{barraPaginas('border-b')}") && al2.includes("{barraPaginas('border-t')}"));
+teste('Equipe: Exportar planilha só Admin',
+    eq2.includes('{ehAdmin && (\n') && eq2.includes('onClick={exportarPlanilha}') && eq2.includes("'\\ufeff'"));
 
 console.log(falhas === 0 ? `\nTudo certo: ${n} de ${n} testes passaram.` : `\n${falhas} de ${n} testes FALHARAM.`);
 process.exit(falhas ? 1 : 0);

@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { telefoneFalso, emailFalso } from '../CadastroGeral/utilsAlunos.js';
 import {
     ArrowUpDown, ArrowUp, ArrowDown, Users, AlertCircle, RefreshCw, 
     ChevronLeft, ChevronRight, ShoppingCart, Dumbbell, UserRoundPen, Trash2,
@@ -76,6 +77,9 @@ const getCorPlano = (nomePlano) => {
     return mapCoresPlanos.DEFAULT;
 };
 
+// Telefone/e-mail de preenchimento ganha ⚠️ (era da lista de Cadastros → Alunos, unida a esta em 04/12/2026)
+const AvisoFalso = ({ quando, texto }) => (quando ? <span className="ml-1 text-[11px]" title={texto} role="img" aria-label={texto}>⚠️</span> : null);
+
 // Situação do aluno (07/11/2026): cor da etiqueta pelo status vindo da importação do Cadastro
 const corSituacao = (s) => {
     if (['ATIVO', 'CLIENTE'].includes(s)) return 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/30';
@@ -150,10 +154,12 @@ const CartaoAluno = ({ aluno, unidadeMinha, ehAdmin, onSelecionarAluno, onEditar
             <div className="mt-2 space-y-1">
                 <div className="flex items-center">
                     <span className="font-mono text-[13px] font-semibold text-slate-700 dark:text-slate-200">{aluno.telefone ? formatarTelefone(aluno.telefone) : '—'}</span>
+                    <AvisoFalso quando={aluno.telefone && telefoneFalso(aluno.telefone)} texto={tx('Telefone de preenchimento: corrigir no cadastro')} />
                     <BotaoCopiarPadrao valor={aluno.telefone} apenasDigitos label={tx("Copiar telefone")} onCopiado={onToastCopiado} />
                 </div>
                 <div className="flex items-center min-w-0">
                     <span className="min-w-0 break-all text-[11px] font-medium text-slate-500 dark:text-slate-400 lowercase">{aluno.email || tx("sem e-mail")}</span>
+                    <AvisoFalso quando={aluno.email && emailFalso(aluno.email)} texto={tx('E-mail de preenchimento: corrigir no cadastro')} />
                     <BotaoCopiarPadrao valor={aluno.email} label={tx("Copiar e-mail")} onCopiado={onToastCopiado} />
                 </div>
             </div>
@@ -398,10 +404,12 @@ const ListaAlunos = ({
                                         <td className="px-5 py-3.5 max-w-[240px]">
                                             <div className="flex items-center gap-1 group/cell">
                                                 <span className="font-mono text-[13px] font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">{aluno.telefone ? formatarTelefone(aluno.telefone) : '—'}</span>
+                                                <AvisoFalso quando={aluno.telefone && telefoneFalso(aluno.telefone)} texto={tx('Telefone de preenchimento: corrigir no cadastro')} />
                                                 <BotaoCopiarPadrao valor={aluno.telefone} apenasDigitos={true} label={tx("Copiar telefone")} onCopiado={onToastCopiado} />
                                             </div>
                                             <div className="flex items-center gap-1 group/cell mt-0.5 min-w-0">
                                                 <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 truncate lowercase" title={aluno.email || ''}>{aluno.email || tx("sem e-mail")}</span>
+                                                <AvisoFalso quando={aluno.email && emailFalso(aluno.email)} texto={tx('E-mail de preenchimento: corrigir no cadastro')} />
                                                 <BotaoCopiarPadrao valor={aluno.email} apenasDigitos={false} label={tx("Copiar e-mail")} onCopiado={onToastCopiado} />
                                             </div>
                                         </td>
@@ -410,7 +418,7 @@ const ListaAlunos = ({
                                             <EtiquetasUnidade unidades={aluno.unidades || (aluno.unidade ? [aluno.unidade] : [])} unidadeMinha={unidadeMinha} />
                                         </td>
 
-                                        {/* SITUAÇÃO (07/11/2026): vem da importação do Cadastro → Alunos */}
+                                        {/* SITUAÇÃO (07/11/2026): vem da importação do Alunos → Smart Paste */}
                                         <td className="px-5 py-3.5 whitespace-nowrap">
                                             {aluno.situacao ? (
                                                 <span
@@ -420,7 +428,7 @@ const ListaAlunos = ({
                                                     {aluno.situacao}
                                                 </span>
                                             ) : (
-                                                <span className="text-[13px] font-medium text-slate-300 dark:text-slate-600 cursor-help" title={tx("Ainda sem situação: importe a lista em Cadastro → Alunos")}>—</span>
+                                                <span className="text-[13px] font-medium text-slate-300 dark:text-slate-600 cursor-help" title={tx("Ainda sem situação: importe a lista em Alunos → Smart Paste")}>—</span>
                                             )}
                                         </td>
 

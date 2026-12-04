@@ -271,6 +271,14 @@ Sistema de vendas usado por uma rede de academias (Pratique). O dono do projeto 
    - **Nova Venda:** avisa embaixo da linha e, ao confirmar, **não trava, mas pede o motivo** (Troca de plano, Voltou depois de cancelar, Correção de lançamento, Outro). Motivo na tabela `vendas_repeticao_motivo` (não mexe em `vendas`).
    - **Histórico:** etiqueta "também adquiriu há X dias" com o motivo; "Voltou depois de cancelar" em vermelho. Consulta segura `planos_dos_alunos` (sem valor nem comissão), só dos CPFs da página. Sem o SQL o aviso funciona, mas o motivo não é gravado (a tela avisa) e o Histórico só enxerga o que já carregou.
 
+32. **Onde fica cada coisa (decisão do dono, 04/12/2026; SUBSTITUI o que estiver diferente acima sobre os menus).**
+   - **Menu Acessos** ([Acessos/Central.jsx](src/pages/Acessos/Central.jsx)): tudo sobre quem entra no sistema, em 5 abas: **Liderança** (líderes por unidade + temporários embaixo) · **Logins** (Cadastro de logins, só Admin, [GestaoLogins.jsx](src/pages/Acessos/GestaoLogins.jsx) | Entradas, senha e conferência) · **Pendentes** (pedidos, mudanças de unidade, "Não fui eu") · **Permissões** (só Admin) · **Histórico** (entradas recentes). Cada pessoa vê só o que já via antes.
+   - **Configurações fica só com o Backup.**
+   - **Cadastros tem 3 abas:** Equipe (com o botão **Setores**) · Catálogo Geral · Unidades.
+   - **Smart Paste de alunos fica no menu Alunos** ([ImportarAlunos.jsx](src/pages/Alunos/ImportarAlunos.jsx), permissão 801). A lista de Cadastros → Alunos foi unida à Central de Alunos (o ⚠️ de telefone/e-mail de preenchimento veio junto; a data de cadastro do TECACE continua na ficha).
+   - **Central da Unidade** só mostra logins e Mentor, com o botão **Alterar** que abre Acessos.
+   - **Desligamento** ([loginDoDesligado.js](src/pages/CadastroGeral/loginDoDesligado.js), teste `node scripts/teste-login-desligado.mjs`): se a pessoa tem login pessoal, Admin/Mentor veem "Tirar o acesso ao sistema também?" já marcado (o login fica INATIVO); Líder só recebe o aviso. Login da Recepção e de Admin nunca são mexidos; na dúvida só avisa.
+
 ## CRM — PUBLICADO em 29/10/2026 (estava pausado desde 28/10)
 
 Em 29/10/2026 o dono mandou publicar tudo (CRM + Histórico com Duplicidades/Lixeira + proteções de vendas). As notas abaixo são de quando o CRM estava pausado; os itens "pendentes de teste" foram para produção sem esse teste e devem ser conferidos com o uso.

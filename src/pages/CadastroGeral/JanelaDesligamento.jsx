@@ -12,10 +12,11 @@ import { avisar } from '../../components/avisar.js';
 const MOTIVOS_DESLIGAMENTO = ['Pediu para sair', 'Dispensado', 'Fim de contrato', 'Outro'];
 const hojeIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-const JanelaDesligamento = ({ colaborador, salvando, onConfirmar, onCancelar }) => {
+const JanelaDesligamento = ({ colaborador, salvando, onConfirmar, onCancelar, acesso, podeTirarAcesso }) => {
     const [data, setData] = useState(hojeIso());
     const [motivo, setMotivo] = useState('');
     const [outro, setOutro] = useState('');
+    const [tirarAcesso, setTirarAcesso] = useState(true); // já marcado "Sim"; a janela é recriada a cada pessoa
 
     useEffect(() => {
         const aoTeclar = (e) => { if (e.key === 'Escape' && !salvando) onCancelar(); };
@@ -30,7 +31,8 @@ const JanelaDesligamento = ({ colaborador, salvando, onConfirmar, onCancelar }) 
         if (data > hojeIso()) { avisar(tx('A data do desligamento não pode ser no futuro.'), 'atencao'); return; }
         if (!motivo) { avisar(tx('Escolha o motivo do desligamento.'), 'atencao'); return; }
         if (motivo === 'Outro' && outro.trim().length < 3) { avisar(tx('Escreva o motivo.'), 'atencao'); return; }
-        onConfirmar({ data, motivo: motivo === 'Outro' ? `Outro: ${outro.trim()}` : motivo });
+        onConfirmar({ data, motivo: motivo === 'Outro' ? `Outro: ${outro.trim()}` : motivo,
+            tirarAcessoDe: acesso?.estado === 'unico' && podeTirarAcesso && tirarAcesso ? acesso.login.email : null });
     };
 
     return (
@@ -66,6 +68,22 @@ const JanelaDesligamento = ({ colaborador, salvando, onConfirmar, onCancelar }) 
                                 className="mt-2 w-full h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold text-slate-800 outline-none focus:ring-2 focus:ring-blue-500 dark:bg-slate-800/60 dark:border-slate-800 dark:text-white" />
                         )}
                     </div>
+                    {acesso?.estado === 'unico' && podeTirarAcesso && (
+                        <label className="flex items-start gap-3 p-3 rounded-xl border border-amber-200 bg-amber-50 cursor-pointer dark:bg-amber-500/10 dark:border-amber-500/30">
+                            <input type="checkbox" checked={tirarAcesso} onChange={(e) => setTirarAcesso(e.target.checked)} className="mt-0.5 w-5 h-5 accent-blue-600" />
+                            <span className="min-w-0 text-[12px] font-bold text-amber-800 dark:text-amber-300">
+                                {tx('Tirar o acesso ao sistema também?')}
+                                <span className="block text-[11px] font-semibold break-all">{acesso.login.email} · {tx('fica inativo, nada é apagado')}</span>
+                            </span>
+                        </label>
+                    )}
+                    {acesso && acesso.estado !== 'nenhum' && !(acesso.estado === 'unico' && podeTirarAcesso) && (
+                        <p className="p-3 rounded-xl border border-amber-200 bg-amber-50 text-[12px] font-bold text-amber-800 dark:bg-amber-500/10 dark:border-amber-500/30 dark:text-amber-300">
+                            {acesso.estado === 'duvida'
+                                ? tx('Pode ser que esta pessoa tenha login, mas não dá para ter certeza de qual. Nenhum acesso será tirado: confira no menu Acessos.')
+                                : tx('Esta pessoa tem login no sistema ({email}). Peça ao Mentor ou ao Admin para tirar o acesso no menu Acessos.', { email: acesso.login.email })}
+                        </p>
+                    )}
                 </div>
                 <div className="sticky bottom-0 bg-white dark:bg-slate-900 px-6 py-4 border-t border-slate-200 grid grid-cols-2 gap-3 dark:border-slate-800">
                     <button type="button" onClick={onCancelar} disabled={salvando} className="h-11 rounded-xl bg-slate-100 text-slate-600 text-[11px] font-black uppercase tracking-widest hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300">{tx('Cancelar')}</button>
