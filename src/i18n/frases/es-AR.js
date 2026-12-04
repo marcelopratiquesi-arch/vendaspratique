@@ -4635,4 +4635,10 @@ export default {
     'Buscar unidade ou pessoa...': 'Buscar sede o persona...',
     'Sem líder · Adicionar': 'Sin líder · Agregar',
     'Adicionar Aspira': 'Agregar Aspira',
+    'Liberar senha por {prazo}': 'Habilitar contraseña por {prazo}',
+    'Encerrar entrada com senha': 'Terminar el acceso con contraseña',
+    'Avisar no WhatsApp': 'Avisar por WhatsApp',
+    'Corrigir papel ou unidade': 'Corregir rol o sede',
+    'O que pede': 'Qué pide',
+    'Quem está na vaga': 'Quién ocupa el puesto',
 };

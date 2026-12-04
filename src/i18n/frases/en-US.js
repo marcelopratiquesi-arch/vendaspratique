@@ -4635,4 +4635,10 @@ export default {
     'Buscar unidade ou pessoa...': 'Search unit or person...',
     'Sem líder · Adicionar': 'No leader · Add',
     'Adicionar Aspira': 'Add assistant leader',
+    'Liberar senha por {prazo}': 'Allow password for {prazo}',
+    'Encerrar entrada com senha': 'End password access',
+    'Avisar no WhatsApp': 'Notify on WhatsApp',
+    'Corrigir papel ou unidade': 'Fix role or unit',
+    'O que pede': 'Request',
+    'Quem está na vaga': 'Current holder',
 };

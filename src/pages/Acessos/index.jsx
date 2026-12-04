@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-    KeyRound, UserPlus, LogIn, ShieldAlert, Crown, UserCheck, AlertOctagon, Users, RefreshCw, Loader2, Power, Search, Globe, Timer,
+    KeyRound, UserPlus, LogIn, ShieldAlert, Crown, UserCheck, AlertOctagon, Users, RefreshCw, Loader2, Globe, Timer,
 } from 'lucide-react';
 import { tx, localeAtual } from '../../i18n/traduzir.js';
 import { avisar } from '../../components/avisar.js';
 import CopyButton from '../HistoricoVendas/CopyButton.jsx';
 import PedidosAcesso from '../../components/acesso/PedidosAcesso.jsx';
 import { liberarEmergencia, mudarSituacao, resolverAlerta } from '../../components/acesso/acessoBanco.js';
+import { Cartao, Menu, Filtros, Tabela, LinhaTabela } from '../../components/acesso/PecasAcessos.jsx';
 import AbaTemporarios from '../../components/acesso/AbaTemporarios.jsx';
 import LideresUnidades from '../../components/acesso/LideresUnidades.jsx';
 import JanelaMoverUnidade from '../../components/acesso/JanelaMoverUnidade.jsx';
@@ -49,18 +50,8 @@ const Pessoa = ({ l }) => (
         {l.email && <p className="text-[13px] font-medium text-slate-600 flex items-center gap-1 truncate max-md:whitespace-normal max-md:break-all dark:text-slate-300">{l.email}<CopyButton textToCopy={l.email} label={tx('Copiar e-mail')} /></p>}
     </div>
 );
-// Linha que vira cartão no celular: "colunas" = classes do grid a partir do md
-const Linha = ({ colunas, children, destaque }) => (
-    <div className={`grid grid-cols-1 gap-1.5 md:gap-3 md:items-center px-4 py-3 border-b border-slate-100 last:border-0 dark:border-slate-800 ${destaque || ''} ${colunas}`}>{children}</div>
-);
-const Cabecalho = ({ colunas, titulos }) => (
-    <div className={`hidden md:grid gap-3 px-4 py-2 bg-slate-50 border-b border-slate-200 dark:bg-slate-800/60 dark:border-slate-800 ${colunas}`}>
-        {titulos.map((t, i) => <span key={i} className="text-[11px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">{t}</span>)}
-    </div>
-);
 const Caixa = ({ children }) => <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden dark:bg-slate-900 dark:border-slate-800">{children}</div>;
 const Vazio = ({ texto }) => <p className="px-4 py-8 text-center text-[14px] font-bold text-emerald-600 dark:text-emerald-400">✓ {texto || tx('Tudo certo.')}</p>;
-const Rotulo = ({ children }) => <span className="md:hidden text-[11px] font-black uppercase tracking-widest text-slate-400">{children} </span>;
 
 // somenteAbas / esconderAbas (12/11/2026): a lista "Todos os logins" também aparece em Configurações → Entradas e senha
 // (só ela) e, para o Admin, sai da aba Acessos do menu; o Mentor continua vendo a lista aqui.
@@ -71,10 +62,10 @@ const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = 
     const [busca, setBusca] = useState('');
     const [filtroPapel, setFiltroPapel] = useState('');
     const [soSemGoogle, setSoSemGoogle] = useState(false);
+    const [filtroEvento, setFiltroEvento] = useState('');
     const [mudanca, setMudanca] = useState(null); // janela "mudar a função": { unidade, pessoa, de, destino, lideres }
     const [movendo, setMovendo] = useState(null); // janela "mover de unidade" ou "aprovar mudança"
     const [atualizadoEm, setAtualizadoEm] = useState(new Date());
-    const [menuSenha, setMenuSenha] = useState(''); // e-mail da linha com a escolha do prazo da senha aberta
 
     // Atualiza sozinha a cada 1 minuto (menos com o sistema pausado)
     useEffect(() => {
@@ -99,7 +90,6 @@ const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = 
         try {
             if (String(acao).startsWith('emergencia')) {
                 const horas = Number(String(acao).split(':')[1] ?? 24);
-                setMenuSenha('');
                 if (horas === 0) {
                     if (!window.confirm(tx('Encerrar a entrada com senha de {nome}? Ele(a) volta a entrar só pelo Google.', { nome: l.nome }))) return;
                     await liberarEmergencia(l.email, 0);
@@ -124,29 +114,21 @@ const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = 
             atualizar();
         } catch (e) { avisar(e.message || tx('Não foi possível concluir.'), 'erro'); }
     };
-    const botoesLogin = (l) => (
-        <span className="inline-flex flex-wrap gap-1.5 md:justify-end">
-            {ehAdmin && String(l.status || 'ATIVO') === 'ATIVO' && (menuSenha === l.email ? (
-                <span className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-blue-50 px-1.5 py-1 dark:bg-blue-500/10">
-                    <span className="text-[11px] font-black uppercase text-blue-700 px-1 dark:text-blue-300">{tx('Senha por')}</span>
-                    {PRAZOS_SENHA.map(([h, r]) => (
-                        <button key={h} type="button" onClick={() => acaoLogin(l, `emergencia:${h}`)}
-                            className="h-7 max-md:h-10 px-2 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-black uppercase">{tx(r)}</button>
-                    ))}
-                    {l.emergencia_ate && new Date(l.emergencia_ate) > new Date() && (
-                        <button type="button" onClick={() => acaoLogin(l, 'emergencia:0')} className="h-7 max-md:h-10 px-2 rounded-md border border-rose-200 bg-white text-rose-600 text-[11px] font-black uppercase hover:bg-rose-50 dark:bg-slate-900 dark:border-rose-500/30 dark:text-rose-300">{tx('Encerrar')}</button>
-                    )}
-                    <button type="button" onClick={() => setMenuSenha('')} className="h-7 max-md:h-10 px-1.5 text-[11px] font-black uppercase text-slate-500 hover:text-slate-700 dark:text-slate-400">✕</button>
-                </span>
-            ) : (
-                <button type="button" onClick={() => setMenuSenha(l.email)} title={tx('Liberar entrada com senha por 24 h, 3 dias ou 7 dias (quando o Google não funcionar). Dá para renovar até resolver.')}
-                    className="h-8 max-md:h-10 px-2.5 rounded-lg border border-blue-200 text-blue-700 text-[11px] font-black uppercase inline-flex items-center gap-1 hover:bg-blue-50 dark:border-blue-500/30 dark:text-blue-300"><KeyRound className="w-3.5 h-3.5" />{tx('Senha')}</button>
-            ))}
-            {String(l.status || 'ATIVO') === 'ATIVO'
-                ? <button type="button" onClick={() => acaoLogin(l, 'inativar')} className="h-8 max-md:h-10 px-2.5 rounded-lg border border-rose-200 text-rose-600 text-[11px] font-black uppercase inline-flex items-center gap-1 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-300"><Power className="w-3.5 h-3.5" />{tx('Inativar')}</button>
-                : <button type="button" onClick={() => acaoLogin(l, 'reativar')} className="h-8 max-md:h-10 px-2.5 rounded-lg border border-emerald-200 text-emerald-700 text-[11px] font-black uppercase inline-flex items-center gap-1 hover:bg-emerald-50 dark:border-emerald-500/30 dark:text-emerald-300"><Power className="w-3.5 h-3.5" />{tx('Reativar')}</button>}
-        </span>
+    // Ações de um login, no menu "⋯"
+    const itensLogin = (l) => {
+        const ativo = String(l.status || 'ATIVO') === 'ATIVO';
+        return [
+            ...(ehAdmin && ativo ? PRAZOS_SENHA.map(([h, r]) => ({ rotulo: tx('Liberar senha por {prazo}', { prazo: tx(r) }), acao: () => acaoLogin(l, `emergencia:${h}`) })) : []),
+            ...(ehAdmin && ativo && l.emergencia_ate && new Date(l.emergencia_ate) > new Date() ? [{ rotulo: tx('Encerrar entrada com senha'), perigo: true, acao: () => acaoLogin(l, 'emergencia:0') }] : []),
+            ativo ? { rotulo: tx('Inativar'), perigo: true, acao: () => acaoLogin(l, 'inativar') } : { rotulo: tx('Reativar'), acao: () => acaoLogin(l, 'reativar') },
+        ];
+    };
+    const menuLogin = (l) => <span className="justify-self-end"><Menu nome={l.nome || l.email} itens={itensLogin(l)} /></span>;
+    const papelUnidade = (l) => (
+        <span className="flex flex-wrap items-center gap-1.5 text-[13px] font-bold uppercase text-slate-700 dark:text-slate-200"><EtiquetaPapel role={l.role} posto={l.posto} />{l.unidade || '—'}</span>
     );
+    const senhaAte = (l) => l.emergencia_ate && new Date(l.emergencia_ate) > new Date()
+        && <span className="block text-[11px] text-blue-600 dark:text-blue-400">{tx('senha até {quando}', { quando: quando(l.emergencia_ate) })}</span>;
 
     // "Todos os logins": as mesmas linhas na tabela do computador e na do celular
     const loginsMostrados = () => filtrar(logins).filter(l => !soSemGoogle || (String(l.status || 'ATIVO') === 'ATIVO' && l.ultimo_metodo !== 'google'))
@@ -162,6 +144,9 @@ const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = 
     };
     const ultimoLogin = (l) => <span className="text-[13px] font-semibold text-slate-600 dark:text-slate-300">{quando(l.ultimo_login)}{l.ultimo_metodo && <span className="block text-[11px] text-slate-400">{l.ultimo_metodo === 'google' ? 'Google' : tx('Senha')}</span>}</span>;
 
+    const chipsPapel = (lista) => [{ id: '', rotulo: tx('Todos'), qtd: lista.length },
+        ...Object.entries(PAPEL).map(([id, r]) => ({ id, rotulo: tx(r), qtd: lista.filter(l => papelDe(l) === id).length })).filter(c => c.qtd || c.id === filtroPapel)];
+    const recentes = filtrar(contas.recentes).filter(r => !filtroEvento || r.evento === filtroEvento);
     const qtdGoogle = logins.filter(l => String(l.status || 'ATIVO') === 'ATIVO' && l.ultimo_metodo === 'google').length;
     const qtdAtivos = logins.filter(l => String(l.status || 'ATIVO') === 'ATIVO').length;
     const ABAS_TODAS = [
@@ -201,7 +186,7 @@ const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = 
                 {ABAS.map(([id, rotulo, Icone, qtd, cor]) => {
                     const sel = aba === id;
                     return (
-                        <button key={id} type="button" role="tab" aria-selected={sel} onClick={() => setAba(id)}
+                        <button key={id} type="button" role="tab" aria-selected={sel} onClick={() => { setAba(id); setFiltroPapel(''); setBusca(''); setFiltroEvento(''); }}
                             className={`h-9 max-md:h-10 px-3 rounded-lg text-[12px] font-black uppercase tracking-wide inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${sel ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800'}`}>
                             <Icone className="w-4 h-4" />{tx(rotulo)}
                             {qtd > 0 && <span className={`min-w-[20px] h-5 px-1.5 rounded-full text-[11px] inline-flex items-center justify-center ${sel ? 'bg-white/25 text-white' : corNumero[cor]}`}>{qtd}</span>}
@@ -210,60 +195,53 @@ const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = 
                 })}
             </div>}
 
-            {/* BUSCA (abas de listas de pessoas) */}
+            {/* FILTROS E BUSCA */}
             {['sem', 'dados', 'logins'].includes(aba) && (
-                <div className="flex flex-wrap items-center gap-2">
-                    <label className="flex-1 min-w-[min(260px,100%)] h-10 px-3 bg-white border border-slate-200 rounded-xl flex items-center gap-2 focus-within:ring-2 focus-within:ring-blue-500 dark:bg-slate-900 dark:border-slate-800">
-                        <Search className="w-4 h-4 text-slate-400" />
-                        <input value={busca} onChange={e => setBusca(e.target.value)} placeholder={tx('Buscar nome, e-mail ou unidade...')} className="flex-1 min-w-0 bg-transparent outline-none text-[14px] font-semibold text-slate-800 dark:text-white" />
-                    </label>
-                    <select value={filtroPapel} onChange={e => setFiltroPapel(e.target.value)} className="h-10 px-3 rounded-xl border border-slate-200 bg-white text-[13px] font-bold dark:bg-slate-900 dark:border-slate-800 dark:text-white" aria-label={tx('Papel')}>
-                        <option value="">{tx('Todos os papéis')}</option>
-                        {Object.entries(PAPEL).map(([v, r]) => <option key={v} value={v}>{tx(r)}</option>)}
-                    </select>
+                <Filtros chips={chipsPapel(aba === 'sem' ? contas.semAcesso : aba === 'dados' ? contas.naoConfirmados : logins)} valor={filtroPapel} onValor={setFiltroPapel}
+                    busca={busca} onBusca={setBusca} placeholder={tx('Buscar nome, e-mail ou unidade...')}>
                     {aba === 'logins' && (
                         <button type="button" onClick={() => setSoSemGoogle(v => !v)} aria-pressed={soSemGoogle}
-                            className={`h-10 px-3 rounded-xl border text-[12px] font-black uppercase tracking-wide inline-flex items-center gap-1.5 ${soSemGoogle ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-200 text-slate-600 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-300'}`}>
-                            <Globe className="w-4 h-4" />{tx('Só quem ainda não entrou pelo Google')}
+                            className={`h-8 max-md:h-10 px-3 rounded-full text-[12px] font-black inline-flex items-center gap-1.5 ${soSemGoogle ? 'bg-blue-600 text-white' : 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300'}`}>
+                            <Globe className="w-3.5 h-3.5" />{tx('Só quem ainda não entrou pelo Google')}
                         </button>
                     )}
-                </div>
+                </Filtros>
             )}
 
             {/* PEDIDOS */}
-            {aba === 'pedidos' && <PedidosAcesso pedidos={contas.pedidos} ehAdmin={ehAdmin} unidades={unidades} onDecidido={atualizar} />}
+            {aba === 'pedidos' && <PedidosAcesso emLinhas pedidos={contas.pedidos} ehAdmin={ehAdmin} unidades={unidades} onDecidido={atualizar} />}
 
             {/* ENTRADAS RECENTES */}
-            {aba === 'recentes' && (
-                <Caixa>
-                    <Cabecalho colunas="md:grid-cols-[110px_minmax(0,1.6fr)_110px_minmax(0,1fr)_150px_minmax(0,1fr)]" titulos={[tx('Quando'), tx('Pessoa'), tx('Papel'), tx('Unidade'), tx('O que'), tx('Como')]} />
-                    {contas.recentes.length ? contas.recentes.map(r => (
-                        <Linha key={r.id} colunas="md:grid-cols-[110px_minmax(0,1.6fr)_110px_minmax(0,1fr)_150px_minmax(0,1fr)]">
-                            <span className="text-[13px] font-bold text-slate-700 tabular-nums dark:text-slate-200">{quando(r.quando)}<span className="block text-[11px] font-semibold text-slate-400">{ha(r.quando)}</span></span>
-                            <Pessoa l={r} />
-                            <span><EtiquetaPapel role={r.role} /></span>
-                            <span className="text-[13px] font-bold uppercase text-slate-700 dark:text-slate-200"><Rotulo>{tx('Unidade')}:</Rotulo>{r.unidade || '—'}</span>
-                            <span className={`text-[13px] font-black ${r.evento === 'LOGIN' ? 'text-emerald-600 dark:text-emerald-400' : r.evento === 'NEGADO' ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'}`}>{tx(EVENTO[r.evento] || r.evento)}</span>
-                            <span className="text-[13px] font-semibold text-slate-600 dark:text-slate-300">{[r.metodo === 'google' ? 'Google' : r.metodo === 'senha' ? tx('Senha') : r.metodo, r.dispositivo].filter(Boolean).join(' · ') || '—'}</span>
-                        </Linha>
-                    )) : <Vazio texto={tx('Ninguém entrou nas últimas 48 horas.')} />}
-                </Caixa>
-            )}
+            {aba === 'recentes' && (<>
+                <Filtros chips={[['', 'Todas'], ['LOGIN', 'Entrou'], ['NEGADO', 'Acesso negado']].map(([id, r]) => ({ id, rotulo: tx(r), qtd: contas.recentes.filter(x => !id || x.evento === id).length, alerta: id === 'NEGADO' }))}
+                    valor={filtroEvento} onValor={setFiltroEvento} busca={busca} onBusca={setBusca} placeholder={tx('Buscar nome, e-mail ou unidade...')} />
+                <Tabela grade="lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1.2fr)_140px_minmax(0,1fr)]" titulos={[tx('Pessoa'), tx('Unidade'), tx('Quando'), tx('O que')]}>
+                    {recentes.length ? recentes.map(r => (
+                        <LinhaTabela key={r.id} grade="lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1.2fr)_140px_minmax(0,1fr)]">
+                            <Cartao pessoa={r} />
+                            {papelUnidade(r)}
+                            <span className="text-[13px] font-bold text-slate-700 tabular-nums dark:text-slate-200">{ha(r.quando)}<span className="block text-[11px] font-semibold text-slate-400">{quando(r.quando)}</span></span>
+                            <span className={`text-[13px] font-black ${r.evento === 'LOGIN' ? 'text-emerald-600 dark:text-emerald-400' : r.evento === 'NEGADO' ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'}`}>
+                                {tx(EVENTO[r.evento] || r.evento)}
+                                <span className="block text-[11px] font-semibold text-slate-400">{[r.metodo === 'google' ? 'Google' : r.metodo === 'senha' ? tx('Senha') : r.metodo, r.dispositivo].filter(Boolean).join(' · ') || '—'}</span>
+                            </span>
+                        </LinhaTabela>
+                    )) : <Vazio texto={contas.recentes.length ? tx('Nada encontrado.') : tx('Ninguém entrou nas últimas 48 horas.')} />}
+                </Tabela>
+            </>)}
 
             {/* SEM ACESSO */}
             {aba === 'sem' && (
-                <Caixa>
-                    <Cabecalho colunas="md:grid-cols-[minmax(0,1.8fr)_110px_minmax(0,1fr)_150px_auto]" titulos={[tx('Pessoa'), tx('Papel'), tx('Unidade'), tx('Último login'), '']} />
+                <Tabela grade="lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1.2fr)_160px_44px]" titulos={[tx('Pessoa'), tx('Unidade'), tx('Último login'), '']}>
                     {filtrar(contas.semAcesso).length ? filtrar(contas.semAcesso).map(l => (
-                        <Linha key={l.email} colunas="md:grid-cols-[minmax(0,1.8fr)_110px_minmax(0,1fr)_150px_auto]">
-                            <Pessoa l={l} />
-                            <span><EtiquetaPapel role={l.role} posto={l.posto} /></span>
-                            <span className="text-[13px] font-bold uppercase text-slate-700 dark:text-slate-200"><Rotulo>{tx('Unidade')}:</Rotulo>{l.unidade}</span>
-                            <span className="text-[13px] font-black text-rose-600 dark:text-rose-400">{l.nunca ? tx('nunca entrou') : tx('há {qtd} dias', { qtd: l.dias })}</span>
-                            {botoesLogin(l)}
-                        </Linha>
+                        <LinhaTabela key={l.email} grade="lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1.2fr)_160px_44px]">
+                            <Cartao pessoa={l} />
+                            {papelUnidade(l)}
+                            <span className="text-[13px] font-black text-rose-600 dark:text-rose-400">{l.nunca ? tx('nunca entrou') : tx('há {qtd} dias', { qtd: l.dias })}{senhaAte(l)}</span>
+                            {menuLogin(l)}
+                        </LinhaTabela>
                     )) : <Vazio />}
-                </Caixa>
+                </Tabela>
             )}
 
             {/* LÍDERES POR UNIDADE */}
@@ -282,82 +260,76 @@ const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = 
                 inicial={tempInicial} pessoas={logins.filter(l => String(l.status || 'ATIVO') === 'ATIVO' && papelDe(l) !== 'RECEPCAO')} />}
 
             {/* DADOS NÃO CONFIRMADOS */}
-            {aba === 'dados' && (
-                <Caixa>
-                    <Cabecalho colunas="md:grid-cols-[minmax(0,1.8fr)_110px_minmax(0,1fr)_170px_150px]" titulos={[tx('Pessoa'), tx('Papel'), tx('Unidade'), tx('Telefone'), tx('Confirmado em')]} />
+            {aba === 'dados' && (<>
+                <Tabela grade="lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1.2fr)_180px]" titulos={[tx('Pessoa'), tx('Unidade'), tx('Confirmado em')]}>
                     {filtrar(contas.naoConfirmados).length ? filtrar(contas.naoConfirmados).map(l => (
-                        <Linha key={l.email} colunas="md:grid-cols-[minmax(0,1.8fr)_110px_minmax(0,1fr)_170px_150px]">
-                            <Pessoa l={l} />
-                            <span><EtiquetaPapel role={l.role} posto={l.posto} /></span>
-                            <span className="text-[13px] font-bold uppercase text-slate-700 dark:text-slate-200">{l.unidade}</span>
-                            <span className="text-[13px] font-semibold">{l.telefone ? telefoneBonito(l.telefone) : <span className="font-black text-rose-600 dark:text-rose-400">{tx('sem telefone')}</span>}</span>
-                            <span className="text-[13px] font-semibold text-slate-600 dark:text-slate-300">{l.dados_confirmados_em ? quando(l.dados_confirmados_em) : tx('nunca')}</span>
-                        </Linha>
+                        <LinhaTabela key={l.email} grade="lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1.2fr)_180px]">
+                            <Cartao pessoa={l} detalhe={l.telefone ? null : <span className="font-black text-rose-600 dark:text-rose-400">{tx('sem telefone')}</span>} />
+                            {papelUnidade(l)}
+                            <span className="text-[13px] font-bold text-amber-700 dark:text-amber-300">{l.dados_confirmados_em ? quando(l.dados_confirmados_em) : tx('nunca')}</span>
+                        </LinhaTabela>
                     )) : <Vazio />}
-                    <p className="px-4 py-2 text-[12px] font-semibold text-slate-400 border-t border-slate-100 dark:border-slate-800">{tx('A pessoa confirma sozinha na próxima vez que entrar (a janela é obrigatória).')}</p>
-                </Caixa>
-            )}
+                </Tabela>
+                <p className="px-1 text-[12px] font-semibold text-slate-400">{tx('A pessoa confirma sozinha na próxima vez que entrar (a janela é obrigatória).')}</p>
+            </>)}
 
             {/* NÃO FUI EU */}
             {aba === 'alertas' && (
-                <Caixa>
+                <Tabela grade="lg:grid-cols-[minmax(0,1.5fr)_minmax(0,2fr)_110px]" titulos={[tx('Pessoa'), tx('O que'), '']}>
                     {contas.alertas.length ? contas.alertas.map(a => (
-                        <Linha key={a.id} colunas="md:grid-cols-[minmax(0,1.6fr)_minmax(0,2fr)_auto]" destaque="bg-rose-50/60 dark:bg-rose-500/5">
-                            <Pessoa l={a} />
-                            <span className="text-[13px] font-semibold text-rose-900 dark:text-rose-200">
+                        <LinhaTabela key={a.id} grade="lg:grid-cols-[minmax(0,1.5fr)_minmax(0,2fr)_110px]">
+                            <Cartao pessoa={a} />
+                            <span className="text-[13px] font-black text-rose-600 dark:text-rose-400">
                                 {tx('acesso de {quando} pelo {metodo} · {dispositivo}', { quando: quando(a.acesso_quando), metodo: a.acesso_metodo || '—', dispositivo: a.acesso_dispositivo || '—' })}
-                                {a.texto && <span className="block font-bold">{a.texto}</span>}
+                                {a.texto && <span className="block text-[12px] font-semibold text-slate-500 dark:text-slate-400">{a.texto}</span>}
                             </span>
                             <button type="button" onClick={async () => { try { await resolverAlerta(a.id); atualizar(); } catch (e) { avisar(e.message, 'erro'); } }}
-                                className="h-9 max-md:h-10 px-3 rounded-lg bg-white border border-rose-200 text-rose-700 text-[11px] font-black uppercase dark:bg-slate-900 dark:border-rose-500/30 dark:text-rose-300">{tx('Resolvido')}</button>
-                        </Linha>
+                                className="h-9 max-md:h-10 px-3 rounded-lg border border-blue-200 text-blue-700 text-[11px] font-black uppercase hover:bg-blue-50 dark:border-blue-500/30 dark:text-blue-300">{tx('Resolvido')}</button>
+                        </LinhaTabela>
                     )) : <Vazio />}
-                </Caixa>
+                </Tabela>
             )}
 
             {/* TODOS OS LOGINS */}
-            {aba === 'logins' && (
-                <Caixa>
-                    {/* CELULAR (26/11/2026, tela de Admin): arrasta para o lado com a coluna Pessoa parada */}
-                    <div className="md:hidden overflow-x-auto custom-scrollbar">
-                        <table className="tabela-arrasta w-full min-w-[820px] text-left border-collapse">
-                            <thead className="bg-slate-50 dark:bg-slate-800/60">
-                                <tr>{[tx('Pessoa'), tx('Papel'), tx('Unidade'), tx('Situação'), tx('Telefone'), tx('Último login'), ''].map((t, i) => <th key={i} className="px-3 py-2 border-b border-slate-200 text-[10px] font-black uppercase tracking-widest text-slate-500 dark:border-slate-800 dark:text-slate-400">{t}</th>)}</tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                                {loginsMostrados().map(l => (
-                                    <tr key={l.email}>
-                                        <td className="px-3 py-2.5 align-top w-[170px] min-w-[170px] max-w-[170px]"><Pessoa l={l} /></td>
-                                        <td className="px-3 py-2.5 align-top"><EtiquetaPapel role={l.role} posto={l.posto} /></td>
-                                        <td className="px-3 py-2.5 align-top text-[13px] font-bold uppercase text-slate-700 dark:text-slate-200">{l.unidade}</td>
-                                        <td className="px-3 py-2.5 align-top">{situacaoLogin(l)}{l.inativado_motivo && String(l.status || 'ATIVO') !== 'ATIVO' && <span className="block text-[11px] font-semibold text-slate-400">{l.inativado_motivo}</span>}</td>
-                                        <td className="px-3 py-2.5 align-top whitespace-nowrap text-[13px] font-semibold text-slate-600 dark:text-slate-300">{l.telefone ? telefoneBonito(l.telefone) : '—'}</td>
-                                        <td className="px-3 py-2.5 align-top whitespace-nowrap">{ultimoLogin(l)}</td>
-                                        <td className="px-3 py-2.5 align-top min-w-[200px]">{botoesLogin(l)}</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                    <div className="hidden md:block">
-                    <Cabecalho colunas="md:grid-cols-[minmax(0,1.8fr)_110px_minmax(0,1fr)_100px_170px_150px_auto]" titulos={[tx('Pessoa'), tx('Papel'), tx('Unidade'), tx('Situação'), tx('Telefone'), tx('Último login'), '']} />
-                    {loginsMostrados().map(l => {
-                            const ativo = String(l.status || 'ATIVO') === 'ATIVO';
-                            return (
-                                <Linha key={l.email} colunas="md:grid-cols-[minmax(0,1.8fr)_110px_minmax(0,1fr)_100px_170px_150px_auto]" destaque={ativo ? '' : 'opacity-60'}>
-                                    <Pessoa l={l} />
-                                    <span><EtiquetaPapel role={l.role} posto={l.posto} /></span>
-                                    <span className="text-[13px] font-bold uppercase text-slate-700 dark:text-slate-200">{l.unidade}</span>
-                                    {situacaoLogin(l)}
-                                    <span className="text-[13px] font-semibold text-slate-600 dark:text-slate-300">{l.telefone ? telefoneBonito(l.telefone) : '—'}</span>
-                                    {ultimoLogin(l)}
-                                    {botoesLogin(l)}
-                                </Linha>
-                            );
-                        })}
-                    </div>
-                </Caixa>
-            )}
+            {aba === 'logins' && (<>
+                {/* CELULAR (26/11/2026, tela de Admin): arrasta para o lado com a coluna Pessoa parada */}
+                <div className="md:hidden">
+                    <Caixa>
+                        <div className="overflow-x-auto custom-scrollbar pb-52">
+                            <table className="tabela-arrasta w-full min-w-[720px] text-left border-collapse">
+                                <thead className="bg-slate-50 dark:bg-slate-800/60">
+                                    <tr>{[tx('Pessoa'), tx('Papel'), tx('Unidade'), tx('Situação'), tx('Telefone'), tx('Último login'), ''].map((t, i) => <th key={i} className="px-3 py-2 border-b border-slate-200 text-[10px] font-black uppercase tracking-widest text-slate-500 dark:border-slate-800 dark:text-slate-400">{t}</th>)}</tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                                    {loginsMostrados().map(l => (
+                                        <tr key={l.email}>
+                                            <td className="px-3 py-2.5 align-top w-[170px] min-w-[170px] max-w-[170px]"><Pessoa l={l} /></td>
+                                            <td className="px-3 py-2.5 align-top"><EtiquetaPapel role={l.role} posto={l.posto} /></td>
+                                            <td className="px-3 py-2.5 align-top text-[13px] font-bold uppercase text-slate-700 dark:text-slate-200">{l.unidade}</td>
+                                            <td className="px-3 py-2.5 align-top">{situacaoLogin(l)}{l.inativado_motivo && String(l.status || 'ATIVO') !== 'ATIVO' && <span className="block text-[11px] font-semibold text-slate-400">{l.inativado_motivo}</span>}</td>
+                                            <td className="px-3 py-2.5 align-top whitespace-nowrap text-[13px] font-semibold text-slate-600 dark:text-slate-300">{l.telefone ? telefoneBonito(l.telefone) : '—'}</td>
+                                            <td className="px-3 py-2.5 align-top whitespace-nowrap">{ultimoLogin(l)}</td>
+                                            <td className="px-3 py-2.5 align-top">{menuLogin(l)}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </Caixa>
+                </div>
+                <Tabela className="max-md:hidden" grade="lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1.2fr)_130px_140px_44px]" titulos={[tx('Pessoa'), tx('Unidade'), tx('Situação'), tx('Último login'), '']}>
+                    {loginsMostrados().map(l => (
+                        <LinhaTabela key={l.email} grade="lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1.2fr)_130px_140px_44px]">
+                            <Cartao pessoa={l} />
+                            {papelUnidade(l)}
+                            <span>{situacaoLogin(l)}{l.inativado_motivo && String(l.status || 'ATIVO') !== 'ATIVO' && <span className="block text-[11px] font-semibold text-slate-400">{l.inativado_motivo}</span>}</span>
+                            {ultimoLogin(l)}
+                            {menuLogin(l)}
+                        </LinhaTabela>
+                    ))}
+                    {!loginsMostrados().length && <Vazio texto={tx('Nada encontrado.')} />}
+                </Tabela>
+            </>)}
         </div>
     );
 };

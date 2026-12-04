@@ -1,13 +1,13 @@
-import React, { useEffect, useState } from 'react';
-import { MoreHorizontal, Plus, Search, UserCog, AlertTriangle } from 'lucide-react';
+import React, { useState } from 'react';
+import { Plus, UserCog, AlertTriangle } from 'lucide-react';
 import { tx } from '../../i18n/traduzir.js';
 import { avisar } from '../avisar.js';
-import CopyButton from '../../pages/HistoricoVendas/CopyButton.jsx';
+import { Cartao, Menu, Filtros } from './PecasAcessos.jsx';
 import Janela from '../celular/Janela.jsx';
 import FormCadastrarLider from './FormCadastrarLider.jsx';
 import { definirLider } from './acessoBanco.js';
 import { acoesDaPessoa, ehAdminOuMentor, NOME_FUNCAO } from './regrasFuncoes.js';
-import { telefoneBonito, postoDe, dataBr, normalizarEmail } from './regrasAcesso.js';
+import { postoDe, dataBr, normalizarEmail } from './regrasAcesso.js';
 
 // ==========================================
 // LÍDERES POR UNIDADE — desenho novo (04/12/2026, aprovado pelo dono: a tela com botões soltos "estava amadora").
@@ -19,7 +19,6 @@ import { telefoneBonito, postoDe, dataBr, normalizarEmail } from './regrasAcesso
 const POSTOS = [['TITULAR', 'Líder'], ['ASPIRA', 'Aspira']];
 const GRADE = 'lg:grid lg:grid-cols-[minmax(0,0.7fr)_minmax(0,1.4fr)_minmax(0,1.4fr)_minmax(0,1.1fr)] lg:gap-4 lg:items-center';
 const papelDe = (l) => String(l?.role || '').toUpperCase();
-const iniciais = (nome) => String(nome || '?').trim().split(/\s+/).filter((p, i, a) => i === 0 || i === a.length - 1).map(p => p[0]).join('').toUpperCase();
 const ha = (v) => {
     if (!v) return tx('nunca entrou');
     const m = Math.floor((Date.now() - new Date(v)) / 60000);
@@ -29,6 +28,10 @@ const ha = (v) => {
     return tx('há {qtd} dias', { qtd: Math.floor(h / 24) });
 };
 
+const Chefia = ({ pessoa }) => (ehAdminOuMentor(pessoa)
+    ? <span className="shrink-0 px-1.5 rounded-md bg-purple-50 text-purple-700 text-[10px] font-black uppercase dark:bg-purple-500/10 dark:text-purple-300">{tx(papelDe(pessoa) === 'ADMIN' ? 'Admin' : 'Mentor')}</span>
+    : null);
+
 const Vaga = ({ onClick, children, alerta }) => (
     <button type="button" onClick={onClick}
         className={`w-full min-h-[40px] px-3 rounded-xl border border-dashed text-[12px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${alerta
@@ -37,59 +40,6 @@ const Vaga = ({ onClick, children, alerta }) => (
         {alerta ? <AlertTriangle className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}{children}
     </button>
 );
-
-// Botão "⋯" com o menu da pessoa. Fecha ao clicar fora ou com Esc.
-const Menu = ({ aberto, onAbrir, onFechar, itens, nome }) => {
-    useEffect(() => {
-        if (!aberto) return undefined;
-        const tecla = (e) => { if (e.key === 'Escape') onFechar(); };
-        document.addEventListener('keydown', tecla);
-        return () => document.removeEventListener('keydown', tecla);
-    }, [aberto, onFechar]);
-    if (!itens.length) return null;
-    return (
-        <div className="relative shrink-0">
-            <button type="button" onClick={aberto ? onFechar : onAbrir} aria-expanded={aberto} aria-label={tx('Ações de {nome}', { nome })}
-                className={`w-9 h-9 max-md:w-10 max-md:h-10 rounded-lg border inline-flex items-center justify-center ${aberto ? 'bg-blue-600 border-blue-600 text-white' : 'border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'}`}>
-                <MoreHorizontal className="w-4 h-4" />
-            </button>
-            {aberto && (<>
-                <div className="fixed inset-0 z-30" onClick={onFechar} />
-                <div role="menu" className="absolute right-0 top-full mt-1 z-40 w-60 p-1.5 rounded-xl bg-white border border-slate-200 shadow-xl dark:bg-slate-900 dark:border-slate-700">
-                    {itens.map(item => (
-                        <button key={item.rotulo} type="button" role="menuitem" onClick={() => { onFechar(); item.acao(); }}
-                            className={`w-full min-h-[38px] px-3 rounded-lg text-left text-[13px] font-bold ${item.perigo
-                                ? 'mt-1 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10'
-                                : 'text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800'}`}>
-                            {item.rotulo}
-                        </button>
-                    ))}
-                </div>
-            </>)}
-        </div>
-    );
-};
-
-const Cartao = ({ pessoa, detalhe, menu }) => {
-    const nome = pessoa.nome || pessoa.email;
-    return (
-        <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 shrink-0 rounded-full bg-blue-100 text-blue-700 text-[12px] font-black inline-flex items-center justify-center dark:bg-blue-500/20 dark:text-blue-300">{iniciais(nome)}</div>
-            <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-1.5 min-w-0">
-                    <span className="text-[13px] font-black uppercase text-slate-800 truncate max-md:whitespace-normal dark:text-white">{nome}</span>
-                    {ehAdminOuMentor(pessoa) && <span className="shrink-0 px-1.5 rounded-md bg-purple-50 text-purple-700 text-[10px] font-black uppercase dark:bg-purple-500/10 dark:text-purple-300">{tx(papelDe(pessoa) === 'ADMIN' ? 'Admin' : 'Mentor')}</span>}
-                </p>
-                {pessoa.email && <p className="flex items-center gap-1 min-w-0 text-[12px] font-medium text-slate-500 dark:text-slate-400"><span className="truncate max-md:break-all max-md:whitespace-normal">{pessoa.email}</span><CopyButton textToCopy={pessoa.email} label={tx('Copiar e-mail')} /></p>}
-                <p className="flex flex-wrap items-center gap-x-1 text-[12px] font-medium text-slate-500 dark:text-slate-400">
-                    {pessoa.telefone && <><span className="whitespace-nowrap">{telefoneBonito(pessoa.telefone)}</span><CopyButton textToCopy={pessoa.telefone} label={tx('Copiar telefone')} />{detalhe && <span>·</span>}</>}
-                    {detalhe}
-                </p>
-            </div>
-            {menu}
-        </div>
-    );
-};
 
 // Janela de "Adicionar" ou "Trocar": login que já existe (só Admin) ou cadastrar pelo e-mail
 const JanelaVaga = ({ unidade, posto, atuais, candidatos, colaboradores, ehAdmin, onFechar, onFeito }) => {
@@ -141,9 +91,7 @@ const JanelaVaga = ({ unidade, posto, atuais, candidatos, colaboradores, ehAdmin
 const LideresUnidades = ({ lideres, tempPorUnidade, candidatos, colaboradores, ehAdmin, podeLiberar, onFuncao, onMover, onTemporario, onFeito }) => {
     const [filtro, setFiltro] = useState('todas');
     const [busca, setBusca] = useState('');
-    const [menu, setMenu] = useState('');
     const [vaga, setVaga] = useState(null); // { unidade, posto, atuais }
-    const fechar = () => setMenu('');
 
     const linhas = lideres.map(({ unidade, lideres: nasVagas }) => ({ unidade, lideres: nasVagas, temps: tempPorUnidade?.get(unidade) || [] }));
     const FILTROS = [
@@ -171,23 +119,8 @@ const LideresUnidades = ({ lideres, tempPorUnidade, candidatos, colaboradores, e
 
     return (
         <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2 p-2.5 bg-white rounded-2xl border border-slate-200 dark:bg-slate-900 dark:border-slate-800">
-                {FILTROS.map(([id, rotulo, conta]) => {
-                    const sel = filtro === id;
-                    const qtd = linhas.filter(conta).length;
-                    return (
-                        <button key={id} type="button" onClick={() => setFiltro(id)} aria-pressed={sel}
-                            className={`h-8 max-md:h-10 px-3 rounded-full text-[12px] font-black ${sel ? 'bg-blue-600 text-white'
-                                : id === 'semLider' && qtd ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>
-                            {tx(rotulo)} {qtd}
-                        </button>
-                    );
-                })}
-                <label className="ml-auto w-full sm:w-72 h-9 max-md:h-10 px-3 rounded-xl border border-slate-200 flex items-center gap-2 focus-within:ring-2 focus-within:ring-blue-500 dark:border-slate-700">
-                    <Search className="w-4 h-4 text-slate-400" />
-                    <input value={busca} onChange={e => setBusca(e.target.value)} placeholder={tx('Buscar unidade ou pessoa...')} className="flex-1 min-w-0 bg-transparent outline-none text-[13px] font-semibold text-slate-800 dark:text-white" />
-                </label>
-            </div>
+            <Filtros valor={filtro} onValor={setFiltro} busca={busca} onBusca={setBusca} placeholder={tx('Buscar unidade ou pessoa...')}
+                chips={FILTROS.map(([id, rotulo, conta]) => ({ id, rotulo: tx(rotulo), qtd: linhas.filter(conta).length, alerta: id === 'semLider' }))} />
 
             {/* sem overflow-hidden: o menu "⋯" precisa passar da borda */}
             <div className="bg-white rounded-2xl border border-slate-200 dark:bg-slate-900 dark:border-slate-800">
@@ -203,14 +136,10 @@ const LideresUnidades = ({ lideres, tempPorUnidade, candidatos, colaboradores, e
                             return (
                                 <div key={posto} className="min-w-0 space-y-2">
                                     {rotuloCelular(tx(rotulo))}
-                                    {doPosto.map(l => {
-                                        const chave = `${unidade}|${l.email}`;
-                                        return (
-                                            <Cartao key={l.email} pessoa={l} detalhe={<span className="whitespace-nowrap">{ha(l.ultimo_login)}</span>}
-                                                menu={<Menu nome={l.nome} aberto={menu === chave} onAbrir={() => setMenu(chave)} onFechar={fechar}
-                                                    itens={[...itensFuncao(unidade, l, posto, nasVagas), { rotulo: tx('Trocar por outra pessoa'), acao: abrirVaga }, ...itemSair(unidade, l, posto, nasVagas)]} />} />
-                                        );
-                                    })}
+                                    {doPosto.map(l => (
+                                        <Cartao key={l.email} pessoa={l} etiqueta={<Chefia pessoa={l} />} detalhe={<span className="whitespace-nowrap">{ha(l.ultimo_login)}</span>}
+                                            menu={<Menu nome={l.nome} itens={[...itensFuncao(unidade, l, posto, nasVagas), { rotulo: tx('Trocar por outra pessoa'), acao: abrirVaga }, ...itemSair(unidade, l, posto, nasVagas)]} />} />
+                                    ))}
                                     {!doPosto.length && <Vaga onClick={abrirVaga} alerta={posto === 'TITULAR'}>{posto === 'TITULAR' ? tx('Sem líder · Adicionar') : tx('Adicionar Aspira')}</Vaga>}
                                 </div>
                             );
@@ -218,12 +147,11 @@ const LideresUnidades = ({ lideres, tempPorUnidade, candidatos, colaboradores, e
                         <div className="min-w-0 space-y-2">
                             {rotuloCelular(tx('Temporários'))}
                             {temps.map(t => {
-                                const chave = `${unidade}|temp|${t.id}`;
                                 const jaFixo = nasVagas.some(l => normalizarEmail(l.email) === normalizarEmail(t.email));
                                 return (
                                     <Cartao key={t.id} pessoa={{ nome: t.nome, telefone: t.telefone }}
                                         detalhe={<span className={`font-black ${Number(t.dias_para_vencer) <= 7 ? 'text-amber-600 dark:text-amber-400' : ''}`}>{t.tipo === 'MENTOR' ? tx('Mentor') : tx('Líder')} · {tx('até {data}', { data: dataBr(t.vale_ate) })}</span>}
-                                        menu={<Menu nome={t.nome} aberto={menu === chave} onAbrir={() => setMenu(chave)} onFechar={fechar}
+                                        menu={<Menu nome={t.nome}
                                             itens={t.tipo === 'LIDER' && !jaFixo ? itensFuncao(unidade, t, 'TEMP', nasVagas) : []} />} />
                                 );
                             })}

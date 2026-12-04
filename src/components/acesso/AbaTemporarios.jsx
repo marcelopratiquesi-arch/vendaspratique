@@ -1,12 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { Clock, Loader2, Plus, CalendarPlus, Power, MessageCircle, Check, AlertTriangle } from 'lucide-react';
+import { Clock, Loader2, Plus, CalendarPlus, Check } from 'lucide-react';
 import { tx } from '../../i18n/traduzir.js';
 import { avisar } from '../avisar.js';
-import CopyButton from '../../pages/HistoricoVendas/CopyButton.jsx';
+import Janela from '../celular/Janela.jsx';
+import { Cartao, Menu, Filtros, Tabela, LinhaTabela } from './PecasAcessos.jsx';
 import { abrirNoWhatsApp } from '../whatsapp.js';
 import ModalTextoWhatsapp from '../../pages/AnaliseVendas/Modais.jsx';
 import { liberarTemporario, prorrogarTemporario, encerrarTemporario } from './acessoBanco.js';
-import { PRAZOS_TEMPORARIO, dataBr, telefoneValido, juntarTelefone, telefoneBonito, normalizarEmail } from './regrasAcesso.js';
+import { PRAZOS_TEMPORARIO, dataBr, telefoneValido, juntarTelefone, normalizarEmail } from './regrasAcesso.js';
 import { usePrevia } from './usePrevia.js';
 
 // ==========================================
@@ -115,11 +116,8 @@ const FormularioLiberar = ({ ehAdmin, unidades, onFeito, onCancelar, unidadesIni
     };
 
     return (
-        <div className="bg-white rounded-2xl border border-blue-200 p-4 space-y-4 dark:bg-slate-900 dark:border-blue-500/30">
-            <div className="flex items-center justify-between gap-2">
-                <h3 className="text-[12px] font-black uppercase tracking-widest text-slate-800 dark:text-white">{tx('Liberar acesso temporário')}</h3>
-                <button type="button" onClick={onCancelar} className="h-8 max-md:h-10 px-2 rounded-lg text-[11px] font-black uppercase text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">{tx('Cancelar')}</button>
-            </div>
+        <Janela titulo={tx('Liberar acesso temporário')} icone={Plus} onFechar={onCancelar} fecharNoFundo={false} largura={820}>
+        <div className="space-y-4">
             {pessoas.length > 0 && (
                 <label className="block">
                     <span className={rotulo}>{tx('Pessoa já cadastrada no sistema (opcional)')}</span>
@@ -192,6 +190,7 @@ const FormularioLiberar = ({ ehAdmin, unidades, onFeito, onCancelar, unidadesIni
                 <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">{tx('O acesso temporário não muda o acesso que a pessoa já tem: só soma. No fim do prazo o sistema corta sozinho.')}</p>
             </div>
         </div>
+        </Janela>
     );
 };
 
@@ -210,7 +209,8 @@ const PainelProrrogar = ({ t, onFeito, onCancelar }) => {
         catch (e) { avisar(e.message || tx('Não foi possível prorrogar.'), 'erro'); } finally { setGravando(false); }
     };
     return (
-        <div className="mt-2 rounded-xl border border-blue-200 bg-blue-50/50 p-3 space-y-2 dark:bg-blue-500/5 dark:border-blue-500/30">
+        <Janela titulo={tx('Prorrogar')} subtitulo={t.nome} icone={CalendarPlus} onFechar={onCancelar} fecharNoFundo={false}>
+        <div className="space-y-3">
             <p className="text-[11px] font-black uppercase tracking-widest text-blue-700 dark:text-blue-300">{tx('Prorrogar (conta a partir do dia seguinte ao fim atual)')}</p>
             <EscolhaPrazo prazo={prazo} setPrazo={setPrazo} data={data} setData={setData} />
             <LinhaPrevia previa={previa} />
@@ -220,6 +220,7 @@ const PainelProrrogar = ({ t, onFeito, onCancelar }) => {
                 <button type="button" onClick={onCancelar} className="h-9 max-md:h-10 px-3 rounded-lg text-[11px] font-black uppercase text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">{tx('Cancelar')}</button>
             </div>
         </div>
+        </Janela>
     );
 };
 
@@ -235,13 +236,16 @@ const textoDias = (t) => {
     return d <= 0 ? tx('vence hoje') : d === 1 ? tx('vence amanhã') : tx('faltam {qtd} dias', { qtd: d });
 };
 
+const GRADE = 'lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1.2fr)_140px_minmax(0,1.1fr)_44px]';
+
 const AbaTemporarios = ({ contas, ehAdmin, unidades = [], podeLiberar = true, onMudou, inicial = null, pessoas = [] }) => {
     const [novo, setNovo] = useState(!!inicial && podeLiberar); // "Cobrir com temporário" (Líderes por unidade) abre direto
     const [filtro, setFiltro] = useState('ativos');
     const [prorrogando, setProrrogando] = useState(null);
     const [mensagem, setMensagem] = useState(null); // { titulo, telefone, texto } da janela de mensagem
     const [copiado, setCopiado] = useState(false);
-    const lista = useMemo(() => (contas?.temporarios || []).filter(t => (filtro === 'ativos' ? t.situacao === 'ATIVO' : t.situacao !== 'ATIVO')), [contas, filtro]);
+    const lista = useMemo(() => (contas?.temporarios || []).filter(t => (filtro === 'antigos' ? t.situacao !== 'ATIVO'
+        : t.situacao === 'ATIVO' && (filtro === 'ativos' || Number(t.dias_para_vencer) <= 7))), [contas, filtro]);
 
     if (contas?.temporariosSemSql) {
         return <div className="bg-white rounded-2xl border border-slate-200 p-6 text-[14px] font-bold text-amber-700 dark:bg-slate-900 dark:border-slate-800 dark:text-amber-300">{tx('Para liberar acessos temporários, rode no Supabase os passos 0 a 3 de sql/2026-11-13-aspira-temporario.')}</div>;
@@ -257,6 +261,11 @@ const AbaTemporarios = ({ contas, ehAdmin, unidades = [], podeLiberar = true, on
     // Mensagem na janela padrão (decisão do dono, 13/11/2026): editar, Copiar ou Enviar — nunca abre o WhatsApp direto
     const abrirMensagem = (t, dias) => { setCopiado(false); setMensagem({ titulo: tx('Mensagem para {nome}', { nome: t.nome }), telefone: String(t.telefone || '').replace(/\D/g, ''), texto: mensagemParaPessoa(t, dias) }); };
     const avisarWhats = (t) => abrirMensagem(t, t.situacao === 'ATIVO' ? Number(t.dias_para_vencer) : null);
+    const itens = (t) => [
+        ...(t.telefone ? [{ rotulo: tx('Avisar no WhatsApp'), acao: () => avisarWhats(t) }] : []),
+        ...(t.pode_gerir && t.situacao !== 'ENCERRADO' ? [{ rotulo: tx('Prorrogar'), acao: () => setProrrogando(t) }] : []),
+        ...(t.pode_gerir && t.situacao === 'ATIVO' ? [{ rotulo: tx('Encerrar'), perigo: true, acao: () => encerrar(t) }] : []),
+    ];
     const copiar = () => {
         navigator.clipboard.writeText(mensagem?.texto || '').then(() => { setCopiado(true); setTimeout(() => setCopiado(false), 2000); })
             .catch(() => avisar(tx('Não foi possível copiar. Selecione o texto e copie manualmente.'), 'erro'));
@@ -264,17 +273,15 @@ const AbaTemporarios = ({ contas, ehAdmin, unidades = [], podeLiberar = true, on
 
     return (
         <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2">
-                {[['ativos', tx('Valendo ({qtd})', { qtd: contas?.tempAtivos?.length || 0 })], ['antigos', tx('Vencidos e encerrados')]].map(([v, r]) => (
-                    <button key={v} type="button" onClick={() => setFiltro(v)} aria-pressed={filtro === v}
-                        className={`h-9 max-md:h-10 px-3 rounded-lg text-[11px] font-black uppercase tracking-wide ${filtro === v ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-600 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-300'}`}>{r}</button>
-                ))}
-                {contas?.tempVencendo?.length > 0 && <span className="text-[12px] font-black text-amber-600 inline-flex items-center gap-1 dark:text-amber-400"><AlertTriangle className="w-4 h-4" />{tx('{qtd} vencendo em até 7 dias', { qtd: contas.tempVencendo.length })}</span>}
-                <span className="flex-1" />
-                {podeLiberar && !novo && (
-                    <button type="button" onClick={() => setNovo(true)} className="h-9 max-md:h-10 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-black uppercase tracking-widest inline-flex items-center gap-1.5"><Plus className="w-4 h-4" />{tx('Liberar acesso temporário')}</button>
+            <Filtros valor={filtro} onValor={setFiltro} chips={[
+                { id: 'ativos', rotulo: tx('Valendo ({qtd})', { qtd: contas?.tempAtivos?.length || 0 }) },
+                ...(contas?.tempVencendo?.length || filtro === 'vencendo' ? [{ id: 'vencendo', rotulo: tx('{qtd} vencendo em até 7 dias', { qtd: contas?.tempVencendo?.length || 0 }), qtd: undefined }] : []),
+                { id: 'antigos', rotulo: tx('Vencidos e encerrados') },
+            ]}>
+                {podeLiberar && (
+                    <button type="button" onClick={() => setNovo(true)} className="ml-auto h-9 max-md:h-10 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-black uppercase tracking-widest inline-flex items-center gap-1.5"><Plus className="w-4 h-4" />{tx('Liberar acesso temporário')}</button>
                 )}
-            </div>
+            </Filtros>
 
             {novo && <FormularioLiberar ehAdmin={ehAdmin} unidades={unidades} onCancelar={() => setNovo(false)} unidadesIniciais={inicial?.unidades || []} pessoas={pessoas}
                 onFeito={(t) => { setNovo(false); onMudou?.(); abrirMensagem(t, null); }} />}
@@ -292,40 +299,30 @@ const AbaTemporarios = ({ contas, ehAdmin, unidades = [], podeLiberar = true, on
                 onEnviar={() => abrirNoWhatsApp(mensagem?.telefone || '', mensagem?.texto || '')}
             />
 
-            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden dark:bg-slate-900 dark:border-slate-800">
-                <div className="hidden md:grid gap-3 px-4 py-2 bg-slate-50 border-b border-slate-200 dark:bg-slate-800/60 dark:border-slate-800 md:grid-cols-[minmax(0,1.6fr)_90px_minmax(0,1.2fr)_140px_minmax(0,1fr)_auto]">
-                    {[tx('Pessoa'), tx('Tipo'), tx('Unidades'), tx('Vale até'), tx('Liberado por'), ''].map((t, i) => <span key={i} className="text-[11px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">{t}</span>)}
-                </div>
+            <Tabela grade={GRADE} titulos={[tx('Pessoa'), tx('Unidades'), tx('Vale até'), tx('Liberado por'), '']}>
                 {lista.length ? lista.map(t => (
-                    <div key={t.id} className={`px-4 py-3 border-b border-slate-100 last:border-0 dark:border-slate-800 ${t.situacao !== 'ATIVO' ? 'opacity-70' : ''}`}>
-                        <div className="grid grid-cols-1 gap-1.5 md:gap-3 md:items-center md:grid-cols-[minmax(0,1.6fr)_90px_minmax(0,1.2fr)_140px_minmax(0,1fr)_auto]">
-                            <div className="min-w-0">
-                                <p className="text-[14px] font-bold text-slate-800 uppercase truncate dark:text-white">{t.nome}</p>
-                                <p className="text-[13px] font-medium text-slate-600 flex items-center gap-1 truncate dark:text-slate-300">{t.email}<CopyButton textToCopy={t.email} label={tx('Copiar e-mail')} /></p>
-                                {t.telefone && <p className="text-[12px] font-semibold text-slate-500 flex items-center gap-1 dark:text-slate-400">{telefoneBonito(t.telefone)}<CopyButton textToCopy={String(t.telefone).replace(/\D/g, '')} label={tx('Copiar telefone')} /></p>}
-                                {t.acesso_fixo?.role && <p className="text-[11px] font-bold text-slate-400">{tx('Acesso fixo: {papel} · {unidade}', { papel: t.acesso_fixo.role, unidade: t.acesso_fixo.unidade || '—' })}{t.acesso_fixo.status === 'INATIVO' ? ` (${tx('inativo')})` : ''}</p>}
-                            </div>
-                            <span className="text-[12px] font-black uppercase text-blue-700 dark:text-blue-300">{tx(TIPO[t.tipo] || t.tipo)}</span>
-                            <span className="text-[12px] font-bold uppercase text-slate-700 dark:text-slate-200">{(t.unidades || []).join(' · ')}</span>
-                            <span className="text-[13px] font-bold tabular-nums text-slate-700 dark:text-slate-200">{dataBr(t.vale_ate)}<span className={`block text-[11px] font-black ${corDias(t)}`}>{textoDias(t)}</span>
-                                {t.ultimo_login ? null : t.situacao === 'ATIVO' && <span className="block text-[11px] font-semibold text-slate-400">{tx('ainda não entrou')}</span>}</span>
-                            <span className="text-[12px] font-semibold text-slate-600 dark:text-slate-300" title={t.motivo}>{t.liberado_por_nome || t.liberado_por_email}
-                                <span className="block text-[11px] text-slate-400 truncate">{t.motivo}</span>
-                                {t.situacao === 'ENCERRADO' && <span className="block text-[11px] text-rose-500">{tx('Encerrado por {quem}: {motivo}', { quem: t.encerrado_por || '—', motivo: t.motivo_encerramento || '' })}</span>}
-                                {(t.prorrogacoes || []).length > 0 && <span className="block text-[11px] text-blue-500">{tx('Prorrogado {qtd} vez(es)', { qtd: t.prorrogacoes.length })}</span>}
-                            </span>
-                            <span className="inline-flex flex-wrap gap-1.5 md:justify-end">
-                                {t.telefone && <button type="button" onClick={() => avisarWhats(t)} title={tx('Mandar a mensagem no WhatsApp (e-mail, unidades e prazo)')} className="h-8 max-md:h-10 px-2.5 rounded-lg border border-emerald-200 text-emerald-700 text-[11px] font-black uppercase inline-flex items-center gap-1 hover:bg-emerald-50 dark:border-emerald-500/30 dark:text-emerald-300"><MessageCircle className="w-3.5 h-3.5" />{tx('Avisar')}</button>}
-                                {t.pode_gerir && t.situacao !== 'ENCERRADO' && <button type="button" onClick={() => setProrrogando(p => (p === t.id ? null : t.id))} className="h-8 max-md:h-10 px-2.5 rounded-lg border border-blue-200 text-blue-700 text-[11px] font-black uppercase inline-flex items-center gap-1 hover:bg-blue-50 dark:border-blue-500/30 dark:text-blue-300"><CalendarPlus className="w-3.5 h-3.5" />{tx('Prorrogar')}</button>}
-                                {t.pode_gerir && t.situacao === 'ATIVO' && <button type="button" onClick={() => encerrar(t)} className="h-8 max-md:h-10 px-2.5 rounded-lg border border-rose-200 text-rose-600 text-[11px] font-black uppercase inline-flex items-center gap-1 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-300"><Power className="w-3.5 h-3.5" />{tx('Encerrar')}</button>}
-                            </span>
-                        </div>
-                        {prorrogando === t.id && <PainelProrrogar t={t} onCancelar={() => setProrrogando(null)} onFeito={() => { setProrrogando(null); onMudou?.(); }} />}
-                    </div>
+                    <LinhaTabela key={t.id} grade={GRADE}>
+                        <Cartao pessoa={t}>
+                            {t.acesso_fixo?.role && <p className="text-[11px] font-bold text-slate-400">{tx('Acesso fixo: {papel} · {unidade}', { papel: t.acesso_fixo.role, unidade: t.acesso_fixo.unidade || '—' })}{t.acesso_fixo.status === 'INATIVO' ? ` (${tx('inativo')})` : ''}</p>}
+                        </Cartao>
+                        <span className="text-[12px] font-bold uppercase text-slate-700 dark:text-slate-200">
+                            <span className="mr-1.5 px-1.5 rounded-md bg-purple-50 text-purple-700 text-[10px] font-black dark:bg-purple-500/10 dark:text-purple-300">{tx(TIPO[t.tipo] || t.tipo)}</span>
+                            {(t.unidades || []).join(' · ')}
+                        </span>
+                        <span className="text-[13px] font-bold tabular-nums text-slate-700 dark:text-slate-200">{dataBr(t.vale_ate)}<span className={`block text-[11px] font-black ${corDias(t)}`}>{textoDias(t)}</span>
+                            {t.ultimo_login ? null : t.situacao === 'ATIVO' && <span className="block text-[11px] font-semibold text-slate-400">{tx('ainda não entrou')}</span>}</span>
+                        <span className="min-w-0 text-[12px] font-semibold text-slate-600 dark:text-slate-300" title={t.motivo}>{t.liberado_por_nome || t.liberado_por_email}
+                            <span className="block text-[11px] text-slate-400 truncate max-md:whitespace-normal">{t.motivo}</span>
+                            {t.situacao === 'ENCERRADO' && <span className="block text-[11px] text-rose-500">{tx('Encerrado por {quem}: {motivo}', { quem: t.encerrado_por || '—', motivo: t.motivo_encerramento || '' })}</span>}
+                            {(t.prorrogacoes || []).length > 0 && <span className="block text-[11px] text-blue-500">{tx('Prorrogado {qtd} vez(es)', { qtd: t.prorrogacoes.length })}</span>}
+                        </span>
+                        <span className="justify-self-end"><Menu nome={t.nome} itens={itens(t)} /></span>
+                    </LinhaTabela>
                 )) : (
-                    <p className="px-4 py-8 text-center text-[14px] font-bold text-slate-400 flex items-center justify-center gap-2"><Clock className="w-4 h-4" />{filtro === 'ativos' ? tx('Nenhum acesso temporário valendo.') : tx('Nenhum acesso temporário nos últimos 60 dias.')}</p>
+                    <p className="px-4 py-8 text-center text-[14px] font-bold text-slate-400 flex items-center justify-center gap-2"><Clock className="w-4 h-4" />{filtro === 'antigos' ? tx('Nenhum acesso temporário nos últimos 60 dias.') : filtro === 'vencendo' ? tx('Nada encontrado.') : tx('Nenhum acesso temporário valendo.')}</p>
                 )}
-            </div>
+            </Tabela>
+            {prorrogando && <PainelProrrogar t={prorrogando} onCancelar={() => setProrrogando(null)} onFeito={() => { setProrrogando(null); onMudou?.(); }} />}
             <p className="text-[12px] font-semibold text-slate-400 flex items-start gap-1.5"><Clock className="w-3.5 h-3.5 mt-0.5 shrink-0" />{tx('Avisos de vencimento: a pessoa vê no sistema faltando 7, 3 e 1 dia; aqui fica amarelo a partir de 7 dias. O botão Avisar abre o WhatsApp com a mensagem pronta.')}</p>
         </div>
     );
