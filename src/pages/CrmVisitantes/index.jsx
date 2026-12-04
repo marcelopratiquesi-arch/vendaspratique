@@ -994,7 +994,8 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
         let aEnviar = escolhidos;
         const comCpf = escolhidos.filter(v => apenasDigitos(v.cpf).length === 11);
         if (comCpf.length) {
-            const compras = await buscarComprasDePlano(comCpf.map(v => v.cpf), null);
+            // Desde 2000: sem data, a consulta do banco olharia só os últimos 30 dias
+            const compras = await buscarComprasDePlano(comCpf.map(v => v.cpf), '2000-01-01');
             if (compras?.length) {
                 const feitas = await aplicarDecisoes(decidirPelasCompras(comCpf, compras), 'conferido no CRM');
                 if (feitas.length) {

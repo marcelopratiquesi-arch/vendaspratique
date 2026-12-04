@@ -2,7 +2,8 @@
 // PUXAR DO CADASTRO (Base do CRM, decisão do dono, 06/11/2026)
 // Traz para o Banco Bruto os alunos DA UNIDADE com o status escolhido (Finalizado, Inativo...), que veio da
 // importação do Cadastro (alunos.status_aluno). Ficam de fora: quem já está no CRM (rede inteira), quem está
-// em "Não contatar", quem não tem telefone válido e quem comprou plano nos últimos 30 dias (qualquer unidade).
+// em "Não contatar", quem não tem telefone válido e quem JÁ COMPROU PLANO alguma vez (qualquer unidade e data,
+// decisão do dono, 04/12/2026; antes eram só os últimos 30 dias).
 // Aluno de outra unidade nunca vem: a importação do Cadastro já barra ("Aluno de outra unidade").
 // ==========================================
 import { supabase } from '../../supabaseClient.js';
@@ -12,7 +13,9 @@ import { buscarComprasDePlano } from './compraDePlano.js';
 import { telefoneUtilizavel } from './telefoneValido.js';
 
 export const QTDS_PUXAR = [50, 100, 200];
-export const DIAS_SEM_COMPRA = 30;
+export const DIAS_SEM_COMPRA = 30; // usado pelo Resgate
+// "Já comprou plano alguma vez": a consulta do banco, sem data, olharia só 30 dias
+const DESDE_SEMPRE = '2000-01-01';
 
 // Tipo do contato no CRM pelo status do cadastro (mesma regra do Smart Paste do CRM)
 export const tipoDoStatus = (status) => {
@@ -45,6 +48,28 @@ export const carregarAlunosDoCadastro = async (unidade) => {
         if (!data || data.length < 1000) break;
     }
     return { alunos: alunos.filter(a => tipoDoStatus(a.status_aluno)) };
+};
+
+// Aba Migração (04/12/2026, decisão do dono): quem cancelou ou ficou inativo sai da lista do Nutri (fica no Resgate).
+// Lê só o id e a situação. { ids } ou { erro }. Sem situação, Visitante e Ativo não entram em ids.
+export const carregarIdsCanceladosOuInativos = async (unidade) => {
+    const ids = new Set();
+    for (let de = 0; de < 50000; de += 1000) {
+        const { data, error } = await supabase.from('alunos')
+            .select('id, status_aluno, alunos_unidades!inner(unidade)')
+            .in('alunos_unidades.unidade', variantesUnidade(unidade))
+            .not('status_aluno', 'is', null)
+            .order('id')
+            .range(de, de + 999);
+        if (error) {
+            // Sem o campo de situação no banco ninguém tem situação: a lista fica como antes
+            if (/status_aluno|column/i.test(error.message || '')) return { ids };
+            return { erro: error.message || 'erro' };
+        }
+        (data || []).forEach(a => { if (['CANCELADO', 'INATIVO'].includes(tipoDoStatus(a.status_aluno))) ids.add(a.id); });
+        if (!data || data.length < 1000) break;
+    }
+    return { ids };
 };
 
 // CPFs que já estão no CRM em qualquer unidade (consulta segura crm_cpfs_existentes; sem ela, busca direta)
@@ -80,9 +105,7 @@ export const conferirAlunos = async (alunos, statusEscolhidos) => {
     const lista = alunos.filter(a => escolhidos.has(normalizarNome(a.status_aluno)) && apenasDigitos(a.cpf).length === 11);
     const cpfs = [...new Set(lista.map(a => apenasDigitos(a.cpf)))];
 
-    const desde = new Date(Date.now() - DIAS_SEM_COMPRA * 86400000);
-    const desdeIso = `${desde.getFullYear()}-${String(desde.getMonth() + 1).padStart(2, '0')}-${String(desde.getDate()).padStart(2, '0')}`;
-    const [noCrm, naoContatar, compras, resgate] = await Promise.all([cpfsJaNoCrm(cpfs), carregarNaoContatar(), buscarComprasDePlano(cpfs, desdeIso), alunosNoResgate()]);
+    const [noCrm, naoContatar, compras, resgate] = await Promise.all([cpfsJaNoCrm(cpfs), carregarNaoContatar(), buscarComprasDePlano(cpfs, DESDE_SEMPRE), alunosNoResgate()]);
     if (compras === null) return { erro: 'SQL_COMPRAS' };
     const compraram = new Set(compras.map(c => apenasDigitos(c.cpf)));
 

@@ -12,6 +12,7 @@ import useImpedidos, { textoDoImpedimento, avisarPulados } from './useImpedidos.
 import { MOTIVO_TELEFONE, MOTIVO_JA_ALUNO, MOTIVO_PERSONAL } from './foraDaFila.js';
 import { JanelaNaoContatar } from './JanelasContato';
 import FichaAlunoPopup from './FichaAlunoPopup';
+import { carregarIdsCanceladosOuInativos } from './regrasPuxarCadastro.js';
 import JanelaResultadoContato from './JanelaResultadoContato';
 import BotoesResultadoLinha from './BotoesResultadoLinha';
 import CartaoAlunoFila, { BotaoCartaoFila } from './CartaoAlunoFila';
@@ -28,6 +29,8 @@ import { tx } from '../../i18n/traduzir.js';
 // Alunos da unidade cujo ÚLTIMO PLANO comprado no sistema NÃO tem nutricionista.
 // Regra do NUTRI: decomporPlano(nome).nutri (função única de AnaliseVendas/utils.js; Nutri é adicional, decisão do dono 30/10/2026).
 // REAVALIAÇÃO e FÉRIAS não contam como "último plano" (a consulta do banco já ignora).
+// 04/12/2026 (decisão do dono): quem cancelou ou ficou inativo (situação do cadastro) NÃO aparece aqui, fica no Resgate.
+// Quem está sem situação continua; quem já está no funil de uma recepcionista continua; "Migrou" continua contando.
 //
 // FILA DE TRABALHO (igual à Base): a recepcionista PUXA alunos (plano + quantidade, os que compraram mais
 // recentemente primeiro) para a "Minha fila". Quem está na fila de alguém sai dos "Disponíveis".
@@ -93,6 +96,8 @@ const POR_PAGINA = 50;
 
 const AbaMigracao = ({ unidade, operador, usuarioLogado, colaboradores = [], naoContatar = new Set(), onNaoContatar, onContatoFeito, onInteressado, leads = [], vagaCarteira = LIMITE_CARTEIRA, onPuxados, onAbrirNoCrm, onDestinar }) => {
     const [alunos, setAlunos] = useState(null);
+    const [sairam, setSairam] = useState(new Set()); // cancelados/inativos: ficam no Resgate
+    const [semSituacao, setSemSituacao] = useState(false); // não deu para conferir: não deixa puxar
     const [andamento, setAndamento] = useState(new Map());
     const [mensagem, setMensagem] = useState(MENSAGENS_PADRAO.MIGRACAO);
     const [carregando, setCarregando] = useState(true);
@@ -122,7 +127,9 @@ const AbaMigracao = ({ unidade, operador, usuarioLogado, colaboradores = [], nao
     const carregar = useCallback(async () => {
         if (!unidadeChave) return;
         setCarregando(true);
-        const [lista, mapa, msgs, hoje] = await Promise.all([carregarUltimoPlanoAlunos(unidadeChave), carregarAndamentoMigracao(), carregarMensagensProntas(), carregarMigracaoContatadosHoje()]);
+        const [lista, mapa, msgs, hoje, situacoes] = await Promise.all([carregarUltimoPlanoAlunos(unidadeChave), carregarAndamentoMigracao(), carregarMensagensProntas(), carregarMigracaoContatadosHoje(), carregarIdsCanceladosOuInativos(unidadeChave)]);
+        setSairam(situacoes.ids || new Set());
+        setSemSituacao(!!situacoes.erro);
         setContatadosHoje(hoje);
         setIndisponivel(lista === null || mapa === null);
         setAlunos(lista || []);
@@ -206,13 +213,15 @@ const AbaMigracao = ({ unidade, operador, usuarioLogado, colaboradores = [], nao
                 // Já é contato de OUTRA recepcionista no funil: não fica disponível (evita chamar duas vezes)
                 const outra = !noFunil && !leadParaPuxar ? leadsComOutraDona.get(cpfAluno) : null;
                 if (outra) { disponivel = false; dono = dono || outra.puxado_por; }
+                // Cancelado/inativo não é lista do Nutri (04/12/2026): só fica se já está no funil ou se já migrou
+                if (sairam.has(a.aluno_id) && !noFunil && situacao !== 'MIGROU') return null;
                 // CPF que não pode ser puxado (27/11/2026): sai da fila e dos Disponíveis, e a linha mostra o motivo
                 const impedido = situacao !== 'MIGROU' && !noFunil ? impedimentoDe(a.aluno_id, cpfAluno) : null;
                 if (impedido) { etapa = 'IMPEDIDO'; disponivel = false; paraHoje = false; voltaEm = null; dono = ''; leadParaPuxar = null; }
                 return { ...a, chave: a.aluno_id, situacao, etapa, voltaEm, paraHoje, registro, dono, semTel, noFunil, leadParaPuxar, impedido, disponivel: disponivel && !semTel, minhaFila: !impedido && !semTel && !disponivel && mesmoNome(dono, operador) };
             })
             .filter(Boolean);
-    }, [alunos, andamento, naoContatar, desligadas, operador, hoje, leadsDeFila, leadsComOutraDona, impedimentoDe]);
+    }, [alunos, andamento, naoContatar, desligadas, operador, hoje, leadsDeFila, leadsComOutraDona, impedimentoDe, sairam]);
     const linhas = useMemo(() => [...linhasAlunos, ...linhasWellhub], [linhasAlunos, linhasWellhub]);
 
     const daVisao = useMemo(() => linhas.filter(l => (
@@ -293,6 +302,7 @@ const AbaMigracao = ({ unidade, operador, usuarioLogado, colaboradores = [], nao
         }
     };
     const puxar = async (umAluno) => {
+        if (semSituacao) return avisar(tx("Não deu para conferir quem cancelou. Atualize a página antes de puxar."), 'erro');
         const ordenados = umAluno ? [umAluno] : linhas
             .filter(l => l.disponivel && (!planoPuxar || l.ultimo_plano === planoPuxar))
             .sort((a, b) => String(b.data_compra || '').localeCompare(String(a.data_compra || '')));
@@ -533,6 +543,12 @@ const AbaMigracao = ({ unidade, operador, usuarioLogado, colaboradores = [], nao
             {indisponivel && (
                 <div className="mb-4 bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-bold rounded-xl px-4 py-3 flex items-center gap-2">
                     <AlertTriangle className="w-4 h-4 shrink-0" />{' '}{tx("A Migração precisa dos comandos da Etapa C no Supabase (tabela crm_migracao e consulta crm_migracao_alunos).")}
+                </div>
+            )}
+
+            {semSituacao && (
+                <div className="mb-4 px-4 py-2.5 rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 text-[11px] font-bold text-amber-800 dark:text-amber-300 flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />{' '}{tx("Não deu para conferir quem cancelou. Atualize a página antes de puxar.")}
                 </div>
             )}
 

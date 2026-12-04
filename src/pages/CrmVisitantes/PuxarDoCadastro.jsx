@@ -3,7 +3,7 @@ import { UserCheck, Loader2, Search, Download, AlertTriangle } from 'lucide-reac
 import { avisar } from '../../components/avisar.js';
 import { tx } from '../../i18n/traduzir.js';
 import { normalizarNome } from './utils.js';
-import { QTDS_PUXAR, DIAS_SEM_COMPRA, tipoDoStatus, carregarAlunosDoCadastro, conferirAlunos, trazerParaBase } from './regrasPuxarCadastro.js';
+import { QTDS_PUXAR, tipoDoStatus, carregarAlunosDoCadastro, conferirAlunos, trazerParaBase } from './regrasPuxarCadastro.js';
 
 // Base do CRM → "Puxar do cadastro" (decisão do dono, 06/11/2026; regras em regrasPuxarCadastro.js)
 // onSalvos(leads, statusEscolhidos): o CRM coloca os contatos na tela e grava o histórico
@@ -75,7 +75,7 @@ const PuxarDoCadastro = ({ unidade, onSalvos }) => {
                 <div>
                     <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-1 flex items-center gap-2"><UserCheck className="w-4 h-4" />{' '}{tx("Puxar do cadastro")}</h3>
                     <p className="text-[12px] font-semibold text-slate-500 dark:text-slate-400 max-w-3xl">
-                        {tx("Alunos de {unidade} pelo status da importação. Ficam de fora: quem já está no CRM, \"Não contatar\", sem telefone válido e quem comprou plano nos últimos {dias} dias.", { unidade, dias: DIAS_SEM_COMPRA })}
+                        {tx("Alunos de {unidade} pelo status da importação. Ficam de fora: quem já está no CRM, \"Não contatar\", sem telefone válido e quem já comprou plano alguma vez.", { unidade })}
                     </p>
                 </div>
             </div>
@@ -121,7 +121,7 @@ const PuxarDoCadastro = ({ unidade, onSalvos }) => {
                                 <span><span className="text-base font-black text-slate-700 dark:text-slate-200">{conferencia.contagem.noCrm}</span>{' '}{tx("já no CRM")}</span>
                                 <span><span className="text-base font-black text-slate-700 dark:text-slate-200">{conferencia.contagem.naoContatar}</span>{' '}{tx("Não contatar")}</span>
                                 <span><span className="text-base font-black text-slate-700 dark:text-slate-200">{conferencia.contagem.semTelefone}</span>{' '}{tx("sem telefone")}</span>
-                                <span><span className="text-base font-black text-slate-700 dark:text-slate-200">{conferencia.contagem.comprou}</span>{' '}{tx("comprou plano (30 dias)")}</span>
+                                <span><span className="text-base font-black text-slate-700 dark:text-slate-200">{conferencia.contagem.comprou}</span>{' '}{tx("já comprou plano")}</span>
                             </div>
                             <button type="button" onClick={trazer} disabled={!quantosVem || trazendo} className={`${rotuloBotao} max-md:w-full bg-blue-600 hover:bg-blue-700 text-white`}>
                                 {trazendo ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}{' '}{tx("Trazer {qtd} para o Banco Bruto", { qtd: quantosVem })}

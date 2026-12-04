@@ -42,3 +42,8 @@ O dono importou cerca de 22 mil linhas ou mais na Central de Alunos e quer que e
 ## Decisões novas (04/12/2026, valem sobre as de cima)
 - **Sem situação (1-C):** NÃO vai agora. Quem tem situação vai já; "sem situação" só depois que o dono importar a lista com a coluna Status (aí vai pela situação que ganhar). Não precisa definir tipo para "sem situação".
 - **Resgate (2-B):** fica de fora só quem uma recepcionista já pegou no Resgate. Quem está apenas listado vai para o Banco Bruto. As outras exclusões continuam.
+
+## Regra do Nutri (04/12/2026, confirmada pelo dono)
+- Quem já comprou plano (qualquer data e unidade) NÃO vai para o Banco Bruto. Isto vale na etapa 2 no lugar de "comprou nos últimos 30 dias". Quem só comprou produto ou serviço vai.
+- Comprou sem Nutri e está ativo ou sem situação: aba Migração. Cancelado ou inativo: Resgate, não Migração.
+- Feito em 04/12/2026: aba Migração e "Puxar do cadastro" (sem SQL). Contatos que já estavam no Banco Bruto não foram mexidos.
