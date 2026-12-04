@@ -6,10 +6,12 @@ import { tx, localeAtual } from '../../i18n/traduzir.js';
 import { avisar } from '../../components/avisar.js';
 import CopyButton from '../HistoricoVendas/CopyButton.jsx';
 import PedidosAcesso from '../../components/acesso/PedidosAcesso.jsx';
-import { liberarEmergencia, mudarSituacao, resolverAlerta, definirLider, tirarLider } from '../../components/acesso/acessoBanco.js';
+import { liberarEmergencia, mudarSituacao, resolverAlerta, definirLider } from '../../components/acesso/acessoBanco.js';
 import AbaTemporarios from '../../components/acesso/AbaTemporarios.jsx';
 import FormCadastrarLider from '../../components/acesso/FormCadastrarLider.jsx';
-import { telefoneBonito, postoDe, dataBr } from '../../components/acesso/regrasAcesso.js';
+import JanelaFuncaoLider from '../../components/acesso/JanelaFuncaoLider.jsx';
+import { acoesDaPessoa, NOME_FUNCAO } from '../../components/acesso/regrasFuncoes.js';
+import { telefoneBonito, postoDe, dataBr, normalizarEmail } from '../../components/acesso/regrasAcesso.js';
 import { sistemaPausado } from '../../components/pausaSistema.js';
 
 // ==========================================
@@ -71,6 +73,7 @@ const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = 
     const [filtroPapel, setFiltroPapel] = useState('');
     const [soSemGoogle, setSoSemGoogle] = useState(false);
     const [escolhaLider, setEscolhaLider] = useState({}); // unidade → email escolhido
+    const [mudanca, setMudanca] = useState(null); // janela "mudar a função": { unidade, pessoa, de, destino, lideres }
     const [atualizadoEm, setAtualizadoEm] = useState(new Date());
     const [menuSenha, setMenuSenha] = useState(''); // e-mail da linha com a escolha do prazo da senha aberta
 
@@ -136,13 +139,17 @@ const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = 
         try { await definirLider(unidade, email, posto); avisar(tx('{posto} de {unidade} definido.', { unidade, posto: nomePosto }), 'sucesso'); setEscolhaLider(s => ({ ...s, [chave]: '' })); atualizar(); }
         catch (e) { avisar(e.message || tx('Não foi possível definir o líder.'), 'erro'); }
     };
-    const tirarDoPosto = async (unidade, l) => {
-        const motivo = window.prompt(tx('Tirar {nome} da liderança de {unidade}, sem colocar outra pessoa? Se for login de nível Líder, fica INATIVO (nada é apagado). Motivo:', { nome: l.nome, unidade }));
-        if (motivo === null) return;
-        if (motivo.trim().length < 5) { avisar(tx('Cancelado: o motivo precisa ter pelo menos 5 letras.'), 'atencao'); return; }
-        try { await tirarLider(unidade, l.email, motivo.trim()); avisar(tx('{nome} saiu da liderança de {unidade}.', { nome: l.nome, unidade }), 'sucesso'); atualizar(); }
-        catch (e) { avisar(e.message || tx('Não foi possível concluir.'), 'erro'); }
-    };
+    // Botões por pessoa (03/12/2026): virar Líder / Aspira / temporário, ou tirar
+    const botoesFuncao = (unidade, pessoa, de, lideres) => (
+        <span className="inline-flex flex-wrap gap-1">
+            {acoesDaPessoa({ pessoa, de, ehAdmin }).map(destino => (
+                <button key={destino} type="button" onClick={() => setMudanca({ unidade, pessoa, de, destino, lideres })}
+                    className={`h-7 max-md:h-10 px-2 rounded-md border text-[10px] font-black uppercase ${destino === 'SAIR' ? 'border-rose-200 text-rose-600 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-300' : 'border-blue-200 text-blue-700 hover:bg-blue-50 dark:border-blue-500/30 dark:text-blue-300'}`}>
+                    {destino === 'SAIR' ? tx('Tirar') : tx('Virar {funcao}', { funcao: tx(NOME_FUNCAO[destino]) })}
+                </button>
+            ))}
+        </span>
+    );
     const botoesLogin = (l) => (
         <span className="inline-flex flex-wrap gap-1.5 md:justify-end">
             {ehAdmin && String(l.status || 'ATIVO') === 'ATIVO' && (menuSenha === l.email ? (
@@ -306,7 +313,7 @@ const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = 
                                                     <EtiquetaPapel role={l.role} posto={l.posto} />
                                                     {l.telefone && <span className="text-[12px] font-semibold text-slate-500 dark:text-slate-400">{telefoneBonito(l.telefone)}</span>}
                                                     <span className="text-[12px] font-semibold text-slate-400">{ha(l.ultimo_login)}</span>
-                                                    {ehAdmin && <button type="button" onClick={() => tirarDoPosto(unidade, l)} className="h-7 max-md:h-10 px-2 rounded-md border border-rose-200 text-rose-600 text-[10px] font-black uppercase hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-300">{tx('Tirar')}</button>}
+                                                    {botoesFuncao(unidade, l, postoDe(l), lideres)}
                                                 </div>
                                             )) : <span className={`text-[13px] font-black ${posto === 'TITULAR' ? 'text-amber-700 dark:text-amber-300' : 'text-slate-400'}`}>{posto === 'TITULAR' ? tx('Sem líder') : tx('Sem aspira')}</span>}
                                             {cadastrando === chave ? (
@@ -336,12 +343,15 @@ const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = 
                                 <div className="space-y-1 min-w-0">
                                     <span className="block md:hidden text-[11px] font-black uppercase tracking-widest text-slate-400">{tx('Temporários')}</span>
                                     {temps.length ? temps.map(t => (
-                                        <p key={t.id} className="text-[12px] font-bold text-slate-700 dark:text-slate-200">
+                                        <div key={t.id} className="space-y-1">
+                                        <p className="text-[12px] font-bold text-slate-700 dark:text-slate-200">
                                             {t.nome}
                                             <span className={`block text-[11px] font-black ${Number(t.dias_para_vencer) <= 7 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400'}`}>
                                                 {t.tipo === 'MENTOR' ? tx('Mentor') : tx('Líder')} · {tx('até {data}', { data: dataBr(t.vale_ate) })}
                                             </span>
                                         </p>
+                                        {t.tipo === 'LIDER' && !lideres.some(l => normalizarEmail(l.email) === normalizarEmail(t.email)) && botoesFuncao(unidade, t, 'TEMP', lideres)}
+                                        </div>
                                     )) : <span className="text-[12px] font-semibold text-slate-400">—</span>}
                                     {podeLiberar && (
                                         <button type="button" onClick={() => { setTempInicial({ unidades: [unidade], chave: Date.now() }); setAba('temporarios'); }}
@@ -355,6 +365,8 @@ const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = 
                     })}
                 </Caixa>
             )}
+
+            {mudanca && <JanelaFuncaoLider {...mudanca} ehAdmin={ehAdmin} onFechar={() => setMudanca(null)} onFeito={() => { setMudanca(null); atualizar(); }} />}
 
             {/* TEMPORÁRIOS (13/11/2026) */}
             {aba === 'temporarios' && <AbaTemporarios key={tempInicial?.chave || 'temp'} contas={contas} ehAdmin={ehAdmin} unidades={unidades} podeLiberar={podeLiberar} onMudou={atualizar}

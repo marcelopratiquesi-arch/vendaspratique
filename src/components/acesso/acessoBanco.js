@@ -130,6 +130,17 @@ export const tirarLider = async (unidade, email, motivo) => {
     if (error) throw error;
 };
 
+// Mudar a função de uma pessoa na unidade (03/12/2026; sql/2026-12-03-funcoes-lider)
+export const mudarFuncao = async ({ unidade, email, destino, ocupante, subirAspira, prazo, data, motivo, telefone }) => {
+    const { data: r, error } = await supabase.rpc('acesso_mudar_funcao', {
+        p_unidade: unidade, p_email: email, p_destino: destino, p_ocupante: ocupante, p_subir_aspira: subirAspira,
+        p_prazo: prazo, p_data: data, p_motivo: motivo, p_telefone: telefone,
+    });
+    if (semParametroNovo(error)) throw Object.assign(new Error(tx('Para mudar a função, rode no Supabase o SQL de sql/2026-12-03-funcoes-lider.')), { semSql: true });
+    if (error) throw error;
+    return r;
+};
+
 // ---------- Acesso temporário (13/11/2026; sql/2026-11-13-aspira-temporario passo 2) ----------
 /** Lista para a aba Acessos → Temporários. null = SQL ainda não rodado. */
 export const listarTemporarios = async () => {
