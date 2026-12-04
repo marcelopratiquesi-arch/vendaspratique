@@ -95,6 +95,7 @@ export const CATALOGO_PERMISSOES = [
     { codigo: '406', nome: 'Marcar todas como conferidas', tipo: 'fazer', padrao: SO_ADMIN, descricao: 'Também precisa do 405 (conferir).' },
     { codigo: '407', nome: 'Aprovar o pagamento das comissões', tipo: 'fazer', padrao: GLOBAL, mudavelPara: ['MENTOR'], descricao: 'Aba Comissões, com uma unidade e um mês inteiro já terminado e tudo conferido. Depois de aprovado, a conferência do mês fica travada. O banco também só aceita Admin ou Mentor (nas unidades dele).' },
     { codigo: '408', nome: 'Reabrir um pagamento aprovado', tipo: 'fazer', padrao: SO_ADMIN, travada: true, descricao: 'Só o Admin, com motivo (fica registrado).' },
+    { codigo: '409', nome: 'Conferir com o Tecace', tipo: 'fazer', padrao: SO_ADMIN, descricao: 'Botão "Tecace" na Conferência: cola a planilha de faturamento do Tecace e compara com as vendas. Também precisa do 405 (conferir). Em teste (04/12/2026).' },
 
     // ---------- 5xx CRM ----------
     { codigo: '501', nome: 'Entrada: aba Equipe', tipo: 'ver', padrao: TODOS, travada: true, descricao: 'Aba principal da tela (para esconder a tela, desligue o 005).' },

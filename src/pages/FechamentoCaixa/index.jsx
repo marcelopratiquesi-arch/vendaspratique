@@ -4,6 +4,7 @@ import { SeletorPeriodo, calcularPreset, isoLocal } from '../HistoricoVendas/Fil
 import { usePeriodoPadrao } from '../../components/periodoPadrao.js';
 import { pedirMotivoExclusao, excluirVendaComMotivo } from '../HistoricoVendas/utils.js';
 import ConferenciaTab from './ConferenciaTab.jsx';
+import JanelaConferenciaTecace from './tecace/JanelaConferenciaTecace.jsx';
 import ComissoesTab from './ComissoesTab.jsx';
 import { periodoExato } from './periodoExato.js';
 import VisaoGeralTab from './VisaoGeralTab.jsx';
@@ -202,6 +203,25 @@ const FechamentoCaixa = ({ vendas = [], setVendas, usuarioLogado, visitantes = [
 
         setVendas(vendas.map(v => idsAlvo.includes(v.id) ? { ...v, conferiu: true, conferido_por: validadorNome, conferido_em: validadorData } : v));
         await supabase.from('vendas').update({ conferiu: true, conferido_por: validadorNome, conferido_em: validadorData }).in('id', idsAlvo);
+    };
+
+    // Conferir com o Tecace (04/12/2026, decisão do dono; teste só Admin, permissão 409). Marca como conferidas só as
+    // vendas que o Tecace confirmou e a pessoa deixou marcadas. Grava "NOME (Tecace)" em conferido_por (mesmo campo).
+    const [janelaTecace, setJanelaTecace] = useState(false);
+    const vendasVisiveis = vendas.filter(v => temVisaoGlobal || (v.unidade || 'MATRIZ') === usuarioLogado?.unidade);
+    const conferirPeloTecace = async (ids = []) => {
+        const alvo = vendas.filter(v => ids.includes(v.id) && !v.conferiu && !vendaEstaTravada(v)).map(v => v.id);
+        if (alvo.length === 0) return 0;
+        const validadorNome = `${usuarioLogado?.nome || ''} (Tecace)`.trim();
+        const validadorData = new Date().toISOString();
+        const { error } = await supabase.from('vendas').update({ conferiu: true, conferido_por: validadorNome, conferido_em: validadorData }).in('id', alvo);
+        if (error) {
+            console.error('Erro ao conferir pelo Tecace:', error);
+            avisar(mensagemDaTrava(error) || tx('Não foi possível conferir. Nada foi marcado.'), 'erro');
+            return 0;
+        }
+        setVendas(atual => atual.map(v => alvo.includes(v.id) ? { ...v, conferiu: true, conferido_por: validadorNome, conferido_em: validadorData } : v));
+        return alvo.length;
     };
 
     const vendasComissionadas = vendasDataAvancada.filter(v => {
@@ -503,6 +523,19 @@ const FechamentoCaixa = ({ vendas = [], setVendas, usuarioLogado, visitantes = [
                     filtroSetor={setorAtivo}
                     onMudarSetor={setFiltroSetor}
                     opcoesSetor={opcoesSetor}
+                    onAbrirTecace={() => setJanelaTecace(true)}
+                />
+            )}
+            {janelaTecace && (
+                <JanelaConferenciaTecace
+                    onFechar={() => setJanelaTecace(false)}
+                    vendas={vendasVisiveis}
+                    catalogo={catalogoGeral}
+                    unidadeInicial={temVisaoGlobal ? filtroUnidadeIsolada : usuarioLogado?.unidade}
+                    onConferir={conferirPeloTecace}
+                    onSalvarEdicao={handleSalvarEdicaoVenda}
+                    onExcluirVenda={handleExcluirVenda}
+                    estaTravada={vendaEstaTravada}
                 />
             )}
             {abaMostrada === 'comissoes' && <ComissoesTab dadosTabelaComissoes={comissoesDoSetor.linhas} colaboradores={colaboradores} rotuloPeriodo={periodoExato(inicioIso, fimIso)} />}

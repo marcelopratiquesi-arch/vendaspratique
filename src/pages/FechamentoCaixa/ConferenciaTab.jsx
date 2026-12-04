@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { supabase } from '../../supabaseClient.js';
 import { formatMoney, formatDataBR, formatarDataHora } from './utils.js';
 import { itensCatalogoParaEdicao } from '../HistoricoVendas/utils.js';
-import { Copy, Check, Edit3, Trash2, CheckSquare, FileSpreadsheet, Clock, ShieldCheck, ChevronUp, ChevronDown, ChevronsUpDown, X, Save, Loader2, Search, AlertCircle, User, Lock } from 'lucide-react';
+import { Copy, Check, Edit3, Trash2, CheckSquare, FileSpreadsheet, Clock, ShieldCheck, ChevronUp, ChevronDown, ChevronsUpDown, X, Save, Loader2, Search, AlertCircle, User, Lock, ClipboardPaste } from 'lucide-react';
 import { avisar } from '../../components/avisar.js';
 import { tx } from '../../i18n/traduzir.js';
 import { podeFazer } from '../../permissoes/catalogoPermissoes.js';
@@ -93,11 +93,13 @@ const ConferenciaTab = ({
     // de vendas já chega filtrada por ele; aqui é só o seletor, antes do Vendedor
     filtroSetor = 'TODOS',
     onMudarSetor = () => {},
-    opcoesSetor = []
+    opcoesSetor = [],
+    onAbrirTecace = null // Conferir com o Tecace (04/12/2026, permissão 409)
 }) => {
     // Ações pelas permissões (Configurações → Permissões, Etapa 2): 405 conferir/editar/excluir; 406 conferir a tela toda
     const podeAgir = podeFazer(usuarioLogado, '405');
     const podeConferirTela = podeAgir && podeFazer(usuarioLogado, '406');
+    const podeTecace = podeAgir && podeFazer(usuarioLogado, '409') && !!onAbrirTecace;
     const celular = useEhCelular();
     const [limiteCartoes, setLimiteCartoes] = useState(CARTOES_POR_VEZ);
 
@@ -696,6 +698,15 @@ const ConferenciaTab = ({
                                     className="w-full bg-slate-800 hover:bg-slate-900 disabled:opacity-50 text-white text-[10px] font-black uppercase tracking-widest py-2 rounded-xl shadow-md transition-all flex items-center justify-center gap-1.5"
                                 >
                                     <CheckSquare className="w-3.5 h-3.5" />{' '}{tx("Conferir Tela")}
+                                </button>
+                            )}
+                            {podeTecace && (
+                                <button
+                                    onClick={onAbrirTecace}
+                                    title={tx('Cole a planilha de faturamento do Tecace e o sistema compara com as vendas lançadas.')}
+                                    className="w-full bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-black uppercase tracking-widest py-2 rounded-xl shadow-md transition-all flex items-center justify-center gap-1.5"
+                                >
+                                    <ClipboardPaste className="w-3.5 h-3.5" />{' '}{tx("Tecace")}
                                 </button>
                             )}
                             <button 
