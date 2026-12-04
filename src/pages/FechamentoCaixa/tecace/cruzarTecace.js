@@ -53,6 +53,11 @@ export const lerData = (s) => {
     }
     m = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
     if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+    // Data guardada como número do Excel (dias desde 30/12/1899)
+    if (/^\d{5}(\.\d+)?$/.test(t)) {
+        const n = Number(t);
+        if (n > 30000 && n < 80000) return new Date(Date.UTC(1899, 11, 30) + Math.floor(n) * 86400000).toISOString().slice(0, 10);
+    }
     return '';
 };
 

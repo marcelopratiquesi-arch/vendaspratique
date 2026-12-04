@@ -90,5 +90,41 @@ const tq = [CAB, L('03/11/2026 10:00', 'Z', '31313131313', 'WHEY', 1, 1, '9,90')
 const rq = cruzarTecace({ vendas: [{ id: 50, data: '2026-11-03', cpf: '31313131313', produto: 'WHEY', quantidade: 2 }], pagamentos: lerPlanilhaTecace(tq).pagamentos, catalogo: [{ nome: 'WHEY' }], mes: '2026-11' });
 ok(rq.grupos.planoDiferente[0]?.motivo === 'quantidade' && rq.grupos.planoDiferente[0]?.qtdTecace === 1, 'quantidade 2 com 1 pagamento = aviso de quantidade');
 
+// Arquivo .xlsx lido direto (copiar e colar do Excel chegou cortado para o dono em 04/12/2026)
+console.log('Arquivo do Excel (.xlsx)');
+ok(lerData('46360') === '2026-12-04', 'data guardada como número do Excel');
+const zipSimples = (arquivos) => {
+    const enc = new TextEncoder();
+    const partes = []; const indice = []; let pos = 0;
+    for (const [nome, texto] of Object.entries(arquivos)) {
+        const n = enc.encode(nome); const d = enc.encode(texto);
+        const loc = new Uint8Array(30 + n.length); const dl = new DataView(loc.buffer);
+        dl.setUint32(0, 0x04034b50, true); dl.setUint32(18, d.length, true); dl.setUint32(22, d.length, true); dl.setUint16(26, n.length, true); loc.set(n, 30);
+        const cen = new Uint8Array(46 + n.length); const dc = new DataView(cen.buffer);
+        dc.setUint32(0, 0x02014b50, true); dc.setUint32(20, d.length, true); dc.setUint32(24, d.length, true); dc.setUint16(28, n.length, true); dc.setUint32(42, pos, true); cen.set(n, 46);
+        partes.push(loc, d); indice.push(cen); pos += loc.length + d.length;
+    }
+    const tamIndice = indice.reduce((s, x) => s + x.length, 0);
+    const fim = new Uint8Array(22); const df = new DataView(fim.buffer);
+    df.setUint32(0, 0x06054b50, true); df.setUint16(8, indice.length, true); df.setUint16(10, indice.length, true); df.setUint32(12, tamIndice, true); df.setUint32(16, pos, true);
+    const tudo = [...partes, ...indice, fim]; const total = tudo.reduce((s, x) => s + x.length, 0);
+    const out = new Uint8Array(total); let o = 0; tudo.forEach(x => { out.set(x, o); o += x.length; });
+    return out.buffer;
+};
+const sst = ['Data Pagamento', 'Status', 'CPF', 'Plano/Produto', 'PAGO', '01329521650', 'GALÃO &amp; CIA', '04/12/2026 11:41'];
+const xlsx = zipSimples({
+    'xl/sharedStrings.xml': `<sst>${sst.map(s => `<si><t>${s}</t></si>`).join('')}</sst>`,
+    'xl/worksheets/sheet1.xml': '<worksheet><sheetData>'
+        + '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c><c r="D1" t="s"><v>3</v></c></row>'
+        + '<row r="2"><c r="A2" t="s"><v>7</v></c><c r="B2" t="s"><v>4</v></c><c r="C2" t="s"><v>5</v></c><c r="D2" t="s"><v>6</v></c></row>'
+        + '<row r="3"><c r="A3"><v>46359</v></c><c r="B3" t="s"><v>4</v></c><c r="C3"><v>1329521650</v></c><c r="D3" t="inlineStr"><is><t>PLUS SLIM</t></is></c></row>'
+        + '</sheetData></worksheet>',
+});
+const { xlsxParaTexto } = await import('../src/pages/FechamentoCaixa/tecace/lerXlsx.js');
+const lidoX = lerPlanilhaTecace(await xlsxParaTexto(xlsx));
+ok(!lidoX.erro && lidoX.pagamentos.length === 2, 'lê as 2 linhas do arquivo');
+ok(lidoX.pagamentos[0].cpf === '01329521650' && lidoX.pagamentos[0].item === 'GALÃO & CIA', 'CPF e nome do item com acento e &');
+ok(lidoX.pagamentos[1].cpf === '01329521650' && lidoX.pagamentos[1].data === '2026-12-03', 'CPF guardado como número volta com o zero; data como número');
+
 console.log(falhas ? `\n${falhas} FALHA(S)` : '\nTudo certo.');
 process.exit(falhas ? 1 : 0);

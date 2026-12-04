@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ClipboardPaste, CheckCircle2, AlertTriangle, XCircle, CalendarClock, Repeat, Gift, Search, EyeOff, Lock, Loader2, ChevronDown, ChevronRight, Link2, RotateCcw, Trash2, Check } from 'lucide-react';
+import { ClipboardPaste, CheckCircle2, AlertTriangle, XCircle, CalendarClock, Repeat, Gift, Search, EyeOff, Lock, Loader2, ChevronDown, ChevronRight, Link2, RotateCcw, Trash2, Check, FileSpreadsheet } from 'lucide-react';
 import Janela from '../../../components/celular/Janela.jsx';
 import CopyButton from '../../HistoricoVendas/CopyButton.jsx';
 import { avisar } from '../../../components/avisar.js';
@@ -8,6 +8,7 @@ import { formatMoney, formatDataBR } from '../utils.js';
 import {
     lerPlanilhaTecace, cruzarTecace, sugerirItem, normalizar, cpfLimpo, IGNORAR, mesesDaPlanilha, faixaDaPlanilha, DIAS_CONFIRMA,
 } from './cruzarTecace.js';
+import { xlsxParaTexto } from './lerXlsx.js';
 
 // ==========================================
 // CONFERIR COM O TECACE (04/12/2026, decisão do dono; teste só Admin, permissão 409)
@@ -23,6 +24,7 @@ const lerLocal = (chave, padrao) => { try { return JSON.parse(localStorage.getIt
 const gravarLocal = (chave, valor) => { try { localStorage.setItem(chave, JSON.stringify(valor)); } catch { /* sem espaço: segue sem guardar */ } };
 
 const mascaraCpf = (c) => { const n = cpfLimpo(c); return n.length === 11 ? n.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : (c || '—'); };
+const diasAte = (a, b) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000);
 const ddmm = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '');
 const rotuloMes = (m) => { const [a, mm] = m.split('-'); return new Date(Number(a), Number(mm) - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }); };
 
@@ -103,6 +105,27 @@ const TrocarPara = ({ v, catalogoOrdenado, onTrocar }) => {
 
 const JanelaConferenciaTecace = ({ onFechar, vendas = [], catalogo = [], unidadeInicial, onConferir, onSalvarEdicao, onExcluirVenda, estaTravada = () => false }) => {
     const [texto, setTexto] = useState('');
+    const [nomeArquivo, setNomeArquivo] = useState('');
+    const [lendoArquivo, setLendoArquivo] = useState(false);
+    const escolherArquivo = async (e) => {
+        const arq = e.target.files?.[0];
+        e.target.value = '';
+        if (!arq) return;
+        setLendoArquivo(true);
+        try {
+            const buf = await arq.arrayBuffer();
+            const ehXlsx = /\.xlsx$/i.test(arq.name) || new Uint8Array(buf.slice(0, 2)).join() === '80,75';
+            const conteudo = ehXlsx ? await xlsxParaTexto(buf) : new TextDecoder('utf-8').decode(buf);
+            setNomeArquivo(arq.name);
+            setTexto(conteudo);
+        } catch (err) {
+            console.warn('Tecace: não consegui ler o arquivo', err);
+            avisar(tx('Não consegui abrir esse arquivo. Use a planilha .xlsx baixada do Tecace (ou copie e cole).'), 'erro');
+        } finally {
+            setLendoArquivo(false);
+        }
+    };
+    const linhasColadas = useMemo(() => (texto ? texto.split(/\r?\n/).filter(l => l.trim()).length : 0), [texto]);
     const leitura = useMemo(() => (texto.trim() ? lerPlanilhaTecace(texto) : null), [texto]);
     const pagamentosTodos = useMemo(() => leitura?.pagamentos || [], [leitura]);
 
@@ -335,6 +358,15 @@ const JanelaConferenciaTecace = ({ onFechar, vendas = [], catalogo = [], unidade
     };
 
     const placar = resultado?.placar;
+    // A planilha cobre o mês escolhido? (começa depois do dia 1º ou termina antes do fim do mês já passado)
+    const mesIncompleto = (() => {
+        if (!mes || !faixa.de) return false;
+        const [a, m] = mes.split('-').map(Number);
+        const ultimo = new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10);
+        const hoje = new Date().toISOString().slice(0, 10);
+        const fimEsperado = ultimo < hoje ? ultimo : hoje;
+        return faixa.de > `${mes}-01` || diasAte(faixa.ate, fimEsperado) > 1;
+    })();
     const antigo = mes && (() => { const d = new Date(); d.setDate(d.getDate() - 90); return `${mes}-01` < d.toISOString().slice(0, 10); })();
 
     return (
@@ -342,8 +374,13 @@ const JanelaConferenciaTecace = ({ onFechar, vendas = [], catalogo = [], unidade
             {!leitura || leitura.erro ? (
                 <div className="space-y-3">
                     <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-[13px] text-blue-800 dark:bg-blue-500/10 dark:border-blue-500/30 dark:text-blue-300">
-                        <b>{tx('Como fazer:')}</b> {tx('abra no Excel a planilha "Faturamento" baixada do Tecace, aperte Ctrl+A e Ctrl+C, clique na caixa abaixo e aperte Ctrl+V.')}
+                        <b>{tx('Como fazer:')}</b> {tx('clique em "Escolher o arquivo" e escolha a planilha "Faturamento" baixada do Tecace (o jeito mais seguro). Ou abra no Excel, aperte Ctrl+A e Ctrl+C, clique na caixa abaixo e aperte Ctrl+V.')}
                     </div>
+                    <label className={`inline-flex items-center gap-2 h-11 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[12px] font-black uppercase tracking-widest cursor-pointer ${lendoArquivo ? 'opacity-60 pointer-events-none' : ''}`}>
+                        {lendoArquivo ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileSpreadsheet className="w-4 h-4" />}
+                        {lendoArquivo ? tx('Lendo o arquivo...') : tx('Escolher o arquivo')}
+                        <input type="file" accept=".xlsx,.csv,.txt,.tsv" className="hidden" onChange={escolherArquivo} />
+                    </label>
                     <textarea autoFocus value={texto} onChange={(e) => setTexto(e.target.value)} placeholder={tx('Cole aqui (Ctrl+V)')}
                         className="w-full h-64 rounded-xl border border-slate-200 bg-white p-3 font-mono text-[12px] dark:bg-slate-900 dark:border-slate-700 dark:text-white" />
                     {leitura?.erro && (
@@ -357,7 +394,7 @@ const JanelaConferenciaTecace = ({ onFechar, vendas = [], catalogo = [], unidade
                     {/* Faixa: o que foi lido + unidade + mês */}
                     <div className="flex flex-wrap items-center gap-2 text-[12px]">
                         <span className="font-black text-slate-700 dark:text-white">{tx('{qtd} pagamentos lidos', { qtd: pagamentos.length })}</span>
-                        <span className="text-slate-500 dark:text-slate-400">· {formatDataBR(faixa.de)} {tx('a')} {formatDataBR(faixa.ate)} · {tx('planilha:')} {unidadesPlanilha.join(', ') || '—'}</span>
+                        <span className="text-slate-500 dark:text-slate-400">· {formatDataBR(faixa.de)} {tx('a')} {formatDataBR(faixa.ate)} · {tx('planilha:')} {unidadesPlanilha.join(', ') || '—'}{nomeArquivo ? ` · ${nomeArquivo}` : ''}</span>
                         <span className="ml-auto inline-flex flex-wrap items-center gap-2">
                             <select value={unidade} onChange={(e) => setUnidade(e.target.value)} className="h-9 rounded-xl border border-slate-200 bg-white px-2 text-[12px] font-bold text-blue-700 dark:bg-slate-900 dark:border-slate-700 dark:text-blue-400">
                                 <option value="">{tx('Escolha a unidade')}</option>
@@ -366,12 +403,17 @@ const JanelaConferenciaTecace = ({ onFechar, vendas = [], catalogo = [], unidade
                             <select value={mes} onChange={(e) => setMes(e.target.value)} className="h-9 rounded-xl border border-slate-200 bg-white px-2 text-[12px] font-bold dark:bg-slate-900 dark:border-slate-700 dark:text-white">
                                 {meses.map(m => <option key={m} value={m}>{rotuloMes(m)}</option>)}
                             </select>
-                            <button type="button" onClick={() => setTexto('')} className={btnClaro}>{tx('Trocar planilha')}</button>
+                            <button type="button" onClick={() => { setTexto(''); setNomeArquivo(''); }} className={btnClaro}>{tx('Trocar planilha')}</button>
                         </span>
                     </div>
                     {!planilhaTemUnidade && (
                         <div className="rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-[12px] font-bold text-amber-700 dark:bg-amber-500/10 dark:border-amber-500/30 dark:text-amber-400">
                             {tx('A unidade da planilha ({planilha}) não tem o mesmo nome de {unidade}. O cruzamento usa a planilha inteira: confira se é a unidade certa.', { planilha: unidadesPlanilha.join(', '), unidade })}
+                        </div>
+                    )}
+                    {mesIncompleto && (
+                        <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-[13px] text-rose-700 dark:bg-rose-500/10 dark:border-rose-500/30 dark:text-rose-400">
+                            <b>{tx('A planilha não cobre o mês inteiro.')}</b> {tx('Ela só tem pagamentos de {de} a {ate} ({qtd} linhas). Por isso muitas vendas aparecem como "CPF não aparece na planilha". Clique em "Trocar planilha" e use "Escolher o arquivo" (copiar e colar do Excel às vezes chega cortado).', { de: formatDataBR(faixa.de), ate: formatDataBR(faixa.ate), qtd: linhasColadas })}
                         </div>
                     )}
                     {!unidade && <div className="text-[12px] font-bold text-amber-600">{tx('Escolha a unidade para cruzar.')}</div>}
