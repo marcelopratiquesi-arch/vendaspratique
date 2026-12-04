@@ -141,6 +141,27 @@ export const mudarFuncao = async ({ unidade, email, destino, ocupante, subirAspi
     return r;
 };
 
+// ---------- Mover de unidade (03/12/2026, etapa 3; sql/2026-12-03-mover-unidade) ----------
+const semSqlMover = () => new Error(tx('Para mover de unidade, rode no Supabase o SQL de sql/2026-12-03-mover-unidade.'));
+const chamarMover = async (funcao, params) => {
+    const { data, error } = await supabase.rpc(funcao, params);
+    if (semParametroNovo(error)) throw semSqlMover();
+    if (error) throw error;
+    return data;
+};
+/** { unidades, minhas, pedidos }. null = SQL ainda não rodado. */
+export const listarMudancas = async () => {
+    const { data, error } = await supabase.rpc('acesso_mover_listar');
+    if (error) { if (!semParametroNovo(error)) console.warn('acesso_mover_listar:', error.message || error); return null; }
+    return data;
+};
+export const moverUnidade = ({ email, de, para, posto, subirAspira, moverEquipe, ocupante, prazo, data, motivo }) =>
+    chamarMover('acesso_mover_unidade', { p_email: email, p_de: de, p_para: para, p_posto: posto, p_subir_aspira: subirAspira,
+        p_mover_equipe: moverEquipe, p_ocupante: ocupante, p_prazo: prazo, p_data: data, p_motivo: motivo });
+export const responderMudanca = ({ id, aprovar, ocupante = null, prazo = null, data = null, resposta = null }) =>
+    chamarMover('acesso_mover_responder', { p_id: id, p_aprovar: aprovar, p_ocupante: ocupante, p_prazo: prazo, p_data: data, p_resposta: resposta });
+export const cancelarMudanca = (id) => chamarMover('acesso_mover_cancelar', { p_id: id });
+
 // ---------- Acesso temporário (13/11/2026; sql/2026-11-13-aspira-temporario passo 2) ----------
 /** Lista para a aba Acessos → Temporários. null = SQL ainda não rodado. */
 export const listarTemporarios = async () => {

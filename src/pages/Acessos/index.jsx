@@ -9,8 +9,10 @@ import PedidosAcesso from '../../components/acesso/PedidosAcesso.jsx';
 import { liberarEmergencia, mudarSituacao, resolverAlerta, definirLider } from '../../components/acesso/acessoBanco.js';
 import AbaTemporarios from '../../components/acesso/AbaTemporarios.jsx';
 import FormCadastrarLider from '../../components/acesso/FormCadastrarLider.jsx';
+import JanelaMoverUnidade from '../../components/acesso/JanelaMoverUnidade.jsx';
+import PedidosMudanca from '../../components/acesso/PedidosMudanca.jsx';
 import JanelaFuncaoLider from '../../components/acesso/JanelaFuncaoLider.jsx';
-import { acoesDaPessoa, NOME_FUNCAO } from '../../components/acesso/regrasFuncoes.js';
+import { acoesDaPessoa, ehAdminOuMentor, NOME_FUNCAO } from '../../components/acesso/regrasFuncoes.js';
 import { telefoneBonito, postoDe, dataBr, normalizarEmail } from '../../components/acesso/regrasAcesso.js';
 import { sistemaPausado } from '../../components/pausaSistema.js';
 
@@ -65,7 +67,7 @@ const Rotulo = ({ children }) => <span className="md:hidden text-[11px] font-bla
 // somenteAbas / esconderAbas (12/11/2026): a lista "Todos os logins" também aparece em Configurações → Entradas e senha
 // (só ela) e, para o Admin, sai da aba Acessos do menu; o Mentor continua vendo a lista aqui.
 const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = null, esconderAbas = [], podeLiberar = true, colaboradores = [] }) => {
-    const { contas, painel, carregando, recarregar, semSql } = acessos || {};
+    const { contas, painel, mudancas, carregando, recarregar, semSql } = acessos || {};
     const [aba, setAba] = useState(somenteAbas?.[0] || 'pedidos');
     const [cadastrando, setCadastrando] = useState(''); // "UNIDADE|POSTO" com o formulário "Cadastrar pessoa" aberto
     const [tempInicial, setTempInicial] = useState(null); // "Cobrir com temporário": abre o formulário já com a unidade
@@ -74,6 +76,7 @@ const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = 
     const [soSemGoogle, setSoSemGoogle] = useState(false);
     const [escolhaLider, setEscolhaLider] = useState({}); // unidade → email escolhido
     const [mudanca, setMudanca] = useState(null); // janela "mudar a função": { unidade, pessoa, de, destino, lideres }
+    const [movendo, setMovendo] = useState(null); // janela "mover de unidade" ou "aprovar mudança"
     const [atualizadoEm, setAtualizadoEm] = useState(new Date());
     const [menuSenha, setMenuSenha] = useState(''); // e-mail da linha com a escolha do prazo da senha aberta
 
@@ -148,6 +151,12 @@ const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = 
                     {destino === 'SAIR' ? tx('Tirar') : tx('Virar {funcao}', { funcao: tx(NOME_FUNCAO[destino]) })}
                 </button>
             ))}
+            {de !== 'TEMP' && (ehAdmin || !ehAdminOuMentor(pessoa)) && (
+                <button type="button" onClick={() => setMovendo({ unidade, pessoa, de, lideres })}
+                    className="h-7 max-md:h-10 px-2 rounded-md border border-blue-200 text-blue-700 text-[10px] font-black uppercase hover:bg-blue-50 dark:border-blue-500/30 dark:text-blue-300">
+                    {tx('Mover de unidade')}
+                </button>
+            )}
         </span>
     );
     const botoesLogin = (l) => (
@@ -194,7 +203,7 @@ const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = 
         ['pedidos', 'Pedidos', UserPlus, contas.pedidos.length, 'rose'],
         ['recentes', 'Entradas recentes', LogIn, contas.recentes.filter(r => r.evento === 'LOGIN').length, 'azul'],
         ['sem', 'Sem acesso', ShieldAlert, contas.semAcesso.length, 'rose'],
-        ['lideres', 'Líderes por unidade', Crown, contas.unidadesSemLider.length, 'amarelo'],
+        ['lideres', 'Líderes por unidade', Crown, contas.unidadesSemLider.length + (mudancas?.pedidos || []).filter(x => x.pode_decidir).length, 'amarelo'],
         ['temporarios', 'Temporários', Timer, contas.tempVencendo?.length || 0, 'amarelo'],
         ['dados', 'Dados não confirmados', UserCheck, contas.naoConfirmados.length, 'amarelo'],
         ['alertas', '"Não fui eu"', AlertOctagon, contas.alertas.length, 'rose'],
@@ -293,6 +302,7 @@ const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = 
             )}
 
             {/* LÍDERES POR UNIDADE */}
+            {aba === 'lideres' && <PedidosMudanca pedidos={mudancas?.pedidos || []} onAprovar={(pedido) => setMovendo({ pedido })} onMudou={atualizar} />}
             {aba === 'lideres' && (
                 <Caixa>
                     <Cabecalho colunas="md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.6fr)_minmax(0,1.6fr)_minmax(0,1fr)]" titulos={[tx('Unidade'), tx('Líder'), tx('Aspira'), tx('Temporários')]} />
@@ -366,6 +376,7 @@ const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = 
                 </Caixa>
             )}
 
+            {movendo && <JanelaMoverUnidade {...movendo} mudancas={mudancas} todas={contas.lideres} ehAdmin={ehAdmin} onFechar={() => setMovendo(null)} onFeito={() => { setMovendo(null); atualizar(); }} />}
             {mudanca && <JanelaFuncaoLider {...mudanca} ehAdmin={ehAdmin} onFechar={() => setMudanca(null)} onFeito={() => { setMudanca(null); atualizar(); }} />}
 
             {/* TEMPORÁRIOS (13/11/2026) */}

@@ -1093,7 +1093,7 @@ export default function App() {
         { id: 'comunicados', label: t('navigation.communications', { defaultValue: 'Comunicados' }), icon: Megaphone, codigo: '009', badge: comunicadosGlobais.pendentesTotais > 0 ? comunicadosGlobais.pendentesTotais : null },
         { id: 'pendencias', label: tx('Pendências'), icon: BellRing, codigo: '010', badge: pendencias.totalDia > 0 ? pendencias.totalDia : null }, // movimentação só do dia atual (09/11/2026)
         // Acessos (12/11/2026, decisão do dono: aba própria no menu): número vermelho = pedidos esperando
-        { id: 'acessos', label: tx('Acessos'), icon: KeyRound, codigo: '013', badge: acessos.contas?.pedidos.length ? acessos.contas.pedidos.length : null },
+        { id: 'acessos', label: tx('Acessos'), icon: KeyRound, codigo: '013', badge: ((acessos.contas?.pedidos.length || 0) + (acessos.mudancas?.pedidos || []).filter(x => x.pode_decidir).length) || null },
         { id: 'config', label: t('navigation.settings'), icon: Settings, codigo: '011' }
     ];
 

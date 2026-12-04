@@ -39,3 +39,14 @@ export const quemViraTemporario = ({ pessoa, destino, ocupante, escolha }) =>
 
 export const precisaMotivo = ({ destino, escolha }) =>
     ['TEMPORARIO', 'SAIR'].includes(destino) || ['TEMPORARIO', 'SAIR'].includes(escolha);
+
+// Mover de unidade (etapa 3): quem está na vaga de destino e o que pode acontecer com essa pessoa
+export const perguntasDoDestino = ({ posto, ocupantes = [], ehAdmin = false }) => {
+    const doPosto = (p) => ocupantes.find(l => (String(l.posto || '').toUpperCase() === 'ASPIRA' ? 'ASPIRA' : 'TITULAR') === p) || null;
+    const ocupante = doPosto(posto);
+    const outroPosto = posto === 'TITULAR' ? 'ASPIRA' : 'TITULAR';
+    if (!ocupante) return { ocupante: null, outroPosto, opcoes: [], bloqueado: false };
+    const gestor = ehAdminOuMentor(ocupante);
+    const opcoes = [!doPosto(outroPosto) && 'OUTRO_POSTO', !gestor && 'TEMPORARIO', 'SAIR'].filter(Boolean);
+    return { ocupante, outroPosto, opcoes, bloqueado: gestor && !ehAdmin };
+};
