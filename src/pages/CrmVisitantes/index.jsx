@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { supabase } from '../../supabaseClient.js';
 
-import { formatarCPF, apenasDigitos, mesmoNome, podeApagarLeads, ehRecepcao, dataDoLead, normalizarStatus, classeTipoLead, tipoPeloStatusTecace, marcaFeitoPor, contatoCombinaComBusca, ACOES_QUE_TIRAM_DO_PARADO, situacaoProximoContato } from './utils';
+import { formatarCPF, apenasDigitos, mesmoNome, podeApagarLeads, ehRecepcao, dataDoLead, normalizarStatus, classeTipoLead, tipoPeloStatusTecace, marcaFeitoPor, ACOES_QUE_TIRAM_DO_PARADO, situacaoProximoContato } from './utils';
 import Metricas from './Metricas';
 import Kanban from './Kanban';
 import Lista from './Lista';
@@ -31,6 +31,7 @@ import { Repeat, Ban, PhoneCall, CalendarClock, Search, X, ChevronLeft, ChevronR
 import { Database, ClipboardPaste, Trash2, CheckCircle2, Info, AlertTriangle, Snowflake, RotateCcw, Table, Trophy, Target, LogOut, FileText, Kanban as KanbanIcon, List, PieChart, Loader2, CalendarCheck } from 'lucide-react';
 import { avisar } from '../../components/avisar.js';
 import { EVENTO_CONTATOS, EVENTO_CONTATOS_RECARREGAR } from '../../components/aoVivoContatos.js';
+import { useBancoBruto, consultarBancoBruto, repetidosNoBancoBruto } from './bancoBruto.js';
 import { carregarListaCrm, listaGuardada, guardarLista, esquecerListas, ficaNaLista, contarContatos } from './listaContatosCrm.js';
 import { tx, localeAtual } from '../../i18n/traduzir.js';
 import { podeVer, podeFazer } from '../../permissoes/catalogoPermissoes.js';
@@ -106,6 +107,13 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
         listasLentasLidasEm.current = Date.now();
         setVersaoListasLentas(v => v + 1);
     }, [versaoDados]);
+
+    // Banco Bruto (consultado no banco): muda depois de cada gravação que mexe nele
+    const [versaoBanco, setVersaoBanco] = useState(0);
+    const recarregarBanco = useCallback(() => setVersaoBanco(v => v + 1), []);
+    // Smart Paste: conferindo no banco o que já está no Banco Bruto
+    const [conferindoPaste, setConferindoPaste] = useState(false);
+    const colagemAtual = useRef(0);
 
     const atualizarAgora = useCallback(() => {
         esquecerListas();
@@ -685,6 +693,32 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
         setEstatisticasPaste({ novos: qtdNovos, duplicados: qtdDuplicados });
         setPreviewLeads(mapeados);
         setPasteSemTipo(!ehListaTecace && tipoEscolhido === 'AUTO' && mapeados.length > 0);
+        marcarRepetidosDoBanco(mapeados);
+    };
+
+    // O estoque do Banco Bruto não está na lista da tela (04/12/2026): quem já está lá é conferido no banco
+    const marcarRepetidosDoBanco = async (mapeados) => {
+        const vez = ++colagemAtual.current;
+        const novos = mapeados.filter(l => !l.isDuplicado);
+        if (!unidadeOperacao || !novos.length) { setConferindoPaste(false); return; }
+        setConferindoPaste(true);
+        const cpfs = [...new Set(novos.map(l => apenasDigitos(l.cpf)).filter(c => c.length === 11))];
+        const telefones = [...new Set(novos.map(l => apenasDigitos(l.telefone)).filter(t => t.length >= 10))];
+        const achados = await repetidosNoBancoBruto(unidadeOperacao, cpfs, telefones);
+        if (vez !== colagemAtual.current) return; // colaram outra lista no meio
+        setConferindoPaste(false);
+        if (!achados) return;
+        const jaCpf = new Set(achados.cpfs);
+        const jaTel = new Set(achados.telefones);
+        const marcados = mapeados.map(l => {
+            if (l.isDuplicado) return l;
+            if (jaCpf.has(apenasDigitos(l.cpf))) return { ...l, isDuplicado: true, motivo: 'CPF CADASTRADO' };
+            if (jaTel.has(apenasDigitos(l.telefone))) return { ...l, isDuplicado: true, motivo: 'TELEFONE CADASTRADO' };
+            return l;
+        });
+        const qtdNovos = marcados.filter(l => !l.isDuplicado).length;
+        setPreviewLeads(atual => (atual.length ? marcados : atual));
+        setEstatisticasPaste({ novos: qtdNovos, duplicados: marcados.length - qtdNovos });
     };
 
     // Contatos DESTA unidade com o mesmo CPF e telefone estragado recebem o telefone bom da lista.
@@ -810,6 +844,7 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
             adicionarLeads(salvos);
             await registrarHistoricoLote(salvos.map(l => l.id), 'Importação em Lote', 'Inserido na Base via Smart Paste.');
         }
+        recarregarBanco();
 
         let mensagem = tx('{qtd} leads inseridos na Base com sucesso!', { qtd: salvos.length });
         if (telefonesCorrigidos) mensagem += '\n' + tx('{qtd} telefones estragados foram corrigidos por esta lista.', { qtd: telefonesCorrigidos });
@@ -838,17 +873,20 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
         if (selecionadosBase.length === 0 || !podeApagar) return;
 
         if(window.confirm(tx("ATENÇÃO DELETAR DADOS: Deseja EXCLUIR DEFINITIVAMENTE os {length} contatos da base bruta do Supabase?\n\nIsso apagará os dados do banco e liberará os CPFs. Esta ação NÃO pode ser desfeita.", { length: selecionadosBase.length }))) {
-            const backupVisitantes = [...visitantes];
             const ids = [...selecionadosBase];
-            setVisitantes(prev => prev.filter(v => !ids.includes(v.id)));
-
-            const { error } = await supabase.from('leads').delete().in('id', ids);
-
-            if (error) {
-                restaurarLeads(backupVisitantes, ids);
-                avisar(tx("Erro ao excluir os contatos no banco. Ação revertida."));
-            } else {
-                avisar(tx("{length} leads foram apagados definitivamente do sistema!", { length: selecionadosBase.length }));
+            // De 200 em 200 ("selecionar todos" pode passar de milhares)
+            let apagados = 0;
+            for (let i = 0; i < ids.length; i += 200) {
+                const lote = ids.slice(i, i + 200);
+                const { error } = await supabase.from('leads').delete().in('id', lote);
+                if (error) { console.error('Base: erro ao apagar', error); break; }
+                apagados += lote.length;
+                setVisitantes(prev => prev.filter(v => !lote.includes(v.id)));
+            }
+            recarregarBanco();
+            if (apagados < ids.length) avisar(tx("Erro ao excluir os contatos no banco. {qtd} foram apagados; o restante continua lá.", { qtd: apagados }), 'erro');
+            else {
+                avisar(tx("{length} leads foram apagados definitivamente do sistema!", { length: apagados }));
                 setSelecionadosBase([]);
             }
         }
@@ -921,56 +959,104 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
             setVisitantes(prev => prev.map(v => lote.includes(v.id) ? { ...v, status: 'Novo', puxado_em: null, puxado_por: null, vendedor: 'Importação', proximo_contato: null } : v));
             await registrarHistoricoLote(lote.map(String), 'Reciclagem', `Voltou para o Banco Bruto: carteira acima de ${LIMITE_CARTEIRA} contatos.`);
         }
+        recarregarBanco();
         if (perguntar) avisar(tx("{qtd} contatos voltaram para o Banco Bruto.", { qtd: ids.length }), 'sucesso');
     };
 
-    // Envia contatos da Base para uma recepcionista (vira fila dela, como se ela tivesse puxado), sem passar do limite
-    const enviarPara = async (idsMarcados, nomeRecep) => {
-        if (!idsMarcados.length || !nomeRecep) return;
-        // Número errado não é distribuído (27/11/2026, decisão do dono 1-A)
-        const comNumeroErrado = new Set(visitantes.filter(numeroErrado).map(v => v.id));
-        const idsPedidos = idsMarcados.filter(id => !comNumeroErrado.has(id));
-        const ficaram = idsMarcados.length - idsPedidos.length;
-        if (ficaram) avisar(tx('{qtd} contato(s) com número errado não foram enviados. Corrija o número primeiro.', { qtd: ficaram }), 'atencao');
-        if (!idsPedidos.length) return;
+    // Envia contatos da Base para uma recepcionista (vira fila dela, como se ela tivesse puxado), sem passar do limite.
+    // Os contatos são buscados no banco na hora (o estoque não fica na lista da tela, 04/12/2026).
+    const enviarPara = async (idsPedidos, nomeRecep) => {
+        if (!idsPedidos.length || !nomeRecep) return;
         const vaga = vagaDe(nomeRecep);
         if (vaga <= 0) return avisar(tx("{nome} já está com {limite} contatos na carteira (o limite). Os contatos ficam no Banco Bruto.", { nome: nomeRecep.split(' ')[0], limite: LIMITE_CARTEIRA }));
-        const ids = idsPedidos.slice(0, vaga);
-        if (ids.length < idsPedidos.length) avisar(tx("{nome} só tinha vaga para {qtd} (limite de {limite} contatos).", { nome: nomeRecep.split(' ')[0], qtd: ids.length, limite: LIMITE_CARTEIRA }));
+        const escolhidos = [];
+        let comNumeroErrado = 0;
+        let semDona = 0;
+        for (let i = 0; i < idsPedidos.length && escolhidos.length < vaga; i += 200) {
+            const fatia = idsPedidos.slice(i, i + 200);
+            const { data, error } = await supabase.from('leads').select('*').in('id', fatia).is('puxado_em', null).neq('status', 'Arquivado');
+            if (error) { console.error('Base: erro ao ler os contatos', error); avisar(tx("Erro de conexão. Os contatos não foram enviados.")); return; }
+            const porId = new Map((data || []).map(l => [l.id, l]));
+            for (const id of fatia) {
+                const lead = porId.get(id);
+                if (!lead || !podeContatar(lead)) continue;
+                semDona++;
+                // Número errado não é distribuído (27/11/2026, decisão do dono 1-A)
+                if (numeroErrado(lead)) { comNumeroErrado++; continue; }
+                if (escolhidos.length < vaga) escolhidos.push(lead);
+            }
+        }
+        if (comNumeroErrado) avisar(tx('{qtd} contato(s) com número errado não foram enviados. Corrija o número primeiro.', { qtd: comNumeroErrado }), 'atencao');
+        if (!escolhidos.length) { if (!semDona) { recarregarBanco(); avisar(tx("Esses contatos já saíram do Banco Bruto."), 'atencao'); } return; }
+        if (escolhidos.length < idsPedidos.length && escolhidos.length === vaga) avisar(tx("{nome} só tinha vaga para {qtd} (limite de {limite} contatos).", { nome: nomeRecep.split(' ')[0], qtd: vaga, limite: LIMITE_CARTEIRA }));
+
+        // Quem já comprou plano não vai para a carteira (mesma regra de compraDePlano.js)
+        let aEnviar = escolhidos;
+        const comCpf = escolhidos.filter(v => apenasDigitos(v.cpf).length === 11);
+        if (comCpf.length) {
+            const compras = await buscarComprasDePlano(comCpf.map(v => v.cpf), null);
+            if (compras?.length) {
+                const feitas = await aplicarDecisoes(decidirPelasCompras(comCpf, compras), 'conferido no CRM');
+                if (feitas.length) {
+                    const resolvidos = new Set(feitas.map(f => f.lead.id));
+                    aEnviar = escolhidos.filter(v => !resolvidos.has(v.id));
+                    avisar(tx('{qtd} contato(s) já tinham comprado plano e não foram enviados.', { qtd: resolvidos.size }), 'atencao');
+                }
+            }
+        }
+        if (!aEnviar.length) { recarregarBanco(); return; }
+
         const agora = new Date().toISOString();
-        setVisitantes(prev => prev.map(v => ids.includes(v.id) ? { ...v, puxado_em: agora, puxado_por: nomeRecep, vendedor: nomeRecep } : v));
-        const { error } = await supabase.from('leads').update({ puxado_em: agora, puxado_por: nomeRecep, vendedor: nomeRecep }).in('id', ids);
+        const { data: enviados, error } = await supabase.from('leads').update({ puxado_em: agora, puxado_por: nomeRecep, vendedor: nomeRecep })
+            .in('id', aEnviar.map(l => l.id)).is('puxado_em', null).select();
         if (error) { console.error('Base: erro ao enviar', error); avisar(tx("Erro de conexão. Os contatos não foram enviados.")); return; }
-        registrarHistoricoLote(ids, 'Fila de Trabalho', `Enviado da Base para ${nomeRecep}.`);
-        avisar(tx('{qtd} contatos enviados para {nome}.', { qtd: ids.length, nome: nomeRecep.split(' ')[0] }), 'sucesso');
+        const linhas = enviados || [];
+        const novos = new Map(linhas.map(l => [l.id, l]));
+        setVisitantes(prev => prev.map(v => novos.has(v.id) ? { ...v, ...novos.get(v.id) } : v));
+        setLeadsCrm(prev => { const ja = new Set(prev.map(v => v.id)); return [...linhas.filter(l => !ja.has(l.id)), ...prev]; });
+        registrarHistoricoLote(linhas.map(l => l.id), 'Fila de Trabalho', `Enviado da Base para ${nomeRecep}.`);
+        recarregarBanco();
+        avisar(tx('{qtd} contatos enviados para {nome}.', { qtd: linhas.length, nome: nomeRecep.split(' ')[0] }), 'sucesso');
         setSelecionadosBase([]);
     };
-    const distribuirLote = () => {
-        const ids = visitantes.filter(v => !v.puxado_em && v.status !== 'Arquivado' && !ehContatoDeFila(v) && daUnidadeOperacao(v) && podeContatar(v) && !numeroErrado(v))
-            .sort((a, b) => new Date(dataDoLead(a)).getTime() - new Date(dataDoLead(b)).getTime()).slice(0, qtdEnvio).map(l => l.id);
+    // Os mais antigos do Banco Bruto que dá para distribuir (número bom)
+    const idsMaisAntigos = async (qtd) => {
+        try {
+            return (await consultarBancoBruto({ unidade: unidadeOperacao, filtro: 'BONS', antigos: true, limite: qtd, soIds: true })).ids;
+        } catch (error) {
+            console.error('Base: erro ao consultar o Banco Bruto', error);
+            avisar(tx("Erro de conexão. Os contatos não foram enviados."), 'erro');
+            return null;
+        }
+    };
+    const distribuirLote = async () => {
+        const ids = await idsMaisAntigos(qtdEnvio);
+        if (!ids) return;
         if (!ids.length) return avisar(tx("A Base de Leads está vazia!"));
         enviarPara(ids, recepEnvio);
     };
     // Dividir igualmente (rodízio): reparte TODA a Base da unidade entre as recepcionistas ativas, os mais antigos primeiro
     const dividirIgualmente = async () => {
         const ativas = recepcionistasAtivas;
-        const livres = visitantes.filter(v => !v.puxado_em && v.status !== 'Arquivado' && !ehContatoDeFila(v) && daUnidadeOperacao(v) && podeContatar(v) && !numeroErrado(v))
-            .sort((a, b) => new Date(dataDoLead(a)).getTime() - new Date(dataDoLead(b)).getTime());
-        if (!livres.length) return avisar(tx("A Base de Leads está vazia!"));
+        if (!qtdDistribuiveis) return avisar(tx("A Base de Leads está vazia!"));
         if (ativas.length < 2) return avisar(tx("É preciso ter pelo menos 2 recepcionistas ativas para dividir."));
         // Rodízio só entre quem ainda tem vaga (limite de carteira)
         const vagas = ativas.map(c => vagaDe(c.nome));
+        const totalVagas = vagas.reduce((t, v) => t + v, 0);
+        if (!totalVagas) return avisar(tx("Todas as recepcionistas já estão com {limite} contatos na carteira (o limite).", { limite: LIMITE_CARTEIRA }));
+        const livres = await idsMaisAntigos(totalVagas);
+        if (!livres) return;
+        if (!livres.length) return avisar(tx("A Base de Leads está vazia!"));
         const porPessoa = ativas.map(() => []);
         let i = 0;
-        for (const l of livres) {
+        for (const id of livres) {
             if (!vagas.some(v => v > 0)) break;
             while (vagas[i % ativas.length] <= 0) i++;
             const k = i % ativas.length;
-            porPessoa[k].push(l.id); vagas[k]--; i++;
+            porPessoa[k].push(id); vagas[k]--; i++;
         }
-        if (!porPessoa.some(p => p.length)) return avisar(tx("Todas as recepcionistas já estão com {limite} contatos na carteira (o limite).", { limite: LIMITE_CARTEIRA }));
         const resumo = ativas.map((c, i) => `${c.nome.split(' ')[0]}: ${porPessoa[i].length}`).join(' · ');
-        if (!window.confirm(tx("Dividir {qtd} contatos igualmente?\n\n{resumo}", { qtd: livres.length, resumo }))) return;
+        if (!window.confirm(tx("Dividir {qtd} contatos igualmente?\n\n{resumo}", { qtd: qtdDistribuiveis, resumo }))) return;
         for (let i = 0; i < ativas.length; i++) {
             if (porPessoa[i].length) await enviarPara(porPessoa[i], ativas[i].nome);
         }
@@ -1008,6 +1094,7 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
             if (error) { console.error('Reciclagem: erro ao devolver para o Banco Bruto', error); return; }
             setVisitantes(prev => prev.map(v => voltar.includes(v.id) ? { ...v, puxado_em: null, puxado_por: null, vendedor: 'Importação' } : v));
             registrarHistoricoLote(voltar.map(String), 'Reciclagem', `Voltou para o Banco Bruto: ${DIAS_RECICLAGEM} dias sem contato.`);
+            recarregarBanco();
         })();
         return () => { cancelado = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- roda quando os contatos chegam (uma vez por dia por unidade)
@@ -1104,6 +1191,7 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
             const excedentes = excedentesCarteira(movidos);
             const qtdExcesso = excedentes.reduce((t, x) => t + x.ids.length, 0);
             if (qtdExcesso) { await devolverExcedente(excedentes, false); qtdBanco += qtdExcesso; }
+            if (qtdBanco) recarregarBanco();
             if (qtdBanco || qtdGeladeira) avisar(tx("Carteiras organizadas: {banco} contato(s) parado(s) voltaram para o Banco Bruto e {gel} foram para a Geladeira (sem resposta).", { banco: qtdBanco, gel: qtdGeladeira }), 'sucesso');
         })();
         // eslint-disable-next-line react-hooks/exhaustive-deps -- uma vez por dia por unidade, quando os contatos chegam
@@ -1152,6 +1240,7 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
                     total += ids.length;
                 }
             }
+            if (total) recarregarBanco();
             if (total) avisar(tx('{qtd} contatos saíram da Geladeira (90 dias) e voltaram para o Banco Bruto.', { qtd: total }), 'sucesso');
         })();
         // eslint-disable-next-line react-hooks/exhaustive-deps -- uma vez por dia por unidade, quando a lista completa chega
@@ -1619,11 +1708,18 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
     const consultorLogado = consultorAtivo?.nome || '';
     // Alguém abrindo o CRM de outra pessoa (Líder/Admin/Mentor, ou uma recepcionista no cartão da colega)
     const lideraOuAcompanha = !mesmoNome(usuarioLogado?.nome, consultorLogado);
-    // Contatos das abas Migração/Resgate/Wellhub sem dona NÃO são Banco Bruto: ficam esperando na aba deles (16/11/2026)
-    const leadsNaBase = visitantes.filter(v => !v.puxado_em && v.status !== 'Arquivado' && !ehContatoDeFila(v) && daUnidadeOperacao(v) && podeContatar(v)).sort((a,b) => new Date(dataDoLead(b)) - new Date(dataDoLead(a)));
-    // Número errado continua à vista no Banco Bruto (para corrigir), mas não é distribuído (27/11/2026)
-    const leadsDistribuiveis = leadsNaBase.filter(v => !numeroErrado(v));
-    const qtdNumeroErrado = leadsNaBase.length - leadsDistribuiveis.length;
+    // BANCO BRUTO (04/12/2026): contado, buscado e paginado no banco (bancoBruto.js). Contatos das abas
+    // Migração/Resgate/Wellhub sem dona não são Banco Bruto (16/11/2026). Número errado continua à vista (para
+    // corrigir), mas não é distribuído (27/11/2026).
+    const banco = useBancoBruto({
+        ativo: listaCompleta, unidade: unidadeOperacao, busca: buscaBase, soErrados: soNumeroErrado,
+        pagina: paginaBase, porPagina: POR_PAGINA_BASE, versao: `${versaoBanco}.${versaoDados}.${versaoNaoContatar}`
+    });
+    const qtdNoBanco = banco.dados?.geral ?? 0;
+    const qtdNumeroErrado = banco.dados?.errados ?? 0;
+    const qtdDistribuiveis = qtdNoBanco - qtdNumeroErrado;
+    // Corrigiu o último número errado: sai do filtro "só errados"
+    useEffect(() => { if (soNumeroErrado && banco.dados && !banco.dados.errados) setSoNumeroErrado(false); }, [soNumeroErrado, banco.dados]);
     // Nome comparado sem ligar para maiúsculas/acentos (o Novo Visitante grava o consultor em MAIÚSCULAS)
     const meusLeads = visitantes.filter(v => mesmoNome(v.puxado_por, consultorLogado) && v.status !== 'Arquivado' && podeContatar(v));
     // ultima_acao_em: data da última ação (só existe depois de ler o histórico; antes disso a etiqueta "parado" não aparece)
@@ -1673,18 +1769,33 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
     const abaMaisAtiva = abasMais.find(a => a[0] === visaoMostrada) || null;
 
     // Base (piscina): busca por nome, CPF ou telefone e páginas de 50
-    const verSoErrados = soNumeroErrado && qtdNumeroErrado > 0;
-    const leadsNaBaseDaVisao = verSoErrados ? leadsNaBase.filter(numeroErrado) : leadsNaBase;
-    const leadsNaBaseFiltrados = buscaBase.trim() ? leadsNaBaseDaVisao.filter(v => contatoCombinaComBusca(v, buscaBase)) : leadsNaBaseDaVisao;
-    const totalPaginasBase = Math.max(1, Math.ceil(leadsNaBaseFiltrados.length / POR_PAGINA_BASE));
+    const verSoErrados = soNumeroErrado;
+    const qtdNaVisao = verSoErrados ? qtdNumeroErrado : qtdNoBanco;
+    const qtdEncontrados = banco.dados?.total ?? 0;
+    const totalPaginasBase = Math.max(1, Math.ceil(qtdEncontrados / POR_PAGINA_BASE));
     const paginaBaseAtual = Math.min(paginaBase, totalPaginasBase);
-    const leadsDaPaginaBase = leadsNaBaseFiltrados.slice((paginaBaseAtual - 1) * POR_PAGINA_BASE, paginaBaseAtual * POR_PAGINA_BASE);
+    // A página pedida deixou de existir (contatos saíram): volta para a última
+    useEffect(() => { if (banco.dados && paginaBase > totalPaginasBase) setPaginaBase(totalPaginasBase); }, [banco.dados, paginaBase, totalPaginasBase]);
+    const leadsDaPaginaBase = (banco.dados?.linhas || []).filter(podeContatar);
     const paginaBaseToda = leadsDaPaginaBase.length > 0 && leadsDaPaginaBase.every(l => selecionadosBase.includes(l.id));
-    const todosFiltradosSelecionados = leadsNaBaseFiltrados.length > 0 && leadsNaBaseFiltrados.every(l => selecionadosBase.includes(l.id));
+    const todosFiltradosSelecionados = qtdEncontrados > 0 && selecionadosBase.length >= qtdEncontrados;
     const marcarPaginaBase = (marcar) => {
         const idsPagina = leadsDaPaginaBase.map(l => l.id);
         setSelecionadosBase(prev => (marcar ? [...new Set([...prev, ...idsPagina])] : prev.filter(id => !idsPagina.includes(id))));
     };
+    const selecionarTodosEncontrados = async () => {
+        try {
+            const r = await consultarBancoBruto({ unidade: unidadeOperacao, busca: buscaBase, filtro: verSoErrados ? 'ERRADOS' : 'TODOS', limite: 100000, soIds: true });
+            setSelecionadosBase(r.ids);
+        } catch (error) {
+            console.error('Base: erro ao selecionar todos', error);
+            avisar(tx("Erro de conexão. Não foi possível selecionar todos."), 'erro');
+        }
+    };
+    const textoBaseVazia = banco.erro
+        ? tx('Não foi possível ler o Banco Bruto. Confira se o SQL 2026-12-04-banco-bruto-leve foi rodado.')
+        : !banco.dados ? tx('Carregando o Banco Bruto da unidade...')
+            : qtdNoBanco > 0 ? tx("Nenhum contato encontrado nesta busca.") : tx("A piscina de leads está vazia. Cole dados no Smart Paste para começar.");
     const mudarBuscaBase = (texto) => { setBuscaBase(texto); setPaginaBase(1); setSelecionadosBase([]); };
 
 
@@ -1817,7 +1928,7 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
         const excedentes = excedentesCarteira();
         const qtdExcedente = excedentes.reduce((t, x) => t + x.ids.length, 0);
         // Antes da lista completa (entrada do CRM), o Banco Bruto vem contado no banco (10/11/2026)
-        const qtdNaBase = listaCompleta ? leadsDistribuiveis.length : (contagemBase ?? 0);
+        const qtdNaBase = listaCompleta && banco.dados ? qtdDistribuiveis : (contagemBase ?? 0);
         const passos = [
             { id: 'importar', n: 1, titulo: 'Importar', texto: tx('Smart Paste ou Puxar do cadastro'), destaque: qtdNaBase === 0 },
             { id: 'banco', n: 2, titulo: 'Banco Bruto', texto: tx('{qtd} contatos esperando', { qtd: qtdNaBase }), destaque: false },
@@ -1956,8 +2067,8 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
                                     </table>
                                 </div>
                                 
-                                <button onClick={confirmarSmartPaste} disabled={processandoPaste || (estatisticasPaste.novos === 0 && linhasQueCorrigem.length === 0) || pasteSemTipo} className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:bg-slate-300 disabled:text-slate-500 text-white font-black py-4 rounded-xl shadow-[0_4px_15px_rgba(16,185,129,0.3)] transition-all uppercase text-[10px] tracking-widest flex items-center justify-center gap-2 dark:disabled:text-slate-400">
-                                    {processandoPaste ? <Loader2 className="w-5 h-5 animate-spin" /> : <><CheckCircle2 className="w-5 h-5" />{' '}{tx("Salvar")}{' '}{estatisticasPaste.novos}{' '}{tx("Novos no Banco")}</>}
+                                <button onClick={confirmarSmartPaste} disabled={processandoPaste || conferindoPaste || (estatisticasPaste.novos === 0 && linhasQueCorrigem.length === 0) || pasteSemTipo} className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:bg-slate-300 disabled:text-slate-500 text-white font-black py-4 rounded-xl shadow-[0_4px_15px_rgba(16,185,129,0.3)] transition-all uppercase text-[10px] tracking-widest flex items-center justify-center gap-2 dark:disabled:text-slate-400">
+                                    {processandoPaste || conferindoPaste ? <Loader2 className="w-5 h-5 animate-spin" /> : <><CheckCircle2 className="w-5 h-5" />{' '}{tx("Salvar")}{' '}{estatisticasPaste.novos}{' '}{tx("Novos no Banco")}</>}
                                 </button>
                             </div>
                         )}
@@ -1968,6 +2079,7 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
                             onSalvos={(salvos, status) => {
                                 adicionarLeads(salvos);
                                 registrarHistoricoLote(salvos.map(l => l.id), 'Importação em Lote', `Inserido na Base pelo "Puxar do cadastro" (${status.join(', ')}).`);
+                                recarregarBanco();
                             }}
                         />
                     )}
@@ -1976,7 +2088,7 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
 <div className="bg-white dark:bg-slate-900 rounded-[24px] border border-slate-200 dark:border-slate-800 shadow-sm p-4 md:p-6 lg:p-8 grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-5">
                             <div>
                                 <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-1 flex items-center gap-2"><Send className="w-4 h-4" />{' '}{tx("Distribuir contatos")}</h3>
-                                <p className="text-[12px] font-semibold text-slate-500 dark:text-slate-400"><strong className="text-blue-600 dark:text-blue-400">{leadsDistribuiveis.length}{' '}{tx("leads")}</strong>{' '}{tx("na Base da unidade. Envie um lote para uma recepcionista (os mais antigos primeiro) ou marque na lista abaixo.")}</p>
+                                <p className="text-[12px] font-semibold text-slate-500 dark:text-slate-400"><strong className="text-blue-600 dark:text-blue-400">{qtdDistribuiveis}{' '}{tx("leads")}</strong>{' '}{tx("na Base da unidade. Envie um lote para uma recepcionista (os mais antigos primeiro) ou marque na lista abaixo.")}</p>
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
                                 <select value={qtdEnvio} onChange={(e) => setQtdEnvio(Number(e.target.value))} className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-3 text-[11px] font-black uppercase tracking-widest max-md:tracking-normal text-slate-700 dark:text-slate-200 outline-none">
@@ -1986,10 +2098,10 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
                                     <option value="">{tx("Para quem?")}</option>
                                     {recepcionistasAtivas.map(c => <option key={c.id} value={c.nome}>{c.nome}</option>)}
                                 </select>
-                                <button type="button" onClick={distribuirLote} disabled={!recepEnvio || leadsDistribuiveis.length === 0} className="max-md:flex-1 max-md:justify-center max-md:min-h-11 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-black px-5 py-3 rounded-xl transition-all flex items-center gap-2 uppercase text-[10px] tracking-widest">
+                                <button type="button" onClick={distribuirLote} disabled={!recepEnvio || qtdDistribuiveis === 0} className="max-md:flex-1 max-md:justify-center max-md:min-h-11 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-black px-5 py-3 rounded-xl transition-all flex items-center gap-2 uppercase text-[10px] tracking-widest">
                                     <Send className="w-4 h-4" />{' '}{tx("Enviar")}
                                 </button>
-                                <button type="button" onClick={dividirIgualmente} disabled={leadsDistribuiveis.length === 0 || recepcionistasAtivas.length < 2} title={tx("Reparte toda a Base entre as recepcionistas ativas, em rodízio")} className="max-md:flex-1 max-md:justify-center max-md:min-h-11 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black px-5 py-3 rounded-xl transition-all flex items-center gap-2 uppercase text-[10px] tracking-widest">{tx("Dividir igualmente")}</button>
+                                <button type="button" onClick={dividirIgualmente} disabled={qtdDistribuiveis === 0 || recepcionistasAtivas.length < 2} title={tx("Reparte toda a Base entre as recepcionistas ativas, em rodízio")} className="max-md:flex-1 max-md:justify-center max-md:min-h-11 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black px-5 py-3 rounded-xl transition-all flex items-center gap-2 uppercase text-[10px] tracking-widest">{tx("Dividir igualmente")}</button>
                             </div>
                             <div className="pt-4 border-t border-slate-100 dark:border-slate-800 lg:pt-0 lg:border-t-0 lg:border-l lg:pl-8 lg:row-span-2 lg:col-start-2 lg:row-start-1">
                                 <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">{tx("Mover de uma recepcionista para outra")}</h4>
@@ -2017,9 +2129,9 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
                             <div className="max-md:w-full">
                                 <h3 className="text-lg font-black text-slate-800 dark:text-white flex flex-wrap items-center gap-2 tracking-tight">
                                     <Database className="w-5 h-5 text-blue-500"/>{' '}{tx("Banco Bruto")} 
-                                    <span className="text-[10px] bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-md text-slate-500 dark:text-slate-400 uppercase tracking-widest ml-2 border border-slate-200 dark:border-slate-800">{buscaBase.trim() ? tx("{length} de {length2}", { length: leadsNaBaseFiltrados.length, length2: leadsNaBase.length }) : leadsNaBase.length}{' '}{tx("Registros")}</span>
+                                    <span className="text-[10px] bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-md text-slate-500 dark:text-slate-400 uppercase tracking-widest ml-2 border border-slate-200 dark:border-slate-800">{buscaBase.trim() ? tx("{length} de {length2}", { length: qtdEncontrados, length2: qtdNaVisao }) : qtdNaVisao}{' '}{tx("Registros")}</span>
                                 </h3>
-                                {qtdNumeroErrado > 0 && (
+                                {(qtdNumeroErrado > 0 || verSoErrados) && (
                                     <button type="button" aria-pressed={verSoErrados} onClick={() => { setSoNumeroErrado(!verSoErrados); setPaginaBase(1); setSelecionadosBase([]); }}
                                         className={`mt-2 mr-2 max-md:min-h-10 px-3 py-2 rounded-xl border text-[10px] font-black uppercase tracking-widest ${verSoErrados ? 'bg-rose-600 border-rose-600 text-white' : 'bg-rose-50 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300'}`}>
                                         {verSoErrados ? tx('Mostrar todos') : tx('Ver {qtd} com número errado (não são distribuídos)', { qtd: qtdNumeroErrado })}
@@ -2094,7 +2206,7 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
                                 </>
                             ) : (
                                 <p className="text-center py-10 text-slate-400 font-bold uppercase tracking-widest text-[10px]">
-                                    {leadsNaBase.length > 0 ? tx("Nenhum contato encontrado nesta busca.") : tx("A piscina de leads está vazia. Cole dados no Smart Paste para começar.")}
+                                    {textoBaseVazia}
                                 </p>
                             )}
                         </div>
@@ -2153,7 +2265,7 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
                                     )) : (
                                         <tr>
                                             <td colSpan="5" className="text-center py-10 text-slate-400 font-bold uppercase tracking-widest text-[10px]">
-                                                {leadsNaBase.length > 0 ? tx("Nenhum contato encontrado nesta busca.") : tx("A piscina de leads está vazia. Cole dados no Smart Paste para começar.")}
+                                                {textoBaseVazia}
                                             </td>
                                         </tr>
                                     )}
@@ -2162,13 +2274,13 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
                         </div>
 
                         {/* PÁGINAS E SELEÇÃO DE TODOS OS ENCONTRADOS */}
-                        {leadsNaBaseFiltrados.length > 0 && (
+                        {qtdEncontrados > 0 && (
                             <div className="flex flex-wrap items-center justify-between gap-3 mt-4">
                                 <div className="text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-3">
-                                    <span>{leadsNaBaseFiltrados.length}{' '}{tx("contatos")}{selecionadosBase.length > 0 ? " " + tx("· {length} selecionados", { length: selecionadosBase.length }) + "" : ''}</span>
+                                    <span>{qtdEncontrados}{' '}{tx("contatos")}{selecionadosBase.length > 0 ? " " + tx("· {length} selecionados", { length: selecionadosBase.length }) + "" : ''}</span>
                                     {paginaBaseToda && !todosFiltradosSelecionados && (
-                                        <button type="button" onClick={() => setSelecionadosBase(leadsNaBaseFiltrados.map(l => l.id))} className="max-md:min-h-10 text-blue-600 dark:text-blue-400 hover:underline underline-offset-2">
-                                            {tx("Selecionar todos os")}{' '}{leadsNaBaseFiltrados.length}{' '}{tx("encontrados")}
+                                        <button type="button" onClick={selecionarTodosEncontrados} className="max-md:min-h-10 text-blue-600 dark:text-blue-400 hover:underline underline-offset-2">
+                                            {tx("Selecionar todos os")}{' '}{qtdEncontrados}{' '}{tx("encontrados")}
                                         </button>
                                     )}
                                     {selecionadosBase.length > 0 && (
@@ -2230,6 +2342,7 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
                 const atualizar = (atual) => (atual.lead?.id === id ? { ...atual, lead: { ...atual.lead, ...campos } } : atual);
                 setModalDetalhe(atualizar);
                 setModalWpp(atualizar);
+                recarregarBanco();
             }}
         />
     );
@@ -2456,10 +2569,10 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
             {/* PUXAR CONTATOS (07/11/2026): carteira acabando (menos de 30 para trabalhar) e Banco Bruto com contatos */}
             {consultorAtivo && (() => {
                 const paraTrabalhar = meusLeadsAtivos.filter(v => prioridadeContato(v).nivel <= 4).length;
-                const naBase = leadsDistribuiveis.length;
+                const naBase = qtdDistribuiveis;
                 if (paraTrabalhar >= 30 || naBase === 0) return null;
                 const vaga = vagaDe(consultorAtivo.nome);
-                const puxar = (qtd) => enviarPara(leadsDistribuiveis.slice().sort((a, b) => new Date(dataDoLead(a)).getTime() - new Date(dataDoLead(b)).getTime()).slice(0, qtd).map(l => l.id), consultorAtivo.nome);
+                const puxar = async (qtd) => { const ids = await idsMaisAntigos(qtd); if (ids) enviarPara(ids, consultorAtivo.nome); };
                 return (
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-200 dark:border-blue-500/30 bg-blue-50 dark:bg-blue-500/10 px-4 py-3">
                         <span className="text-[12px] font-bold text-blue-800 dark:text-blue-300">

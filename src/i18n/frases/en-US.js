@@ -4656,4 +4656,9 @@ export default {
     "Cadastro de logins": "Login registry",
     "Entradas, senha e conferência": "Sign-ins, password and checks",
     "Esta unidade já tem um {posto} ativo. Troque pela aba Acessos → Liderança ou inative o atual antes.": "This unit already has an active {posto}. Replace it in Access → Leadership or deactivate the current one first.",
+    "Erro ao excluir os contatos no banco. {qtd} foram apagados; o restante continua lá.": "Error deleting the contacts. {qtd} were deleted; the rest are still there.",
+    "Esses contatos já saíram do Banco Bruto.": "These contacts have already left the Raw Pool.",
+    "{qtd} contato(s) já tinham comprado plano e não foram enviados.": "{qtd} contact(s) had already bought a plan and were not sent.",
+    "Erro de conexão. Não foi possível selecionar todos.": "Connection error. Could not select all.",
+    "Não foi possível ler o Banco Bruto. Confira se o SQL 2026-12-04-banco-bruto-leve foi rodado.": "Could not read the Raw Pool. Check that the SQL 2026-12-04-banco-bruto-leve was run.",
 };

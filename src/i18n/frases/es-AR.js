@@ -4656,4 +4656,9 @@ export default {
     "Cadastro de logins": "Alta de usuarios",
     "Entradas, senha e conferência": "Ingresos, contraseña y control",
     "Esta unidade já tem um {posto} ativo. Troque pela aba Acessos → Liderança ou inative o atual antes.": "Esta sede ya tiene un {posto} activo. Cambialo en Accesos → Liderazgo o inactivá el actual antes.",
+    "Erro ao excluir os contatos no banco. {qtd} foram apagados; o restante continua lá.": "Error al borrar los contactos. Se borraron {qtd}; el resto sigue ahí.",
+    "Esses contatos já saíram do Banco Bruto.": "Esos contactos ya salieron del Banco Bruto.",
+    "{qtd} contato(s) já tinham comprado plano e não foram enviados.": "{qtd} contacto(s) ya habían comprado un plan y no se enviaron.",
+    "Erro de conexão. Não foi possível selecionar todos.": "Error de conexión. No se pudo seleccionar todo.",
+    "Não foi possível ler o Banco Bruto. Confira se o SQL 2026-12-04-banco-bruto-leve foi rodado.": "No se pudo leer el Banco Bruto. Revisá que se haya ejecutado el SQL 2026-12-04-banco-bruto-leve.",
 };

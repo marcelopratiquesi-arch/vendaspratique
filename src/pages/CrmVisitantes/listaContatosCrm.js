@@ -6,8 +6,9 @@
 //   - RESUMO (entrada do CRM: Equipe, Painel, Contatos): só as CARTEIRAS (contatos com uma recepcionista, em
 //     aberto ou puxados nos últimos 90 dias) e os VISITANTES dos últimos 90 dias. Os números do topo (Base
 //     aguardando, Em atendimento, Na Geladeira) são CONTADOS no banco (contarContatos), sem baixar a lista.
-//   - COMPLETA (só de UMA unidade): ao abrir o CRM de uma recepcionista ou o "Abastecer carteiras". É a mesma
-//     regra de antes: últimos 90 dias + os mais antigos ainda em aberto (tudo menos Fechado/Arquivado).
+//   - COMPLETA (só de UMA unidade): ao abrir o CRM de uma recepcionista ou o "Abastecer carteiras". Últimos
+//     90 dias + os mais antigos ainda em aberto (tudo menos Fechado/Arquivado), SEM o estoque do Banco Bruto
+//     (04/12/2026: contato de lista, sem dona, em Novo; esse é consultado no banco, bancoBruto.js).
 // As duas ficam GUARDADAS na memória enquanto o sistema está aberto: sair e voltar ao CRM não baixa de novo.
 // Os avisos do tempo real (repassados pelo App, aoVivoContatos.js) mantêm as listas guardadas em dia mesmo com o
 // CRM fechado. Pedido de recarga do App (internet caiu etc.) ou o botão "Atualizar" = baixa de novo.
@@ -15,6 +16,7 @@
 // ==========================================
 import { supabase } from '../../supabaseClient.js';
 import { EVENTO_CONTATOS, EVENTO_CONTATOS_RECARREGAR, EVENTO_UNIDADE_AO_VIVO } from '../../components/aoVivoContatos.js';
+import { ehEstoque, FILTRO_FORA_DO_ESTOQUE } from './bancoBruto.js';
 
 export const DIAS_CORTE_APP = 90;
 export const STATUS_ENCERRADOS = ['Fechado', 'Arquivado'];
@@ -33,7 +35,7 @@ const ehVisitante = (l) => String(l?.origem || '').toUpperCase() === 'RECEPCAO';
 
 // Quem entra em cada lista (a mesma regra da busca no banco, para encaixar os avisos do tempo real)
 const REGRAS = {
-    completa: (l, unidade) => mesmaUnidade(l, unidade) && (recente(l) || !STATUS_ENCERRADOS.includes(l.status)),
+    completa: (l, unidade) => mesmaUnidade(l, unidade) && !ehEstoque(l) && (recente(l) || !STATUS_ENCERRADOS.includes(l.status)),
     resumo: (l, unidade) => mesmaUnidade(l, unidade) && (
         (Boolean(l.puxado_por) && (FASES_ABERTAS.includes(l.status) || (l.puxado_em && Date.parse(l.puxado_em) >= Date.now() - DIAS_CORTE_APP * 86400000)))
         || (ehVisitante(l) && recente(l))
@@ -138,6 +140,7 @@ export const carregarListaCrm = async (tipo, unidade, aoProgresso) => {
         porId = await baixarTudo((comTotal) => filtroUnidade(
             supabase.from('leads').select('*', comTotal ? { count: 'exact' } : undefined)
                 .or(`created_at.gte."${corte}",status.not.in.${encerrados}`)
+                .or(FILTRO_FORA_DO_ESTOQUE)
                 .order('id', { ascending: false })
         ), aoProgresso);
     } else {
