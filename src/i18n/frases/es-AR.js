@@ -4627,4 +4627,12 @@ export default {
     'Pedidos de mudança de unidade': 'Pedidos de cambio de sede',
     'Pedido por {quem} em {data}': 'Pedido por {quem} el {data}',
     'Cancelar pedido': 'Cancelar pedido',
+    'Ações de {nome}': 'Acciones de {nome}',
+    'Trocar por outra pessoa': 'Cambiar por otra persona',
+    'Adicionar {posto}': 'Agregar {posto}',
+    'Quem já tem login': 'Quien ya tiene login',
+    'Com temporário': 'Con temporario',
+    'Buscar unidade ou pessoa...': 'Buscar sede o persona...',
+    'Sem líder · Adicionar': 'Sin líder · Agregar',
+    'Adicionar Aspira': 'Agregar Aspira',
 };

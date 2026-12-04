@@ -6,14 +6,13 @@ import { tx, localeAtual } from '../../i18n/traduzir.js';
 import { avisar } from '../../components/avisar.js';
 import CopyButton from '../HistoricoVendas/CopyButton.jsx';
 import PedidosAcesso from '../../components/acesso/PedidosAcesso.jsx';
-import { liberarEmergencia, mudarSituacao, resolverAlerta, definirLider } from '../../components/acesso/acessoBanco.js';
+import { liberarEmergencia, mudarSituacao, resolverAlerta } from '../../components/acesso/acessoBanco.js';
 import AbaTemporarios from '../../components/acesso/AbaTemporarios.jsx';
-import FormCadastrarLider from '../../components/acesso/FormCadastrarLider.jsx';
+import LideresUnidades from '../../components/acesso/LideresUnidades.jsx';
 import JanelaMoverUnidade from '../../components/acesso/JanelaMoverUnidade.jsx';
 import PedidosMudanca from '../../components/acesso/PedidosMudanca.jsx';
 import JanelaFuncaoLider from '../../components/acesso/JanelaFuncaoLider.jsx';
-import { acoesDaPessoa, ehAdminOuMentor, NOME_FUNCAO } from '../../components/acesso/regrasFuncoes.js';
-import { telefoneBonito, postoDe, dataBr, normalizarEmail } from '../../components/acesso/regrasAcesso.js';
+import { telefoneBonito } from '../../components/acesso/regrasAcesso.js';
 import { sistemaPausado } from '../../components/pausaSistema.js';
 
 // ==========================================
@@ -44,7 +43,6 @@ const EtiquetaPapel = ({ role, posto }) => (
         {String(role).toUpperCase() === 'LIDER' && String(posto || '').toUpperCase() === 'ASPIRA' ? tx('Aspira') : tx(PAPEL[String(role).toUpperCase()] || role || '—')}
     </span>
 );
-const POSTOS_UNIDADE = [['TITULAR', 'Líder'], ['ASPIRA', 'Aspira']];
 const Pessoa = ({ l }) => (
     <div className="min-w-0">
         <p className="text-[14px] font-bold text-slate-800 uppercase truncate max-md:whitespace-normal max-md:break-words dark:text-white">{l.nome || l.email}</p>
@@ -69,12 +67,10 @@ const Rotulo = ({ children }) => <span className="md:hidden text-[11px] font-bla
 const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = null, esconderAbas = [], podeLiberar = true, colaboradores = [] }) => {
     const { contas, painel, mudancas, carregando, recarregar, semSql } = acessos || {};
     const [aba, setAba] = useState(somenteAbas?.[0] || 'pedidos');
-    const [cadastrando, setCadastrando] = useState(''); // "UNIDADE|POSTO" com o formulário "Cadastrar pessoa" aberto
     const [tempInicial, setTempInicial] = useState(null); // "Cobrir com temporário": abre o formulário já com a unidade
     const [busca, setBusca] = useState('');
     const [filtroPapel, setFiltroPapel] = useState('');
     const [soSemGoogle, setSoSemGoogle] = useState(false);
-    const [escolhaLider, setEscolhaLider] = useState({}); // unidade → email escolhido
     const [mudanca, setMudanca] = useState(null); // janela "mudar a função": { unidade, pessoa, de, destino, lideres }
     const [movendo, setMovendo] = useState(null); // janela "mover de unidade" ou "aprovar mudança"
     const [atualizadoEm, setAtualizadoEm] = useState(new Date());
@@ -128,37 +124,6 @@ const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = 
             atualizar();
         } catch (e) { avisar(e.message || tx('Não foi possível concluir.'), 'erro'); }
     };
-    // Líder e Aspira (13/11/2026): cada posto é trocado sozinho; o outro não é tocado
-    const salvarLider = async (unidade, posto, atuais) => {
-        const chave = `${unidade}|${posto}`;
-        const email = escolhaLider[chave];
-        if (!email) { avisar(tx('Escolha quem vai ocupar o posto.'), 'atencao'); return; }
-        const novo = candidatosLider.find(l => l.email === email);
-        const nomePosto = posto === 'ASPIRA' ? tx('Aspira') : tx('Líder');
-        const texto = atuais.length
-            ? tx('Trocar o {posto} de {unidade}? {atual} sai e {novo} entra. Se {atual} for login de nível Líder, fica INATIVO. O outro posto não muda.', { posto: nomePosto, unidade, atual: atuais.map(a => a.nome).join(', '), novo: novo?.nome })
-            : tx('Definir {novo} como {posto} de {unidade}?', { unidade, novo: novo?.nome, posto: nomePosto });
-        if (!window.confirm(texto)) return;
-        try { await definirLider(unidade, email, posto); avisar(tx('{posto} de {unidade} definido.', { unidade, posto: nomePosto }), 'sucesso'); setEscolhaLider(s => ({ ...s, [chave]: '' })); atualizar(); }
-        catch (e) { avisar(e.message || tx('Não foi possível definir o líder.'), 'erro'); }
-    };
-    // Botões por pessoa (03/12/2026): virar Líder / Aspira / temporário, ou tirar
-    const botoesFuncao = (unidade, pessoa, de, lideres) => (
-        <span className="inline-flex flex-wrap gap-1">
-            {acoesDaPessoa({ pessoa, de, ehAdmin }).map(destino => (
-                <button key={destino} type="button" onClick={() => setMudanca({ unidade, pessoa, de, destino, lideres })}
-                    className={`h-7 max-md:h-10 px-2 rounded-md border text-[10px] font-black uppercase ${destino === 'SAIR' ? 'border-rose-200 text-rose-600 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-300' : 'border-blue-200 text-blue-700 hover:bg-blue-50 dark:border-blue-500/30 dark:text-blue-300'}`}>
-                    {destino === 'SAIR' ? tx('Tirar') : tx('Virar {funcao}', { funcao: tx(NOME_FUNCAO[destino]) })}
-                </button>
-            ))}
-            {de !== 'TEMP' && (ehAdmin || !ehAdminOuMentor(pessoa)) && (
-                <button type="button" onClick={() => setMovendo({ unidade, pessoa, de, lideres })}
-                    className="h-7 max-md:h-10 px-2 rounded-md border border-blue-200 text-blue-700 text-[10px] font-black uppercase hover:bg-blue-50 dark:border-blue-500/30 dark:text-blue-300">
-                    {tx('Mover de unidade')}
-                </button>
-            )}
-        </span>
-    );
     const botoesLogin = (l) => (
         <span className="inline-flex flex-wrap gap-1.5 md:justify-end">
             {ehAdmin && String(l.status || 'ATIVO') === 'ATIVO' && (menuSenha === l.email ? (
@@ -304,76 +269,9 @@ const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = 
             {/* LÍDERES POR UNIDADE */}
             {aba === 'lideres' && <PedidosMudanca pedidos={mudancas?.pedidos || []} onAprovar={(pedido) => setMovendo({ pedido })} onMudou={atualizar} />}
             {aba === 'lideres' && (
-                <Caixa>
-                    <Cabecalho colunas="md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.6fr)_minmax(0,1.6fr)_minmax(0,1fr)]" titulos={[tx('Unidade'), tx('Líder'), tx('Aspira'), tx('Temporários')]} />
-                    {contas.lideres.map(({ unidade, lideres }) => {
-                        const temps = contas.tempPorUnidade?.get(unidade) || [];
-                        return (
-                            <Linha key={unidade} colunas="md:grid-cols-[minmax(0,0.8fr)_minmax(0,1.6fr)_minmax(0,1.6fr)_minmax(0,1fr)] md:items-start" destaque={lideres.length || temps.length ? '' : 'bg-amber-50/60 dark:bg-amber-500/5'}>
-                                <span className="text-[14px] font-black uppercase text-slate-800 dark:text-white">{unidade}</span>
-                                {POSTOS_UNIDADE.map(([posto, rotuloPosto]) => {
-                                    const doPosto = lideres.filter(l => postoDe(l) === posto);
-                                    const chave = `${unidade}|${posto}`;
-                                    return (
-                                        <div key={posto} className="space-y-1.5 min-w-0">
-                                            <span className="block md:hidden text-[11px] font-black uppercase tracking-widest text-slate-400">{tx(rotuloPosto)}</span>
-                                            {doPosto.length ? doPosto.map(l => (
-                                                <div key={l.email} className="flex flex-wrap items-center gap-2">
-                                                    <Pessoa l={l} />
-                                                    <EtiquetaPapel role={l.role} posto={l.posto} />
-                                                    {l.telefone && <span className="text-[12px] font-semibold text-slate-500 dark:text-slate-400">{telefoneBonito(l.telefone)}</span>}
-                                                    <span className="text-[12px] font-semibold text-slate-400">{ha(l.ultimo_login)}</span>
-                                                    {botoesFuncao(unidade, l, postoDe(l), lideres)}
-                                                </div>
-                                            )) : <span className={`text-[13px] font-black ${posto === 'TITULAR' ? 'text-amber-700 dark:text-amber-300' : 'text-slate-400'}`}>{posto === 'TITULAR' ? tx('Sem líder') : tx('Sem aspira')}</span>}
-                                            {cadastrando === chave ? (
-                                                <FormCadastrarLider unidade={unidade} posto={posto} atuais={doPosto} colaboradores={colaboradores}
-                                                    onCancelar={() => setCadastrando('')} onFeito={() => { setCadastrando(''); atualizar(); }} />
-                                            ) : (
-                                                <button type="button" onClick={() => setCadastrando(chave)}
-                                                    className="h-8 max-md:h-10 px-2.5 rounded-lg border border-blue-200 text-blue-700 text-[11px] font-black uppercase inline-flex items-center gap-1 hover:bg-blue-50 dark:border-blue-500/30 dark:text-blue-300">
-                                                    <UserPlus className="w-3.5 h-3.5" />{doPosto.length ? tx('Trocar: cadastrar pessoa') : tx('Cadastrar pessoa')}
-                                                </button>
-                                            )}
-                                            {ehAdmin && cadastrando !== chave && (
-                                                <div className="flex gap-2">
-                                                    <select value={escolhaLider[chave] || ''} onChange={e => setEscolhaLider(s => ({ ...s, [chave]: e.target.value }))}
-                                                        className="flex-1 min-w-0 h-9 max-md:h-10 px-2 rounded-lg border border-slate-200 bg-white text-[13px] font-semibold dark:bg-slate-900 dark:border-slate-700 dark:text-white" aria-label={tx('Escolher o {posto} de {unidade}', { unidade, posto: tx(rotuloPosto) })}>
-                                                        <option value="">{doPosto.length ? tx('Trocar por...') : tx('Escolher...')}</option>
-                                                        {candidatosLider.filter(l => papelDe(l) !== 'LIDER' || String(l.unidade || '').toUpperCase() === unidade).map(l => (
-                                                            <option key={l.email} value={l.email}>{l.nome} · {papelDe(l) === 'LIDER' && postoDe(l) === 'ASPIRA' ? tx('Aspira') : tx(PAPEL[papelDe(l)] || l.role)}</option>
-                                                        ))}
-                                                    </select>
-                                                    <button type="button" onClick={() => salvarLider(unidade, posto, doPosto)} className="h-9 max-md:h-10 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-black uppercase tracking-widest">{tx('Salvar')}</button>
-                                                </div>
-                                            )}
-                                        </div>
-                                    );
-                                })}
-                                <div className="space-y-1 min-w-0">
-                                    <span className="block md:hidden text-[11px] font-black uppercase tracking-widest text-slate-400">{tx('Temporários')}</span>
-                                    {temps.length ? temps.map(t => (
-                                        <div key={t.id} className="space-y-1">
-                                        <p className="text-[12px] font-bold text-slate-700 dark:text-slate-200">
-                                            {t.nome}
-                                            <span className={`block text-[11px] font-black ${Number(t.dias_para_vencer) <= 7 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400'}`}>
-                                                {t.tipo === 'MENTOR' ? tx('Mentor') : tx('Líder')} · {tx('até {data}', { data: dataBr(t.vale_ate) })}
-                                            </span>
-                                        </p>
-                                        {t.tipo === 'LIDER' && !lideres.some(l => normalizarEmail(l.email) === normalizarEmail(t.email)) && botoesFuncao(unidade, t, 'TEMP', lideres)}
-                                        </div>
-                                    )) : <span className="text-[12px] font-semibold text-slate-400">—</span>}
-                                    {podeLiberar && (
-                                        <button type="button" onClick={() => { setTempInicial({ unidades: [unidade], chave: Date.now() }); setAba('temporarios'); }}
-                                            className="h-8 max-md:h-10 px-2.5 rounded-lg border border-amber-200 text-amber-700 text-[11px] font-black uppercase inline-flex items-center gap-1 hover:bg-amber-50 dark:border-amber-500/30 dark:text-amber-300">
-                                            <Timer className="w-3.5 h-3.5" />{tx('Cobrir com temporário')}
-                                        </button>
-                                    )}
-                                </div>
-                            </Linha>
-                        );
-                    })}
-                </Caixa>
+                <LideresUnidades lideres={contas.lideres} tempPorUnidade={contas.tempPorUnidade} candidatos={candidatosLider} colaboradores={colaboradores}
+                    ehAdmin={ehAdmin} podeLiberar={podeLiberar} onFuncao={setMudanca} onMover={setMovendo} onFeito={atualizar}
+                    onTemporario={(unidade) => { setTempInicial({ unidades: [unidade], chave: Date.now() }); setAba('temporarios'); }} />
             )}
 
             {movendo && <JanelaMoverUnidade {...movendo} mudancas={mudancas} todas={contas.lideres} ehAdmin={ehAdmin} onFechar={() => setMovendo(null)} onFeito={() => { setMovendo(null); atualizar(); }} />}

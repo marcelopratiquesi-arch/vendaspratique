@@ -4627,4 +4627,12 @@ export default {
     'Pedidos de mudança de unidade': 'Unit change requests',
     'Pedido por {quem} em {data}': 'Requested by {quem} on {data}',
     'Cancelar pedido': 'Cancel request',
+    'Ações de {nome}': 'Actions for {nome}',
+    'Trocar por outra pessoa': 'Replace with someone else',
+    'Adicionar {posto}': 'Add {posto}',
+    'Quem já tem login': 'Who already has a login',
+    'Com temporário': 'With temporary',
+    'Buscar unidade ou pessoa...': 'Search unit or person...',
+    'Sem líder · Adicionar': 'No leader · Add',
+    'Adicionar Aspira': 'Add assistant leader',
 };
