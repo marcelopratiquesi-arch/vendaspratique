@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../../supabaseClient.js';
 import { UserRoundPen, X, Loader2, Save, UserPlus, AlertTriangle, Link, ArrowRightLeft } from 'lucide-react';
-import { normalizarNome, normalizarNumeros, formatarTelefone, validarEmail, validarTelefone, calcularIdade, mascaraCPF } from '../../pages/CadastroGeral/utilsAlunos.js';
+import { normalizarNome, normalizarNumeros, formatarTelefone, validarEmail, validarTelefone, calcularIdade, mascaraCPF, validarCPF } from '../../pages/CadastroGeral/utilsAlunos.js';
+import { cpfMudou, previaCorrecaoCpf, corrigirCpfAluno, resumoDoQueVaiJunto } from '../../pages/Alunos/corrigirCpf.js';
 import { buscarUnidadesDoAluno, moverVinculoAlunos, mesmaUnidade } from '../../pages/Alunos/utils.js';
 import { useI18n } from '../../i18n/I18nContext.jsx'; 
 import { avisar } from '../avisar.js';
@@ -26,6 +27,9 @@ const ModalAluno = ({ isOpen, onClose, alunoInicial, onSaveSuccess, usuarioLogad
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [formData, setFormData] = useState({ id: null, nome: '', cpf: '', matricula: '', telefone: '', email: '', data_nascimento: '' });
     const [idade, setIdade] = useState(null);
+    // Correção de CPF de aluno já cadastrado: { previa, dados } enquanto a confirmação está aberta
+    const [confirmacaoCpf, setConfirmacaoCpf] = useState(null);
+    const [motivoCpf, setMotivoCpf] = useState('');
 
     // REGRA: um vínculo por aluno, na unidade onde ele consome. Editar aluno de outra unidade NÃO cria vínculo:
     // só atualiza os dados pessoais. Para mudar a unidade existe o botão "Transferir para minha unidade".
@@ -60,6 +64,8 @@ const ModalAluno = ({ isOpen, onClose, alunoInicial, onSaveSuccess, usuarioLogad
             setErroEmail('');
             setModoTransferir(false);
             setVinculosAluno([]);
+            setConfirmacaoCpf(null);
+            setMotivoCpf('');
         }
     }, [isOpen, alunoInicial?.id]); // 👈 A mágica está aqui: não dependemos mais da referência do objeto, apenas do ID.
 
@@ -148,7 +154,7 @@ const ModalAluno = ({ isOpen, onClose, alunoInicial, onSaveSuccess, usuarioLogad
             } else {
                 setErroTelefone('');
             }
-        } else if (name === 'cpf' && !formData.id) {
+        } else if (name === 'cpf') {
             setFormData(prev => ({ ...prev, [name]: mascaraCPF(value) }));
         } else if (name === 'email') {
             const rawEmail = value.toLowerCase(); 
@@ -302,6 +308,41 @@ const ModalAluno = ({ isOpen, onClose, alunoInicial, onSaveSuccess, usuarioLogad
         if (!rawEmail) return avisar(tx("O e-mail é obrigatório."));
         if (!validarEmail(rawEmail)) return avisar(t('validation.emailInvalid', {defaultValue: "O formato do e-mail é inválido."}));
 
+        const dados = { cpfLimpo, nomeLimpo, telefoneLimpo, rawEmail, rawMatricula, dataNasc };
+
+        // CPF corrigido num aluno já cadastrado (decisão do dono, 09/12/2026): confere no banco o que vai junto
+        // e abre a confirmação com o motivo. A troca é feita pelo banco antes de gravar o resto.
+        if (formData.id && cpfMudou(alunoInicial?.cpf, cpfLimpo)) {
+            if (!validarCPF(cpfLimpo)) return avisar(tx("O CPF digitado não é válido. Confira os números."), 'erro');
+            setIsSubmitting(true);
+            const r = await previaCorrecaoCpf(formData.id, cpfLimpo);
+            setIsSubmitting(false);
+            if (!r.ok) return avisar(r.erro, 'erro');
+            if (r.jaCorrigido) { await gravar(dados); return; }
+            setMotivoCpf('');
+            setConfirmacaoCpf({ previa: r.previa, dados });
+            return;
+        }
+
+        await gravar(dados);
+    };
+
+    // Confirmação da correção do CPF: o banco troca o CPF (e leva junto vendas, avaliações e CRM), depois grava o resto
+    const confirmarCorrecaoCpf = async () => {
+        if (!confirmacaoCpf) return;
+        if (motivoCpf.trim().length < 3) return avisar(tx("Escreva o motivo da correção do CPF."), 'erro');
+        setIsSubmitting(true);
+        const r = await corrigirCpfAluno(formData.id, confirmacaoCpf.dados.cpfLimpo, motivoCpf);
+        if (!r.ok) { setIsSubmitting(false); return avisar(r.erro, 'erro'); }
+        const { dados } = confirmacaoCpf;
+        setConfirmacaoCpf(null);
+        let aviso = tx("✅ CPF corrigido. Foram junto: {resumo}.", { resumo: resumoDoQueVaiJunto(r.resultado) });
+        if (r.resultado?.contato_crm_pulado) aviso += ' ' + tx("O contato do CRM com o CPF antigo ficou como estava, porque já existe um contato com o CPF novo.");
+        avisar(aviso, 'sucesso');
+        await gravar(dados);
+    };
+
+    const gravar = async ({ cpfLimpo, nomeLimpo, telefoneLimpo, rawEmail, rawMatricula, dataNasc }) => {
         setIsSubmitting(true);
         try {
             // 🔥 PRE-FLIGHT 0: CPF ÚNICO — aluno novo com CPF que já existe ganha um aviso claro (não o erro genérico)
@@ -505,7 +546,12 @@ const ModalAluno = ({ isOpen, onClose, alunoInicial, onSaveSuccess, usuarioLogad
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
                         <div className="sm:col-span-2">
                             <label className={labelClass}>{tx("CPF *")}</label>
-                            <input type="text" name="cpf" value={formData.cpf} onChange={handleChange} disabled={!!formData.id} className={`${inputClassBase} uppercase`} placeholder="000.000.000-00" />
+                            <input type="text" name="cpf" inputMode="numeric" value={formData.cpf} onChange={handleChange} className={`${inputClassBase} uppercase ${formData.id && cpfMudou(alunoInicial?.cpf, formData.cpf) ? 'border-amber-400 bg-amber-50 dark:bg-amber-500/10' : ''}`} placeholder="000.000.000-00" />
+                            {formData.id && cpfMudou(alunoInicial?.cpf, formData.cpf) && (
+                                <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 mt-1.5 ml-1 leading-snug">
+                                    {tx("Correção de CPF: era {antigo}. Ao salvar, as vendas, avaliações e contatos do CRM do CPF antigo vão junto. Vamos pedir o motivo.", { antigo: mascaraCPF(alunoInicial?.cpf || '') })}
+                                </p>
+                            )}
                         </div>
                         
                         <div className="sm:col-span-2">
@@ -595,6 +641,57 @@ const ModalAluno = ({ isOpen, onClose, alunoInicial, onSaveSuccess, usuarioLogad
                 </form>
                 </div>
             </div>
+
+            {/* Confirmação da correção do CPF (motivo obrigatório) */}
+            {confirmacaoCpf && (
+                <div className="fixed inset-0 z-[310] flex items-center justify-center bg-slate-900/60 p-4" role="dialog" aria-modal="true">
+                    <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-[min(460px,100%)] border border-slate-200 dark:border-slate-800 overflow-hidden">
+                        <div className="p-5 border-b border-slate-100 dark:border-slate-800 bg-amber-50 dark:bg-amber-500/10 flex items-start gap-3">
+                            <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+                            <div>
+                                <p className="text-sm font-black uppercase tracking-widest text-amber-800 dark:text-amber-300">{tx("Corrigir o CPF")}</p>
+                                <p className="text-xs font-semibold text-amber-700 dark:text-amber-300 mt-1">{confirmacaoCpf.previa.nome}</p>
+                            </div>
+                        </div>
+                        <div className="p-5 space-y-4">
+                            <div className="flex items-center justify-center gap-3 text-base font-black">
+                                <span className="text-rose-600 dark:text-rose-400 line-through">{mascaraCPF(confirmacaoCpf.previa.cpf_antigo)}</span>
+                                <ArrowRightLeft className="w-4 h-4 text-slate-400" />
+                                <span className="text-emerald-600 dark:text-emerald-400">{mascaraCPF(confirmacaoCpf.previa.cpf_novo)}</span>
+                            </div>
+                            <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 p-3">
+                                <p className="text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">{tx("Vai junto para o CPF novo")}</p>
+                                <p className="text-sm font-bold text-slate-800 dark:text-white mt-1">{resumoDoQueVaiJunto(confirmacaoCpf.previa)}</p>
+                                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-1">{tx("Só o CPF muda. Valor e comissão das vendas continuam iguais.")}</p>
+                                {confirmacaoCpf.previa.contato_crm_ja_existe && confirmacaoCpf.previa.contatos_crm > 0 && (
+                                    <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 mt-1">{tx("Já existe um contato do CRM com o CPF novo: o contato antigo fica como está.")}</p>
+                                )}
+                            </div>
+                            <div>
+                                <label className={labelClass}>{tx("Motivo da correção *")}</label>
+                                <input
+                                    type="text"
+                                    autoFocus
+                                    value={motivoCpf}
+                                    onChange={e => setMotivoCpf(e.target.value)}
+                                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); confirmarCorrecaoCpf(); } if (e.key === 'Escape') setConfirmacaoCpf(null); }}
+                                    className={inputClassBase}
+                                    placeholder={tx("Ex.: digitaram o CPF errado no cadastro")}
+                                    maxLength={200}
+                                />
+                                <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400 mt-1">{tx("Fica registrado com o seu nome, a data e o motivo.")}</p>
+                            </div>
+                        </div>
+                        <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+                            <button type="button" onClick={() => setConfirmacaoCpf(null)} disabled={isSubmitting} className="h-11 sm:h-auto px-5 py-2.5 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/40 rounded-xl text-sm font-semibold transition-colors">{tx("Voltar")}</button>
+                            <button type="button" onClick={confirmarCorrecaoCpf} disabled={isSubmitting || motivoCpf.trim().length < 3} className="h-11 sm:h-auto px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-bold shadow-sm transition-colors flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed">
+                                {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                                {tx("Corrigir CPF e salvar")}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
         </CamadaDoApp>
     );
