@@ -75,6 +75,22 @@ igual('Nutri de outro mês não junta', nomePlanoResumo(resumoPlanoTecace([
 igual('estornado não conta', resumoPlanoTecace([{ ...doA[0], status: 'ESTORNADO' }]), null);
 igual('última parcela', resumoPlanoTecace(pagamentos.filter(p => p.cpf === CPF_B), '2026-12-10').ultimaParcela, true);
 
+// ---------- revisão 360 (10/12/2026) ----------
+const pg = (data, plano, parcela, valor, parcelas = 12) => ({ data, hora: '', status: 'PAGO', plano, parcela, parcelas, valor });
+igual('Nutri do mês passado NÃO junta com o plano deste mês', nomePlanoResumo(resumoPlanoTecace([
+    pg('2026-12-10', 'PLUS SLIM', 6, 138.22), pg('2026-11-10', 'PLUS SLIM', 5, 138.22), pg('2026-11-10', 'NUTRI', 5, 19.9),
+], '2026-12-10')), 'PLUS SLIM');
+igual('Nutri pago 3 dias depois do plano junta', nomePlanoResumo(resumoPlanoTecace([
+    pg('2026-12-13', 'NUTRI', 5, 19.9), pg('2026-12-10', 'PLUS SLIM', 5, 138.22),
+], '2026-12-13')), 'PLUS SLIM + NUTRI');
+const avista = resumoPlanoTecace([pg('2026-09-01', 'PLUS ANUAL', 1, 1200, 1)], '2026-12-10');
+igual('pago à vista há 100 dias não fica "sem pagamento"', [avista.semPagamento, avista.parcelaUnica], [false, true]);
+igual('parcelado sem pagar há 40 dias fica "sem pagamento"', resumoPlanoTecace([pg('2026-10-31', 'PLUS SLIM', 3, 138.22)], '2026-12-10').semPagamento, true);
+const serial = lerFaturamento([CAB, lin('46366.55', CPF_A, 'FULANA DE TESTE', 5, '138.22', 'PLUS SLIM')].join('\n')).pagamentos[0];
+igual('data do Excel como número: dia e hora', [serial.data, serial.hora], ['2026-12-10', '13:12']);
+const ssn = lerFaturamento([CAB, lin('10/12/2026 10:00', '123-45-6789', 'JOHN TEST', 1, '100', 'PLUS SLIM')].join('\n')).pagamentos[0];
+igual('SSN dos EUA não vira CPF', ssn.cpf, 'US123456789');
+
 // ---------- planilha → linhas da importação ----------
 const { texto: lista, alunos } = alunosDoFaturamento(pagamentos, '2026-12-10');
 const linhas = parseSmartPaste(lista);

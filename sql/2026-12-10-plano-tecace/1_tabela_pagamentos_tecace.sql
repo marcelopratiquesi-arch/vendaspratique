@@ -25,9 +25,10 @@ create table if not exists public.alunos_pagamentos_tecace (
   importado_por text default lower(auth.jwt() ->> 'email')
 );
 
--- Importar a mesma planilha duas vezes não repete o pagamento
+-- Importar a mesma planilha duas vezes não repete o pagamento. A hora fica de fora da trava:
+-- colando do Excel ou escolhendo o arquivo, a hora pode vir diferente (revisão 360 de 10/12/2026).
 create unique index if not exists alunos_pagamentos_tecace_unico
-  on public.alunos_pagamentos_tecace (cpf, data, hora, plano, parcela, valor_pago);
+  on public.alunos_pagamentos_tecace (cpf, data, plano, parcela, valor_pago);
 create index if not exists alunos_pagamentos_tecace_cpf_idx on public.alunos_pagamentos_tecace (cpf);
 create index if not exists alunos_pagamentos_tecace_unidade_idx on public.alunos_pagamentos_tecace (unidade, data);
 

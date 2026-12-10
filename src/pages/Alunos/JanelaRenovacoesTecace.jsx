@@ -27,10 +27,11 @@ const JanelaRenovacoesTecace = ({ unidade, unidadesPermitidas = [], onFechar }) 
 
     useEffect(() => {
         let vivo = true;
-        buscarResumosDaUnidade(unidade || '', (n) => { if (vivo) setLidos(n); })
+        buscarResumosDaUnidade(unidade || '', (n) => { if (vivo) setLidos(n); }, unidadesPermitidas)
             .then(r => { if (vivo) setEstado({ carregando: false, alunos: r.alunos, faltaSql: r.faltaSql, erro: '' }); })
             .catch(err => { if (vivo) setEstado({ carregando: false, alunos: [], faltaSql: false, erro: err?.message || String(err) }); });
         return () => { vivo = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [unidade]);
 
     // Visão "Todas": só as unidades que a pessoa enxerga (Mentor = as dele)
@@ -42,7 +43,7 @@ const JanelaRenovacoesTecace = ({ unidade, unidadesPermitidas = [], onFechar }) 
             .filter(a => a.resumo.ativoPeloPagamento && a.resumo.diasParaRenovar != null && a.resumo.diasParaRenovar <= DIAS_RENOVA_EM_BREVE)
             .sort((a, b) => a.resumo.diasParaRenovar - b.resumo.diasParaRenovar),
         PAROU: daPessoa
-            .filter(a => !a.resumo.ativoPeloPagamento)
+            .filter(a => a.resumo.semPagamento)
             .sort((a, b) => a.resumo.diasSemPagar - b.resumo.diasSemPagar),
     }), [daPessoa]);
     const lista = grupos[aba];

@@ -12,7 +12,7 @@ import { tx, localeAtual } from '../../i18n/traduzir.js';
 export const EtiquetaPlanoTecace = ({ resumo, compacta = false }) => {
     if (!resumo) return <span className="text-[13px] font-medium text-slate-300 dark:text-slate-600" title={tx("Sem pagamento importado do Tecace (Smart Paste com a planilha de Faturamento)")}>—</span>;
     const grupo = GRUPOS_TECACE[resumo.grupo] || GRUPOS_TECACE.OUTROS;
-    const parou = !resumo.ativoPeloPagamento;
+    const parou = resumo.semPagamento;
     const detalhe = [
         resumo.parcelas > 1 ? tx("parcela {p} de {n}", { p: resumo.parcela, n: resumo.parcelas }) : tx("parcela única"),
         dinheiro(resumo.valorTotal),

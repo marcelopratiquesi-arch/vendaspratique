@@ -1,8 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { FileText, X, Loader2, Save, ClipboardPaste, Info, AlertTriangle, ArrowRightLeft, Wrench, FileSpreadsheet, Receipt } from 'lucide-react';
-import { parseSmartPaste, mascaraCPF } from '../CadastroGeral/utilsAlunos.js';
+import { parseSmartPaste, mascaraCPF, separarUnidadePlanilha } from '../CadastroGeral/utilsAlunos.js';
 import JanelaCorrigirImportacao from './JanelaCorrigirImportacao.jsx';
-import { SITUACAO, SITUACOES_COM_CONFIRMACAO, SITUACOES_ERRO, SITUACOES_CORRIGIVEIS, linhaComDocumento, linhaSemCampo, linhaComCampo, auditarImportacao, aplicarImportacao, linhaVaiGravar, unidadesDaPlanilha, lembrarUnidades, statusEhAtivo } from '../CadastroGeral/importacaoAlunos.js';
+import { SITUACAO, SITUACOES_COM_CONFIRMACAO, SITUACOES_ERRO, SITUACOES_CORRIGIVEIS, linhaComDocumento, linhaSemCampo, linhaComCampo, auditarImportacao, aplicarImportacao, linhaVaiGravar, unidadesDaPlanilha, lembrarUnidades, statusEhAtivo, chaveUnidadePlanilha, normUni } from '../CadastroGeral/importacaoAlunos.js';
 import { avisar } from '../../components/avisar.js';
 import { xlsxParaTexto } from '../FechamentoCaixa/tecace/lerXlsx.js';
 import { ehPlanilhaFaturamento, lerFaturamento, alunosDoFaturamento, linhaPagamentoParaGravar, nomePlanoResumo, mesCurto, GRUPOS_TECACE, DIAS_ATIVO_PAGAMENTO } from './faturamentoTecace.js';
@@ -186,13 +186,26 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou, po
             // Faturamento: guarda os pagamentos de quem foi gravado (nunca vira venda nem comissão)
             if (faturamento) {
                 const naoGravados = new Set(falhas.map(f => f.cpf));
-                const linhasPagamento = previewData
-                    .filter(p => linhaVaiGravar(p, camposNovos) && p.tecace && !naoGravados.has(p.cpf))
-                    .flatMap(p => p.tecace.pagamentos.map(pg => linhaPagamentoParaGravar(pg, p.cpf, p.destino)));
+                const entram = (p) => linhaVaiGravar(p, camposNovos) && p.tecace && !naoGravados.has(p.cpf);
+                // Cada pagamento fica na unidade onde foi pago (ligada à unidade do sistema); sem ligação ou
+                // sem acesso àquela unidade, fica na unidade do aluno (revisão 360 de 10/12/2026)
+                const destinoPorChave = Object.fromEntries(mapaUnidades.filter(u => u.destino).map(u => [u.chave, u.destino]));
+                const unidadeDoPagamento = (pg, padrao) => {
+                    const sep = separarUnidadePlanilha(pg.unidade_tecace);
+                    const destino = sep.nome ? destinoPorChave[chaveUnidadePlanilha({ unidade_codigo: sep.codigo, unidade_planilha: sep.nome })] : '';
+                    const permitida = destino && unidadesPermitidas.find(u => normUni(u) === normUni(destino));
+                    return permitida ? String(permitida).toUpperCase().trim() : padrao;
+                };
+                const linhasPagamento = previewData.filter(entram)
+                    .flatMap(p => p.tecace.pagamentos.map(pg => linhaPagamentoParaGravar(pg, p.cpf, unidadeDoPagamento(pg, p.destino))));
+                const deFora = previewData.filter(p => p.tecace && !entram(p)).reduce((n, p) => n + p.tecace.pagamentos.length, 0);
                 const r = await gravarPagamentosTecace(linhasPagamento);
                 if (r.faltaSql) avisar(tx('O cadastro foi atualizado, mas o plano do Tecace NÃO foi guardado: falta rodar o SQL 2026-12-10-plano-tecace no banco.'), 'atencao');
                 else if (r.erro) avisar(tx('O cadastro foi atualizado, mas os pagamentos do Tecace não foram guardados: {erro}', { erro: r.erro }), 'erro');
-                else avisar(tx('Plano do Tecace guardado: {qtd} pagamentos.', { qtd: linhasPagamento.length }), 'sucesso');
+                else avisar([
+                    tx('Plano do Tecace: {novos} pagamentos novos guardados, {repetidos} já estavam no sistema.', { novos: r.gravados, repetidos: linhasPagamento.length - r.gravados }),
+                    deFora ? tx('{qtd} pagamentos ficaram de fora porque o aluno não foi importado (outra unidade, transferência não confirmada ou erro).', { qtd: deFora }) : '',
+                ].filter(Boolean).join(' '), deFora ? 'atencao' : 'sucesso');
             }
             onImportou?.();
             if (falhas.length > 0) {

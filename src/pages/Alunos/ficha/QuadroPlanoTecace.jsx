@@ -42,7 +42,7 @@ const QuadroPlanoTecace = ({ cpf }) => {
     const itens = resumo ? [
         { rotulo: tx("Parcela"), valor: resumo.parcelas > 1 ? tx("{p} de {n}", { p: resumo.parcela, n: resumo.parcelas }) : tx("única") },
         { rotulo: tx("Mensalidade"), valor: dinheiro(resumo.valorTotal) },
-        { rotulo: tx("Último pagamento"), valor: dataCurta(resumo.ultimoPagamento), alerta: !resumo.ativoPeloPagamento },
+        { rotulo: tx("Último pagamento"), valor: dataCurta(resumo.ultimoPagamento), alerta: resumo.semPagamento },
         { rotulo: tx("Renova por volta de"), valor: resumo.renovaEm ? dataCurta(resumo.renovaEm) : '—', aviso: resumo.ultimaParcela },
         { rotulo: tx("Pagamento"), valor: resumo.forma || '—' },
     ] : [];
@@ -53,7 +53,7 @@ const QuadroPlanoTecace = ({ cpf }) => {
                 <Receipt className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                 <h4 className="text-[11px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">{tx("Plano no Tecace")}</h4>
                 {resumo && <span className={`px-2 py-0.5 rounded border text-[10px] font-black uppercase tracking-widest ${grupo.cor}`}>{nomePlanoResumo(resumo)}</span>}
-                {resumo && !resumo.ativoPeloPagamento && <span className="px-2 py-0.5 rounded border text-[10px] font-black uppercase tracking-widest bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/30">{tx("sem pagamento há {dias} dias", { dias: resumo.diasSemPagar })}</span>}
+                {resumo?.semPagamento && <span className="px-2 py-0.5 rounded border text-[10px] font-black uppercase tracking-widest bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/30">{tx("sem pagamento há {dias} dias", { dias: resumo.diasSemPagar })}</span>}
                 {resumo?.ultimaParcela && resumo.ativoPeloPagamento && <span className="px-2 py-0.5 rounded border text-[10px] font-black uppercase tracking-widest bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/30">{tx("última parcela")}</span>}
             </div>
             {resumo && (

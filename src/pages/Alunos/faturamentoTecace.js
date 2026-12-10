@@ -10,9 +10,11 @@
 // Só regras (sem tela e sem banco): teste em scripts/teste-faturamento-tecace.mjs
 // ==========================================
 import { normalizar, cpfLimpo, lerValor, lerData, diasEntre } from '../FechamentoCaixa/tecace/cruzarTecace.js';
+import { reconhecerDocumentoTecace } from '../../components/documento.js';
 
 export const DIAS_ATIVO_PAGAMENTO = 35;   // pagou há até 35 dias = aluno ativo (decisão 3-A)
-export const DIAS_MESMO_CICLO = 40;       // pagamentos até 40 dias antes do último = mesmo mês do contrato (plano + Nutri)
+export const DIAS_MESMO_CICLO = 40;       // pagamentos até 40 dias antes do último = mesmo mês do contrato
+export const DIAS_NUTRI_JUNTO = 10;       // Nutri só junta com o plano se foi pago até 10 dias antes/depois DELE (360 de 10/12: senão o Nutri do mês passado aparecia)
 export const DIAS_RENOVA_EM_BREVE = 30;   // "renova nos próximos 30 dias"
 
 // ---------- reconhecer a planilha ----------
@@ -53,8 +55,18 @@ const acharColunas = (cab) => {
     return achou;
 };
 
-// "10/12/2026 13:08" → "13:08"
-const lerHora = (s) => (String(s ?? '').match(/\b(\d{1,2}):(\d{2})/) || []).slice(1, 3).map(x => x.padStart(2, '0')).join(':');
+// "10/12/2026 13:08" → "13:08". Data do Excel como número ("46366.55"): a hora é a parte depois do ponto
+// (360 de 10/12: sem isso, colar e escolher o arquivo davam horas diferentes para o mesmo pagamento).
+const lerHora = (s) => {
+    const t = String(s ?? '').trim();
+    const m = t.match(/\b(\d{1,2}):(\d{2})/);
+    if (m) return `${m[1].padStart(2, '0')}:${m[2]}`;
+    if (/^\d{5}\.\d+$/.test(t)) {
+        const minutos = Math.round((Number(t) % 1) * 1440) % 1440;
+        return `${String(Math.floor(minutos / 60)).padStart(2, '0')}:${String(minutos % 60).padStart(2, '0')}`;
+    }
+    return '';
+};
 
 // Forma de pagamento sem acento ("CARTÃO DE CRÉDITO" → "CARTAO DE CREDITO"); o número do cartão NUNCA é lido
 const lerForma = (s) => normalizar(s) || '';
@@ -77,7 +89,8 @@ export const lerFaturamento = (texto) => {
         const c = celulas[i];
         const data = lerData(pega(c, 'data'));
         const plano = pega(c, 'plano').replace(/\s+/g, ' ').toUpperCase();
-        const cpf = cpfLimpo(pega(c, 'cpf'));
+        // Documento americano 000-00-0000 (SSN) antes do conserto do zero do CPF (mesma regra do Smart Paste)
+        const cpf = reconhecerDocumentoTecace(pega(c, 'cpf')) || cpfLimpo(pega(c, 'cpf'));
         const nome = pega(c, 'aluno');
         if (!data || !plano || (!cpf && !nome)) continue;
         pagamentos.push({
@@ -154,8 +167,10 @@ export const resumoPlanoTecace = (pagamentos = [], hoje = new Date().toISOString
     const ultimaData = pagos[0].data;
     const doCiclo = pagos.filter(p => diasEntre(ultimaData, p.data) <= DIAS_MESMO_CICLO);
     const principal = doCiclo.find(p => !ehSoNutriTecace(p.plano)) || doCiclo[0];
-    const nutri = doCiclo.find(p => p !== principal && ehSoNutriTecace(p.plano)) || null;
+    const nutri = doCiclo.find(p => p !== principal && ehSoNutriTecace(p.plano) && Math.abs(diasEntre(principal.data, p.data)) <= DIAS_NUTRI_JUNTO) || null;
     const diasSemPagar = diasEntre(hoje, ultimaData);
+    // Pago de uma vez (parcela única, ex.: anual à vista): não dá para dizer que "parou de pagar" (360 de 10/12)
+    const parcelaUnica = !(principal.parcelas > 1);
     const renova = dataRenovacao(principal.data, principal.parcela, principal.parcelas);
     return {
         plano: principal.plano,
@@ -171,6 +186,8 @@ export const resumoPlanoTecace = (pagamentos = [], hoje = new Date().toISOString
         ultimoPagamento: ultimaData,
         diasSemPagar,
         ativoPeloPagamento: diasSemPagar <= DIAS_ATIVO_PAGAMENTO,
+        parcelaUnica,
+        semPagamento: !parcelaUnica && diasSemPagar > DIAS_ATIVO_PAGAMENTO,
         ultimaParcela: principal.parcelas > 1 && principal.parcela >= principal.parcelas,
         renovaEm: renova,
         diasParaRenovar: renova ? diasEntre(renova, hoje) : null,

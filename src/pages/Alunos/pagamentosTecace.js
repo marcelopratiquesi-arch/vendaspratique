@@ -27,18 +27,19 @@ const hojeIso = () => {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-/** Grava os pagamentos (repetidos são ignorados pelo banco). Devolve { gravados, faltaSql, erro }. */
+/** Grava os pagamentos (repetidos são ignorados pelo banco). Devolve { gravados (só os novos), faltaSql, erro }. */
 export const gravarPagamentosTecace = async (linhas = []) => {
     let gravados = 0;
     for (let i = 0; i < linhas.length; i += 500) {
         const lote = linhas.slice(i, i + 500);
-        const { error } = await supabase.from(TABELA)
-            .upsert(lote, { onConflict: 'cpf,data,hora,plano,parcela,valor_pago', ignoreDuplicates: true });
+        const { data, error } = await supabase.from(TABELA)
+            .upsert(lote, { onConflict: 'cpf,data,plano,parcela,valor_pago', ignoreDuplicates: true })
+            .select('id');
         if (error) {
             if (ehFaltaTabela(error)) return { gravados, faltaSql: true, erro: null };
             return { gravados, faltaSql: false, erro: error.message || String(error) };
         }
-        gravados += lote.length;
+        gravados += (data || []).length; // o banco devolve só os que entraram agora (repetidos não contam)
     }
     return { gravados, faltaSql: false, erro: null };
 };
@@ -93,13 +94,15 @@ export const buscarPagamentosDoAluno = async (cpf) => {
  * Resumo do plano de cada aluno de uma unidade (ou de todas: unidade vazia), para a janela de renovações.
  * Lê só os últimos 120 dias (basta para saber o último pagamento de quem renova ou parou de pagar).
  */
-export const buscarResumosDaUnidade = async (unidade, onProgresso) => {
+export const buscarResumosDaUnidade = async (unidade, onProgresso, unidadesPermitidas = []) => {
     const brutos = new Map();
     const nomes = new Map();
     const desde = desdeIso(120);
     for (let de = 0; ; de += 1000) {
         let q = supabase.from(TABELA).select(COLUNAS).gte('data', desde).order('id', { ascending: true }).range(de, de + 999);
         if (unidade) q = q.eq('unidade', unidade);
+        // "Todas": só as unidades que a pessoa enxerga (Mentor = as dele), para não baixar a rede inteira (360 de 10/12)
+        else if (unidadesPermitidas.length) q = q.in('unidade', unidadesPermitidas.map(u => String(u).toUpperCase().trim()));
         const { data, error } = await q;
         if (error) {
             if (ehFaltaTabela(error)) return { alunos: [], faltaSql: true };
