@@ -4,6 +4,7 @@ import { Building2, IdCard, Calendar, User, Phone, Mail, MessageCircle, Clock, E
 import { formatarTelefone, formatarDataBR, limparApenasDigitos } from '../utils.js';
 import CopyButton from './CopyButton.jsx';
 import { tx, localeAtual } from '../../../i18n/traduzir.js';
+import { ehDocumentoEstrangeiro, documentoParaMostrar, rotuloDocumento, ehTelefoneInternacional } from '../../../components/documento.js';
 
 const TabDados = ({ aluno, onEditar, temVisaoGlobal }) => {
     const [cpfReal, setCpfReal] = useState(aluno.cpf || '');
@@ -59,10 +60,10 @@ const TabDados = ({ aluno, onEditar, temVisaoGlobal }) => {
     };
 
     const telefoneLimpo = limparApenasDigitos(telefoneReal);
-    const linkWhatsApp = telefoneLimpo ? `https://wa.me/55${telefoneLimpo}` : null;
+    const linkWhatsApp = telefoneLimpo ? `https://wa.me/${ehTelefoneInternacional(telefoneReal) ? '' : '55'}${telefoneLimpo}` : null;
     
     const cpfLimpo = limparApenasDigitos(cpfReal);
-    const cpfCompletoExibicao = cpfLimpo.length === 11 
+    const cpfCompletoExibicao = ehDocumentoEstrangeiro(cpfReal) ? documentoParaMostrar(cpfReal) : cpfLimpo.length === 11 
         ? cpfLimpo.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4") 
         : (cpfReal || 'S/ CPF');
 
@@ -92,7 +93,7 @@ const TabDados = ({ aluno, onEditar, temVisaoGlobal }) => {
                     <div className={nestedContainer}>
                         <div className={`${rowClass} ${rowBorder}`}>
                             <div className={labelContainer}>
-                                <IdCard className="w-3.5 h-3.5" /> <span className={labelText}>CPF</span>
+                                <IdCard className="w-3.5 h-3.5" /> <span className={labelText}>{tx(rotuloDocumento(cpfReal))}</span>
                             </div>
                             <div className={valueContainer}>
                                 <span className={valueText}>{cpfCompletoExibicao}</span>

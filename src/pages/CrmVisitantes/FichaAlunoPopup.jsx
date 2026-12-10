@@ -6,7 +6,7 @@ import FichaAluno from '../Alunos/ficha/index.jsx';
 import ModalAluno from '../../components/Modals/ModalAluno.jsx';
 import { anexarUnidades } from '../Alunos/utils.js';
 import { mascaraCPF } from '../CadastroGeral/utilsAlunos.js';
-import { apenasDigitos } from './utils';
+import { chaveCpf, cpfCompleto } from './utils';
 import { tx } from '../../i18n/traduzir.js';
 
 // ==========================================
@@ -21,7 +21,7 @@ const FichaAlunoPopup = ({ contato, usuarioLogado, onFechar, rotuloVoltar = "Vol
     const [naoEncontrado, setNaoEncontrado] = useState(false);
     const [editando, setEditando] = useState(false);
 
-    const cpf = apenasDigitos(contato?.cpf);
+    const cpf = chaveCpf(contato?.cpf);
     const alunoId = contato?.aluno_id || null;
 
     useEffect(() => {
@@ -30,7 +30,7 @@ const FichaAlunoPopup = ({ contato, usuarioLogado, onFechar, rotuloVoltar = "Vol
             setCarregando(true);
             setNaoEncontrado(false);
             // Pelo código do aluno (aniversário, migração) ou pelo CPF do contato
-            if (!alunoId && cpf.length !== 11) { setNaoEncontrado(true); setCarregando(false); return; }
+            if (!alunoId && !cpfCompleto(cpf)) { setNaoEncontrado(true); setCarregando(false); return; }
             const consulta = supabase.from('alunos').select('*');
             const { data, error } = await (alunoId
                 ? consulta.eq('id', alunoId).limit(1)
@@ -73,7 +73,7 @@ const FichaAlunoPopup = ({ contato, usuarioLogado, onFechar, rotuloVoltar = "Vol
                         </div>
                         <p className="text-sm font-black text-slate-800 dark:text-white uppercase">{contato?.nome}</p>
                         <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-2">
-                            {alunoId || cpf.length === 11
+                            {alunoId || cpfCompleto(cpf)
                                 ? tx("Este contato ainda não tem cadastro de aluno.")
                                 : tx("Este contato não tem CPF completo, então não dá para achar o cadastro de aluno.")}
                         </p>

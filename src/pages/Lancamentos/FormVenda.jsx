@@ -1,7 +1,9 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { supabase } from '../../supabaseClient.js';
 import { safeNumber, formatMoney, getLocalDateISO } from './utils.js';
-import { mascaraCPF, validarCPF } from '../CadastroGeral/utilsAlunos.js';
+import { validarCPF } from '../CadastroGeral/utilsAlunos.js';
+import { chaveDocumento, documentoCompleto, paisDoDocumento, numeroDoDocumento, mascararNumeroDocumento, dadosDoPais } from '../../components/documento.js';
+import BotoesPaisDocumento from '../../components/BotoesPaisDocumento.jsx';
 import ModalAluno from '../../components/Modals/ModalAluno.jsx';
 import EtiquetasUnidade from '../../components/EtiquetasUnidade.jsx';
 import { buscarUnidadesDoAluno, moverVinculoAlunos, mesmaUnidade, pendenciasCadastroAluno } from '../Alunos/utils.js';
@@ -18,7 +20,10 @@ import { avaliarItens } from './planoRepetido.js';
 import { buscarPlanosDoAluno, gravarMotivoRepeticao } from './comprasDePlanoDoAluno.js';
 import { FaixaPlanoRepetido, JanelaMotivoRepeticao } from './AvisoPlanoRepetido.jsx';
 
-const apenasDigitos = (valor) => String(valor || '').replace(/\D/g, '');
+// Documento do aluno como fica no banco: CPF só com números; de fora com a sigla do país (10/12/2026)
+const apenasDigitos = (valor) => chaveDocumento(valor);
+// Número do documento para a caixa de busca (sem a sigla)
+const numeroNaCaixa = (doc) => mascararNumeroDocumento(paisDoDocumento(doc), numeroDoDocumento(doc));
 
 const FormVenda = ({ 
     usuarioLogado, unidades, onAddMultiple, planos, produtos, servicos, 
@@ -41,6 +46,11 @@ const FormVenda = ({
 
     const [cpfBusca, setCpfBusca] = useState('');
     const [cpfErro, setCpfErro] = useState(false);
+    // País do documento (decisão do dono, 10/12/2026): Brasil = CPF (padrão); EUA, Argentina, Outro país
+    const [paisDoc, setPaisDoc] = useState('BR');
+    const dadosPaisDoc = dadosDoPais(paisDoc);
+    const chaveBusca = chaveDocumento(cpfBusca, paisDoc);
+    const buscaCompleta = paisDoc === 'BR' ? cpfBusca.length === 14 : documentoCompleto(chaveBusca);
     const [buscandoCpf, setBuscandoCpf] = useState(false);
     const [alunoEncontrado, setAlunoEncontrado] = useState(null); 
     const [statusCpf, setStatusCpf] = useState(null); 
@@ -61,7 +71,8 @@ const FormVenda = ({
     useEffect(() => {
         if (alunoPreSelecionado) {
             cpfAtualRef.current = apenasDigitos(alunoPreSelecionado.cpf);
-            setCpfBusca(mascaraCPF(alunoPreSelecionado.cpf));
+            setPaisDoc(paisDoDocumento(alunoPreSelecionado.cpf));
+            setCpfBusca(numeroNaCaixa(alunoPreSelecionado.cpf));
             setAlunoEncontrado(alunoPreSelecionado);
             setStatusCpf('encontrado');
             setCpfErro(false);
@@ -93,7 +104,7 @@ const FormVenda = ({
     const [confirmarRepeticao, setConfirmarRepeticao] = useState(null);
     const cpfDoAluno = apenasDigitos(alunoEncontrado?.cpf);
     useEffect(() => {
-        if (cpfDoAluno.length !== 11) return undefined;
+        if (!documentoCompleto(cpfDoAluno)) return undefined;
         let ativo = true;
         buscarPlanosDoAluno(cpfDoAluno).then(linhas => { if (ativo) setComprasDoAluno({ cpf: cpfDoAluno, linhas: linhas || [] }); });
         return () => { ativo = false; };
@@ -111,7 +122,7 @@ const FormVenda = ({
     const produtosAtivos = produtos.filter(p => p.ativo !== false);
     const servicosAtivos = servicos.filter(s => s.ativo !== false);
 
-    const cpfConfere = Boolean(alunoEncontrado) && apenasDigitos(alunoEncontrado.cpf) === apenasDigitos(cpfBusca);
+    const cpfConfere = Boolean(alunoEncontrado) && apenasDigitos(alunoEncontrado.cpf) === chaveBusca;
     // Decisão do dono: venda só com cadastro completo (telefone, e-mail, nascimento...)
     const pendenciasCadastro = cpfConfere ? pendenciasCadastroAluno(alunoEncontrado) : [];
     const vendaLiberada = cpfConfere && pendenciasCadastro.length === 0;
@@ -120,7 +131,8 @@ const FormVenda = ({
         setBuscandoCpf(true);
         setStatusCpf(null);
         try {
-            const cpfFormatado = mascaraCPF(cpfLimpo);
+            // CPF antigo pode estar gravado com pontos; documento de fora é sempre com a sigla
+            const cpfFormatado = paisDoDocumento(cpfLimpo) === 'BR' ? mascararNumeroDocumento('BR', cpfLimpo) : cpfLimpo;
             const { data, error } = await supabase
                 .from('alunos')
                 .select('*')
@@ -151,8 +163,20 @@ const FormVenda = ({
         }
     };
 
-    const handleCpfChange = (e) => {
-        const masked = mascaraCPF(e.target.value);
+    const handleCpfChange = (e) => buscarDocumento(e.target.value, paisDoc);
+
+    // Trocar o país apaga o que foi digitado (o formato muda) e procura de novo
+    const trocarPaisDoc = (p) => {
+        if (p === paisDoc) return;
+        setPaisDoc(p);
+        buscarDocumento('', p);
+    };
+
+    const buscarDocumento = (digitado, pais) => {
+        const masked = mascararNumeroDocumento(pais, digitado);
+        const chave = chaveDocumento(masked, pais);
+        // CPF: 14 com a máscara. EUA: 9 números. Argentina e passaporte: quando o formato já vale.
+        const completo = pais === 'BR' ? masked.length === 14 : pais === 'US' ? chave.length === 11 : documentoCompleto(chave);
         setCpfBusca(masked);
         setAlunoEncontrado(null); 
         setStatusCpf(null);
@@ -161,12 +185,12 @@ const FormVenda = ({
         
         if (debounceRef.current) clearTimeout(debounceRef.current);
 
-        if (masked.length === 14) {
-            if (!validarCPF(masked)) {
+        if (completo) {
+            if (!validarCPF(chave)) {
                 setCpfErro(true);
             } else {
                 setCpfErro(false);
-                const limpo = masked.replace(/\D/g, '');
+                const limpo = chave;
                 cpfAtualRef.current = limpo;
                 debounceRef.current = setTimeout(() => buscarAlunoPorCpf(limpo), 500);
             }
@@ -178,7 +202,8 @@ const FormVenda = ({
     const handleSaveAlunoSuccess = (alunoAtualizado) => {
         cpfAtualRef.current = apenasDigitos(alunoAtualizado.cpf);
         setAlunoEncontrado(alunoAtualizado);
-        setCpfBusca(mascaraCPF(alunoAtualizado.cpf)); 
+        setPaisDoc(paisDoDocumento(alunoAtualizado.cpf));
+        setCpfBusca(numeroNaCaixa(alunoAtualizado.cpf)); 
         setStatusCpf('encontrado');
     };
 
@@ -265,7 +290,7 @@ const FormVenda = ({
                     data: formData.data, 
                     matricula: alunoEncontrado.matricula || '', 
                     nome_aluno: alunoEncontrado.nome.toUpperCase(),
-                    cpf: alunoEncontrado.cpf.replace(/\D/g, ''),
+                    cpf: apenasDigitos(alunoEncontrado.cpf),
                     produto: item.nomeItem, 
                     vendedor: item.vendedor.toUpperCase(), 
                     valor: valorPuro, 
@@ -415,9 +440,9 @@ const FormVenda = ({
     const [dadosDoCrm, setDadosDoCrm] = useState(null);
     const abrirCadastro = async (mensagem) => {
         if (!formData.unidade) return avisar(mensagem);
-        const cpfDig = String(cpfBusca || '').replace(/\D/g, '');
+        const cpfDig = chaveBusca;
         setDadosDoCrm(null);
-        if (!alunoEncontrado && cpfDig.length === 11) {
+        if (!alunoEncontrado && documentoCompleto(cpfDig)) {
             try {
                 const { data } = await supabase.from('leads').select('*').eq('cpf', cpfDig).limit(1);
                 const l = data?.[0];
@@ -432,7 +457,7 @@ const FormVenda = ({
             <ModalAluno
                 isOpen={modalAlunoAberto}
                 onClose={() => setModalAlunoAberto(false)}
-                alunoInicial={alunoEncontrado || { cpf: cpfBusca, ...(dadosDoCrm || {}) }}
+                alunoInicial={alunoEncontrado || { cpf: chaveBusca, ...(dadosDoCrm || {}) }}
                 onSaveSuccess={handleSaveAlunoSuccess}
                 usuarioLogado={usuarioLogado}
                 unidadeDestino={formData.unidade}
@@ -468,15 +493,18 @@ const FormVenda = ({
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div>
-                            <label htmlFor="venda-cpf" className={rotulo}>{tx('CPF do cliente')} *</label>
+                            <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                                <label htmlFor="venda-cpf" className={`${rotulo} !mb-0`}>{paisDoc === 'BR' ? tx('CPF do cliente') : tx('{doc} do cliente', { doc: tx(dadosPaisDoc.rotulo) })} *</label>
+                                <BotoesPaisDocumento pais={paisDoc} onChange={trocarPaisDoc} />
+                            </div>
                             <div className="relative">
-                                <input id="venda-cpf" type="text" inputMode="numeric" value={cpfBusca} onChange={handleCpfChange} maxLength="14" placeholder="000.000.000-00"
+                                <input id="venda-cpf" type="text" inputMode={paisDoc === 'PP' ? 'text' : 'numeric'} value={cpfBusca} onChange={handleCpfChange} maxLength="14" placeholder={dadosPaisDoc.exemplo}
                                     className={`${campoBase} pr-10 tabular-nums ${cpfErro ? '!border-rose-400 !bg-rose-50 dark:!bg-rose-500/10' : cpfConfere ? '!border-2 !border-[#0E9F6E]' : ''}`} />
                                 {buscandoCpf && <Loader2 className="w-4 h-4 text-[#1D4FD8] animate-spin absolute right-3.5 top-1/2 -translate-y-1/2" />}
                                 {cpfConfere && !buscandoCpf && <CheckCircle2 className="w-5 h-5 text-[#0E9F6E] absolute right-3 top-1/2 -translate-y-1/2" />}
                                 {(statusCpf === 'erro' || statusCpf === 'duplicado') && <AlertTriangle className="w-4 h-4 text-rose-500 absolute right-3.5 top-1/2 -translate-y-1/2" />}
                             </div>
-                            {cpfErro && <p className="text-[12px] font-semibold text-rose-600 mt-1.5 dark:text-rose-400">{tx("CPF Inválido")}</p>}
+                            {cpfErro && <p className="text-[12px] font-semibold text-rose-600 mt-1.5 dark:text-rose-400">{paisDoc === 'BR' ? tx("CPF Inválido") : tx("{doc} inválido", { doc: tx(dadosPaisDoc.rotulo) })}</p>}
                             {statusCpf === 'encontrado' && <p className="text-[12px] font-semibold text-[#0B7A52] mt-1.5 dark:text-emerald-400">{tx("Cadastro localizado")}</p>}
                             {statusCpf === 'novo' && <p className="text-[12px] font-semibold text-amber-700 mt-1.5 dark:text-amber-400">{tx("Cliente Novo (Cadastrar)")}</p>}
                             {statusCpf === 'duplicado' && <p className="text-[12px] font-semibold text-rose-600 mt-1.5 dark:text-rose-400">{tx("CPF com mais de um cadastro")}</p>}
@@ -521,7 +549,7 @@ const FormVenda = ({
                         </div>
                     )}
 
-                    {!buscandoCpf && cpfBusca.length === 14 && !cpfErro && statusCpf !== 'erro' && statusCpf !== 'duplicado' && statusCpf !== null && (
+                    {!buscandoCpf && buscaCompleta && !cpfErro && statusCpf !== 'erro' && statusCpf !== 'duplicado' && statusCpf !== null && (
                         cpfConfere ? (
                             /* Cartão do cliente localizado */
                             <div className="mt-4 bg-[#F8FAFD] border border-[#E4E8F0] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center gap-4 dark:bg-slate-800/60 dark:border-slate-700">

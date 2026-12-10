@@ -11,7 +11,7 @@
 //   OUTRA_UNIDADE   → o contato é de outra unidade: não puxa (decisão do dono: não mexer em dado de outra unidade)
 // Sem importações do banco de propósito: o "supabase" chega por parâmetro (o teste roda sem o site).
 // ==========================================
-import { apenasDigitos, normalizarStatus, FASES_EM_ATENDIMENTO, mesmoNome } from './utils.js';
+import { chaveCpf, cpfCompleto, normalizarStatus, FASES_EM_ATENDIMENTO, mesmoNome } from './utils.js';
 import { MOTIVOS_FORA_DA_FILA } from './foraDaFila.js';
 
 export const PODE_PUXAR = ['CRIAR', 'REABRIR', 'JA_MEU'];
@@ -52,7 +52,7 @@ const formatado = (cpf) => cpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3
  * Dá erro (throw) se não conseguir ler os contatos: melhor não puxar do que puxar às cegas.
  */
 export const consultarCpfs = async (supabase, cpfs, { unidade, operador }) => {
-    const unicos = [...new Set((cpfs || []).map(apenasDigitos).filter(c => c.length === 11))];
+    const unicos = [...new Set((cpfs || []).map(chaveCpf).filter(cpfCompleto))];
     const decisoes = new Map();
     for (let i = 0; i < unicos.length; i += 100) {
         const fatia = unicos.slice(i, i + 100);
@@ -60,7 +60,7 @@ export const consultarCpfs = async (supabase, cpfs, { unidade, operador }) => {
         if (error) throw error;
         const porCpf = new Map();
         (data || []).forEach(l => {
-            const cpf = apenasDigitos(l.cpf);
+            const cpf = chaveCpf(l.cpf);
             porCpf.set(cpf, [...(porCpf.get(cpf) || []), l]);
         });
         // CPF que a leitura direta não mostrou pode ser de outra unidade (consulta segura crm_cpfs_existentes)
@@ -69,7 +69,7 @@ export const consultarCpfs = async (supabase, cpfs, { unidade, operador }) => {
         if (semContato.length) {
             const r = await supabase.rpc('crm_cpfs_existentes', { p_cpfs: semContato });
             if (r.error) console.warn('Consulta segura crm_cpfs_existentes indisponível:', r.error.message || r.error);
-            (r.data || []).forEach(a => naRede.add(apenasDigitos(a.cpf)));
+            (r.data || []).forEach(a => naRede.add(chaveCpf(a.cpf)));
         }
         fatia.forEach(cpf => decisoes.set(cpf, decidirPuxada(porCpf.get(cpf), { unidade, operador, existeNaRede: naRede.has(cpf) })));
     }
@@ -93,7 +93,7 @@ export const escolherPuxaveis = async (supabase, ordenados, quantidade, contexto
         const decisoes = await consultarCpfs(supabase, precisa.map(l => l.cpf), contexto);
         for (const linha of lote) {
             if (aceitos.length >= quantidade) break;
-            const decisao = linha.leadParaPuxar || linha.lead_id ? null : decisoes.get(apenasDigitos(linha.cpf));
+            const decisao = linha.leadParaPuxar || linha.lead_id ? null : decisoes.get(chaveCpf(linha.cpf));
             if (decisao && !PODE_PUXAR.includes(decisao.acao)) impedidos.push({ linha, decisao });
             else aceitos.push(linha);
         }
@@ -110,7 +110,7 @@ export const carregarForaDaFila = async (supabase, unidade) => {
             .ilike('unidade', String(unidade || '').trim())
             .order('id').range(de, de + 999);
         if (error) { console.warn('Não foi possível ler os contatos "Fora da fila":', error.message || error); break; }
-        (data || []).forEach(l => { const cpf = apenasDigitos(l.cpf); if (cpf.length === 11) mapa.set(cpf, l.motivo_perda); });
+        (data || []).forEach(l => { const cpf = chaveCpf(l.cpf); if (cpfCompleto(cpf)) mapa.set(cpf, l.motivo_perda); });
         if (!data || data.length < 1000) break;
     }
     return mapa;
@@ -120,7 +120,7 @@ export const carregarForaDaFila = async (supabase, unidade) => {
 export const cpfsNoWellhub = (leads, unidade) => new Set(
     (leads || []).filter(l => String(l?.tipo_lead || '').toUpperCase() === 'WELLHUB' && mesmaUnidade(l.unidade, unidade)
         && FASES_EM_ATENDIMENTO.includes(normalizarStatus(l.status)) && !l.puxado_por)
-        .map(l => apenasDigitos(l.cpf)).filter(c => c.length === 11)
+        .map(l => chaveCpf(l.cpf)).filter(cpfCompleto)
 );
 
 /** Frase do motivo (traduzida por quem chama: devolve { texto, partes } para o tx). */

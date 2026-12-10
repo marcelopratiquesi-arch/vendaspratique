@@ -15,6 +15,7 @@ import CartoesHistorico from './CartoesHistorico.jsx';
 import EtiquetaPlanoRepetido from './EtiquetaPlanoRepetido.jsx';
 import { usePlanosRepetidos } from './usePlanosRepetidos.js';
 import { consumirSubaba, avisarSubabaAtual, EVENTO_PEDIR_SUBABA } from '../../components/subAbas.js';
+import { chaveDocumento, documentoCompleto } from '../../components/documento.js';
 
 // ==========================================
 // 🧩 FORMATADOR SEGURO DE NOME CURTO
@@ -33,8 +34,8 @@ const TabelaHistorico = ({ data, setData, vendasFiltradas, temVisaoGlobal, podeE
     const [abrindoAlunoId, setAbrindoAlunoId] = useState(null);
     const abrirFichaDoAluno = async (vendaId, cpf) => {
         if (!onAbrirAluno || abrindoAlunoId) return;
-        const cpfLimpo = String(cpf || '').replace(/\D/g, '');
-        if (cpfLimpo.length !== 11) return avisar(tx("Esta venda não tem um CPF completo. Não dá para abrir a ficha do aluno."));
+        const cpfLimpo = chaveDocumento(cpf);
+        if (!documentoCompleto(cpfLimpo)) return avisar(tx("Esta venda não tem um CPF completo. Não dá para abrir a ficha do aluno."));
         setAbrindoAlunoId(vendaId);
         try {
             const { data: achados, error } = await supabase.from('alunos').select('*')
@@ -232,7 +233,7 @@ const TabelaHistorico = ({ data, setData, vendasFiltradas, temVisaoGlobal, podeE
             data: dadosEdicao.data, 
             matricula: dadosEdicao.matricula,
             nome_aluno: dadosEdicao.nome_aluno.toUpperCase(),
-            cpf: dadosEdicao.cpf ? dadosEdicao.cpf.replace(/\D/g, '') : null,
+            cpf: dadosEdicao.cpf ? chaveDocumento(dadosEdicao.cpf) : null,
             produto: dadosEdicao.produto.toUpperCase(),
             vendedor: dadosEdicao.vendedor.toUpperCase(),
             quantidade: parseInt(dadosEdicao.quantidade) || 1,

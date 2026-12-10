@@ -11,7 +11,7 @@
 // ==========================================
 import { supabase } from '../../supabaseClient.js';
 import { decomporPlano } from '../AnaliseVendas/utils.js';
-import { apenasDigitos, normalizarNome, normalizarStatus, dataDoLead, dataLocalISO } from './utils.js';
+import { chaveCpf, cpfCompleto, normalizarNome, normalizarStatus, dataDoLead, dataLocalISO } from './utils.js';
 
 // Plano que fecha contato: plano base (Plus, Fit, Personal ou outro). Nutri sozinho, Reavaliação e Férias não.
 export const ehPlanoQueFecha = (nome, tipo) => {
@@ -26,7 +26,7 @@ const diaBR = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().slic
 
 // Compras de plano na rede (consulta segura crm_compras_de_plano). null = consulta indisponível (falta o SQL).
 export const buscarComprasDePlano = async (cpfs, desde) => {
-    const lista = [...new Set((cpfs || []).map(apenasDigitos).filter(c => c.length === 11))];
+    const lista = [...new Set((cpfs || []).map(chaveCpf).filter(cpfCompleto))];
     const linhas = [];
     for (let i = 0; i < lista.length; i += 200) {
         const { data, error } = await supabase.rpc('crm_compras_de_plano', { p_cpfs: lista.slice(i, i + 200), p_desde: desde });
@@ -50,14 +50,14 @@ const FECHA_NA_UNIDADE = ['Novo', 'Em Contato', 'Perdido'];
 export const decidirPelasCompras = (leads, compras) => {
     const porCpf = new Map();
     (compras || []).forEach(c => {
-        const cpf = apenasDigitos(c.cpf);
+        const cpf = chaveCpf(c.cpf);
         if (!porCpf.has(cpf)) porCpf.set(cpf, []);
         porCpf.get(cpf).push(c);
     });
     const decisoes = [];
     (leads || []).forEach(lead => {
-        const cpf = apenasDigitos(lead.cpf);
-        if (cpf.length !== 11 || ['MIGRACAO', 'WELLHUB'].includes(String(lead.tipo_lead || '').toUpperCase())) return;
+        const cpf = chaveCpf(lead.cpf);
+        if (!cpfCompleto(cpf) || ['MIGRACAO', 'WELLHUB'].includes(String(lead.tipo_lead || '').toUpperCase())) return;
         const fase = normalizarStatus(lead.status);
         // Resgate (27/11/2026): o contato pode ser um ANTIGO reaberto (ex-aluno que já tinha fechado). Conta a compra feita
         // depois de ele ser puxado de novo; senão a compra velha fecharia na hora. Sem dona (voltou para a aba): a aba cuida.
@@ -107,9 +107,9 @@ export const aplicarDecisoes = async (decisoes, origem = 'Nova Venda') => {
  */
 export const fecharContatosPelaVenda = async ({ cpf, unidade, itens, dia }) => {
     try {
-        const cpfLimpo = apenasDigitos(cpf);
+        const cpfLimpo = chaveCpf(cpf);
         const plano = (itens || []).find(i => ehPlanoQueFecha(i.nomeItem || i.produto, i.tipo));
-        if (cpfLimpo.length !== 11 || !plano || !unidade) return 0;
+        if (!cpfCompleto(cpfLimpo) || !plano || !unidade) return 0;
         const { data: leads, error } = await supabase.from('leads')
             .select('id, cpf, unidade, status, tipo_lead, origem, vendedor, puxado_por, puxado_em, criado_em, data')
             .in('cpf', [cpfLimpo, cpfLimpo.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4')]);

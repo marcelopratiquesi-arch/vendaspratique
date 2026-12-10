@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../../supabaseClient.js';
 import { UserRoundPen, X, Loader2, Save, UserPlus, AlertTriangle, Link, ArrowRightLeft } from 'lucide-react';
-import { normalizarNome, normalizarNumeros, formatarTelefone, validarEmail, validarTelefone, calcularIdade, mascaraCPF, validarCPF } from '../../pages/CadastroGeral/utilsAlunos.js';
+import { normalizarNome, formatarTelefone, validarEmail, validarTelefone, calcularIdade, mascaraCPF, validarCPF } from '../../pages/CadastroGeral/utilsAlunos.js';
 import { cpfMudou, previaCorrecaoCpf, corrigirCpfAluno, resumoDoQueVaiJunto } from '../../pages/Alunos/corrigirCpf.js';
+import { chaveDocumento, documentoCompleto, paisDoDocumento, numeroDoDocumento, mascararNumeroDocumento, dadosDoPais, documentoParaMostrar, ehTelefoneInternacional, problemaTelefoneInternacional, telefoneInternacionalParaGravar } from '../documento.js';
+import BotoesPaisDocumento from '../BotoesPaisDocumento.jsx';
 import { buscarUnidadesDoAluno, moverVinculoAlunos, mesmaUnidade } from '../../pages/Alunos/utils.js';
 import { useI18n } from '../../i18n/I18nContext.jsx'; 
 import { avisar } from '../avisar.js';
@@ -27,6 +29,11 @@ const ModalAluno = ({ isOpen, onClose, alunoInicial, onSaveSuccess, usuarioLogad
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [formData, setFormData] = useState({ id: null, nome: '', cpf: '', matricula: '', telefone: '', email: '', data_nascimento: '' });
     const [idade, setIdade] = useState(null);
+    // País do documento (decisão do dono, 10/12/2026): Brasil = CPF; EUA = SSN; Argentina = DNI; Outro = passaporte
+    const [paisDoc, setPaisDoc] = useState('BR');
+    const dadosPaisDoc = dadosDoPais(paisDoc);
+    const rotuloDoc = tx(dadosPaisDoc.rotulo);
+    const chaveDigitada = chaveDocumento(formData.cpf, paisDoc);
     // Correção de CPF de aluno já cadastrado: { previa, dados } enquanto a confirmação está aberta
     const [confirmacaoCpf, setConfirmacaoCpf] = useState(null);
     const [motivoCpf, setMotivoCpf] = useState('');
@@ -53,12 +60,13 @@ const ModalAluno = ({ isOpen, onClose, alunoInicial, onSaveSuccess, usuarioLogad
             setFormData({
                 id: alunoInicial?.id || null,
                 nome: alunoInicial?.nome || '',
-                cpf: alunoInicial?.cpf ? mascaraCPF(alunoInicial.cpf) : '',
+                cpf: alunoInicial?.cpf ? mascararNumeroDocumento(paisDoDocumento(alunoInicial.cpf), numeroDoDocumento(alunoInicial.cpf)) : '',
                 matricula: alunoInicial?.matricula || '',
                 telefone: alunoInicial?.telefone ? formatarTelefone(alunoInicial.telefone) : '',
                 email: (alunoInicial?.email || '').toLowerCase(),
                 data_nascimento: alunoInicial?.data_nascimento || ''
             });
+            setPaisDoc(paisDoDocumento(alunoInicial?.cpf));
             setErroMatricula('');
             setErroTelefone('');
             setErroEmail('');
@@ -115,8 +123,17 @@ const ModalAluno = ({ isOpen, onClose, alunoInicial, onSaveSuccess, usuarioLogad
     // ==========================================
     // HELPERS CIRÚRGICOS PARA TELEFONE
     // ==========================================
+    // Telefone de fora (começa com +): só para aluno com documento de fora (decisão do dono, 10/12/2026).
+    const telDeFora = (rawPhone) => paisDoc !== 'BR' && ehTelefoneInternacional(rawPhone);
     const validatePhoneStrict = (rawPhone) => {
         if (!rawPhone) return ''; 
+        if (ehTelefoneInternacional(rawPhone) && paisDoc === 'BR') return tx('🚨 TELEFONE COM + SÓ PARA ALUNO DE FORA DO BRASIL. DIGITE DDD E NÚMERO.');
+        if (telDeFora(rawPhone)) {
+            const prob = problemaTelefoneInternacional(rawPhone);
+            if (prob === 'brasil') return tx('🚨 NÚMERO DO BRASIL: DIGITE SÓ DDD E NÚMERO, SEM O +55.');
+            if (prob) return tx('🚨 TELEFONE DE FORA: + CÓDIGO DO PAÍS E NÚMERO (EX.: +1 305 555 1234).');
+            return '';
+        }
         if (/^\s|\s$/.test(rawPhone) || /[\t\n\r]/.test(rawPhone)) return t('validation.phoneWhitespace', {defaultValue: '🚨 REMOVA OS ESPAÇOS INDEVIDOS DO TELEFONE.'});
         if (/[a-zA-Z]/.test(rawPhone) || /[^\d\s()+-]/.test(rawPhone)) return t('validation.phoneInvalidCharacters', {defaultValue: '🚨 INFORME APENAS UM NÚMERO DE TELEFONE VÁLIDO.'});
         const digitsOnly = rawPhone.replace(/\D/g, '');
@@ -131,6 +148,7 @@ const ModalAluno = ({ isOpen, onClose, alunoInicial, onSaveSuccess, usuarioLogad
 
     const formatPhoneSmart = (val) => {
         if (!val) return '';
+        if (ehTelefoneInternacional(val)) return val;
         if (
             /[a-zA-Z]/.test(val) || 
             /^\s|\s$/.test(val) || 
@@ -155,7 +173,7 @@ const ModalAluno = ({ isOpen, onClose, alunoInicial, onSaveSuccess, usuarioLogad
                 setErroTelefone('');
             }
         } else if (name === 'cpf') {
-            setFormData(prev => ({ ...prev, [name]: mascaraCPF(value) }));
+            setFormData(prev => ({ ...prev, [name]: mascararNumeroDocumento(paisDoc, value) }));
         } else if (name === 'email') {
             const rawEmail = value.toLowerCase(); 
             setFormData(prev => ({ ...prev, [name]: rawEmail }));
@@ -218,7 +236,7 @@ const ModalAluno = ({ isOpen, onClose, alunoInicial, onSaveSuccess, usuarioLogad
             setErroTelefone(''); return;
         }
 
-        const telStr = rawPhone.replace(/\D/g, '');
+        const telStr = telDeFora(rawPhone) ? telefoneInternacionalParaGravar(rawPhone) : rawPhone.replace(/\D/g, '');
         const telSemNove = telStr.length === 11 ? telStr.slice(0,2) + telStr.slice(3) : telStr;
         const telComNove = telStr.length === 10 ? telStr.slice(0,2) + '9' + telStr.slice(2) : telStr;
 
@@ -295,12 +313,12 @@ const ModalAluno = ({ isOpen, onClose, alunoInicial, onSaveSuccess, usuarioLogad
         if (phoneError) return avisar(tx("🚨 BLOQUEADO: {phoneError}", { phoneError: phoneError }));
 
         const nomeLimpo = normalizarNome(formData.nome);
-        const cpfLimpo = normalizarNumeros(formData.cpf);
-        const telefoneLimpo = rawPhone.replace(/\D/g, ''); 
+        const cpfLimpo = chaveDocumento(formData.cpf, paisDoc);
+        const telefoneLimpo = telDeFora(rawPhone) ? telefoneInternacionalParaGravar(rawPhone) : rawPhone.replace(/\D/g, ''); 
         const dataNasc = formData.data_nascimento;
 
-        if (!cpfLimpo) return avisar(tx("O CPF é obrigatório para o cadastro."));
-        if (cpfLimpo.length !== 11) return avisar(tx("O CPF informado está incompleto."));
+        if (!cpfLimpo) return avisar(paisDoc === 'BR' ? tx("O CPF é obrigatório para o cadastro.") : tx("O documento ({doc}) é obrigatório para o cadastro.", { doc: rotuloDoc }));
+        if (!documentoCompleto(cpfLimpo)) return avisar(paisDoc === 'BR' ? tx("O CPF informado está incompleto.") : tx("O {doc} informado não está no formato certo. Exemplo: {exemplo}", { doc: rotuloDoc, exemplo: dadosPaisDoc.exemplo }));
         if (!nomeLimpo) return avisar(tx("O nome completo é obrigatório."));
         if (!dataNasc) return avisar(tx("A data de nascimento é obrigatória."));
         if (!telefoneLimpo) return avisar(tx("O telefone de contato é obrigatório."));
@@ -313,7 +331,7 @@ const ModalAluno = ({ isOpen, onClose, alunoInicial, onSaveSuccess, usuarioLogad
         // CPF corrigido num aluno já cadastrado (decisão do dono, 09/12/2026): confere no banco o que vai junto
         // e abre a confirmação com o motivo. A troca é feita pelo banco antes de gravar o resto.
         if (formData.id && cpfMudou(alunoInicial?.cpf, cpfLimpo)) {
-            if (!validarCPF(cpfLimpo)) return avisar(tx("O CPF digitado não é válido. Confira os números."), 'erro');
+            if (!validarCPF(cpfLimpo)) return avisar(paisDoc === 'BR' ? tx("O CPF digitado não é válido. Confira os números.") : tx("O {doc} digitado não é válido. Confira os números.", { doc: rotuloDoc }), 'erro');
             setIsSubmitting(true);
             const r = await previaCorrecaoCpf(formData.id, cpfLimpo);
             setIsSubmitting(false);
@@ -352,7 +370,7 @@ const ModalAluno = ({ isOpen, onClose, alunoInicial, onSaveSuccess, usuarioLogad
                 if (errCpf) throw errCpf;
                 if (dupCpf && dupCpf.length > 0) {
                     setIsSubmitting(false);
-                    return avisar(tx("🚨 BLOQUEADO: O CPF {cpf} já está cadastrado para {v2}. Busque o aluno pelo CPF em vez de cadastrar de novo.", { cpf: formData.cpf, v2: String(dupCpf[0].nome || '').toUpperCase() }));
+                    return avisar(tx("🚨 BLOQUEADO: O CPF {cpf} já está cadastrado para {v2}. Busque o aluno pelo CPF em vez de cadastrar de novo.", { cpf: documentoParaMostrar(cpfLimpo), v2: String(dupCpf[0].nome || '').toUpperCase() }));
                 }
             }
 
@@ -545,11 +563,19 @@ const ModalAluno = ({ isOpen, onClose, alunoInicial, onSaveSuccess, usuarioLogad
                 <form onSubmit={handleSave} className="p-4 pb-0 sm:p-6 space-y-5" noValidate>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
                         <div className="sm:col-span-2">
-                            <label className={labelClass}>{tx("CPF *")}</label>
-                            <input type="text" name="cpf" inputMode="numeric" value={formData.cpf} onChange={handleChange} className={`${inputClassBase} uppercase ${formData.id && cpfMudou(alunoInicial?.cpf, formData.cpf) ? 'border-amber-400 bg-amber-50 dark:bg-amber-500/10' : ''}`} placeholder="000.000.000-00" />
-                            {formData.id && cpfMudou(alunoInicial?.cpf, formData.cpf) && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">{rotuloDoc} *</label>
+                                <BotoesPaisDocumento pais={paisDoc} onChange={(p) => { if (p === paisDoc) return; setPaisDoc(p); setFormData(prev => ({ ...prev, cpf: mascararNumeroDocumento(p, prev.cpf) })); }} />
+                            </div>
+                            <input type="text" name="cpf" inputMode={paisDoc === 'PP' ? 'text' : 'numeric'} value={formData.cpf} onChange={handleChange} className={`${inputClassBase} uppercase ${formData.id && cpfMudou(alunoInicial?.cpf, chaveDigitada) ? 'border-amber-400 bg-amber-50 dark:bg-amber-500/10' : ''}`} placeholder={dadosPaisDoc.exemplo} />
+                            {paisDoc !== 'BR' && (
+                                <p className="text-[11px] font-semibold text-blue-700 dark:text-blue-300 mt-1.5 ml-1 leading-snug">
+                                    {tx("Aluno de fora do Brasil: {pais}. Para vender, busque pelo mesmo documento na Nova Venda.", { pais: `${dadosPaisDoc.bandeira} ${tx(dadosPaisDoc.nome)} · ${rotuloDoc}` })}
+                                </p>
+                            )}
+                            {formData.id && cpfMudou(alunoInicial?.cpf, chaveDigitada) && (
                                 <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 mt-1.5 ml-1 leading-snug">
-                                    {tx("Correção de CPF: era {antigo}. Ao salvar, as vendas, avaliações e contatos do CRM do CPF antigo vão junto. Vamos pedir o motivo.", { antigo: mascaraCPF(alunoInicial?.cpf || '') })}
+                                    {tx("Correção de CPF: era {antigo}. Ao salvar, as vendas, avaliações e contatos do CRM do CPF antigo vão junto. Vamos pedir o motivo.", { antigo: documentoParaMostrar(alunoInicial?.cpf || '') })}
                                 </p>
                             )}
                         </div>
@@ -581,11 +607,12 @@ const ModalAluno = ({ isOpen, onClose, alunoInicial, onSaveSuccess, usuarioLogad
                                     onChange={handleChange} 
                                     onBlur={handleBlurTelefone} 
                                     className={`${inputClassBase} uppercase ${erroTelefone ? 'border-rose-500 text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/10 focus:ring-rose-500/20 focus:border-rose-500' : ''}`} 
-                                    placeholder="(00) 00000-0000" 
+                                    placeholder={paisDoc === 'BR' ? "(00) 00000-0000" : "+1 305 555 1234"} 
                                 />
                                 {verificandoTelefone && <Loader2 className="w-4 h-4 text-blue-500 animate-spin absolute right-3 top-1/2 -translate-y-1/2" />}
                                 {erroTelefone && <AlertTriangle className="w-4 h-4 text-rose-500 absolute right-3 top-1/2 -translate-y-1/2" />}
                             </div>
+                            {paisDoc !== 'BR' && !erroTelefone && <p className="text-[10px] font-bold text-blue-600 dark:text-blue-400 mt-1.5 ml-1">{tx("Número de fora: comece com + e o código do país. Número do Brasil: só DDD e número.")}</p>}
                             {erroTelefone && <p className="text-[10px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-tight mt-1.5 ml-1 animate-[fadeIn_0.2s_ease-out]">{erroTelefone}</p>}
                         </div>
 

@@ -17,7 +17,7 @@ import { supabase } from '../../supabaseClient.js';
 import { tx } from '../../i18n/traduzir.js';
 import { avisar } from '../../components/avisar.js';
 import { maskCpf, maskPhone, maskContaInter } from '../CadastroGeral/utils.js';
-import { validarCPF } from '../CadastroGeral/utilsAlunos.js';
+import { validarCPFBrasil as validarCPF } from '../CadastroGeral/utilsAlunos.js';
 import { PROBLEMAS_CADASTRO, ehProblemaDeConta, resumoPorUnidade } from '../CadastroGeral/cadastroColaborador.js';
 
 const soNumeros = (t) => String(t || '').replace(/\D/g, '');

@@ -11,7 +11,7 @@
 // ==========================================
 import { supabase } from '../../supabaseClient.js';
 import { buscarUnidadesDeVariosAlunos, moverVinculoAlunos, mesmaUnidade } from '../Alunos/utils.js';
-import { mascaraCPF } from './utilsAlunos.js';
+import { mascaraCPF, chaveDocumento } from './utilsAlunos.js';
 import { tx } from '../../i18n/traduzir.js';
 
 export const normUni = (u) => String(u || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
@@ -247,7 +247,7 @@ export const auditarImportacao = async ({ parsed, destinoPorChave, unidadeTopo, 
 
     // 4) Telefone e e-mail únicos na rede (decisão do dono): linha com dado de OUTRO aluno não entra.
     // "Já nesta unidade" não troca telefone/e-mail, então não precisa conferir.
-    const soDigitos = (v) => String(v || '').replace(/\D/g, '');
+    const soDigitos = (v) => chaveDocumento(v); // CPF só números; documento de fora com a sigla (10/12/2026)
     const variantesTel = (tel) => {
         const t = soDigitos(tel);
         if (!t) return [];

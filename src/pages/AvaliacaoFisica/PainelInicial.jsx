@@ -15,6 +15,7 @@ import { MESES_FILTRO, faixaDoFiltro, rotuloDoFiltro } from '../../components/pe
 import { consultaSeguraOuDireta } from '../../components/consultaSegura.js';
 import { carregarTodasAvaliacoes, cpfCombina, COLUNAS_LISTA, usePerguntasAvaliacao } from './carregarAvaliacoes.js';
 import { CartaoCelular, GradeCartao, NumeroCartao } from '../../components/celular/Cartao.jsx';
+import { ehDocumentoEstrangeiro, bandeiraDocumento, numeroDoDocumento } from '../../components/documento.js';
 
 
 // ==========================================
@@ -48,6 +49,7 @@ const getAvatarColor = (nome) => {
 };
 const mascararCPF = (cpf) => {
     if (!cpf) return '';
+    if (ehDocumentoEstrangeiro(cpf)) return `${bandeiraDocumento(cpf)} •••${numeroDoDocumento(cpf).slice(-3)}`; // documento de fora (10/12/2026)
     const d = String(cpf).replace(/\D/g, '');
     if (d.length !== 11) return cpf;
     return `***.${d.substring(3, 6)}.${d.substring(6, 9)}-**`;

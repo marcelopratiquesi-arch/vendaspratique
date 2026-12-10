@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../supabaseClient.js';
-import { normalizarNome, dataLocalISO, apenasDigitos, ehMudancaPorCompra } from './utils';
+import { normalizarNome, dataLocalISO, chaveCpf, ehMudancaPorCompra } from './utils';
 import { carregarUltimoPlanoAlunos } from './contatosFeitos';
 import { buscarComprasDePlano } from './compraDePlano.js';
 import { RESPONDEU } from './resultadoContato.js';
@@ -66,13 +66,13 @@ export const useResultadosRecepcao = ({ faixa, nomeUnidade = '', unidadeEscopo =
                     const cpfDe = new Map();
                     for (let i = 0; i < regRes.length; i += 200) {
                         const { data } = await supabase.from('alunos').select('id, cpf').in('id', regRes.slice(i, i + 200).map(x => x.aluno_id));
-                        (data || []).forEach(a => cpfDe.set(a.id, apenasDigitos(a.cpf)));
+                        (data || []).forEach(a => cpfDe.set(a.id, chaveCpf(a.cpf)));
                     }
                     const desde = regRes.reduce((m, x) => { const d = dataLocalISO(x.criado_em); return d && d < m ? d : m; }, dataLocalISO(new Date()));
                     const compras = await buscarComprasDePlano([...cpfDe.values()], desde) || [];
                     regRes.forEach(x => {
                         const cpf = cpfDe.get(x.aluno_id);
-                        if (compras.some(c => apenasDigitos(c.cpf) === cpf && diaDentro(String(c.dia || ''), faixa) && String(c.dia) >= dataLocalISO(x.criado_em))) {
+                        if (compras.some(c => chaveCpf(c.cpf) === cpf && diaDentro(String(c.dia || ''), faixa) && String(c.dia) >= dataLocalISO(x.criado_em))) {
                             const p = de(x.puxado_por || x.atualizado_por); if (p) p.voltou++;
                         }
                     });

@@ -8,7 +8,7 @@
 //   e setor que não existe mais na lista de Setores.
 // Só vale para colaborador ATIVO. Não mexe em vendas nem em comissão.
 // ==========================================
-import { validarCPF } from './utilsAlunos.js';
+import { validarCPFBrasil as validarCPF } from './utilsAlunos.js';
 
 const normalizar = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toUpperCase();
 const soNumeros = (t) => String(t || '').replace(/\D/g, '');

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { LifeBuoy, Search, X, MessageCircle, Check, Ban, Loader2, AlertTriangle, ChevronDown, ArrowRightCircle, Undo2, PhoneCall, PhoneOff, Copy, PencilLine, MessagesSquare } from 'lucide-react';
-import { abrirNoWhatsApp, contatoCombinaComBusca, dataLocalISO, diaISO, somarDiasISO, mesmoNome, normalizarNome, marcaFeitoPor, apenasDigitos, normalizarStatus, FASES_EM_ATENDIMENTO, LIMITE_CARTEIRA } from './utils';
+import { abrirNoWhatsApp, contatoCombinaComBusca, dataLocalISO, diaISO, somarDiasISO, mesmoNome, normalizarNome, marcaFeitoPor, chaveCpf, cpfCompleto, normalizarStatus, FASES_EM_ATENDIMENTO, LIMITE_CARTEIRA } from './utils';
 import { indexarLeadsDeFila, situacaoNoFunil } from './filaNoFunil.js';
 import { montarMensagem } from './embaralhador.js';
 import {
@@ -106,15 +106,15 @@ const AbaResgate = ({ unidade, operador, usuarioLogado, colaboradores = [], naoC
     const inicioMes = `${hoje.slice(0, 8)}01`;
     const desligadas = useMemo(() => new Set(colaboradores.filter(c => c.ativo === false).map(c => normalizarNome(c.nome))), [colaboradores]);
     // CPFs com contato EM ABERTO no funil do CRM (Novo / Em Contato): não entram no Resgate para não chamar duas vezes
-    const cpfsNoFunil = useMemo(() => new Set(leads.filter(l => ['Novo', 'Em Contato'].includes(l.status)).map(l => apenasDigitos(l.cpf)).filter(c => c.length === 11)), [leads]);
+    const cpfsNoFunil = useMemo(() => new Set(leads.filter(l => ['Novo', 'Em Contato'].includes(l.status)).map(l => chaveCpf(l.cpf)).filter(cpfCompleto)), [leads]);
 
     // Contatos do funil (16/11/2026): os do Resgate por CPF (mandam na situação do aluno) e quem já é contato de OUTRA recepcionista
     const leadsDeFila = useMemo(() => indexarLeadsDeFila(leads, ['RESGATE']), [leads]);
     const leadsComOutraDona = useMemo(() => {
         const mapa = new Map();
         (leads || []).forEach(l => {
-            const cpf = apenasDigitos(l.cpf);
-            if (cpf.length === 11 && l.puxado_por && FASES_EM_ATENDIMENTO.includes(normalizarStatus(l.status)) && !mesmoNome(l.puxado_por, operador)) mapa.set(cpf, l);
+            const cpf = chaveCpf(l.cpf);
+            if (cpfCompleto(cpf) && l.puxado_por && FASES_EM_ATENDIMENTO.includes(normalizarStatus(l.status)) && !mesmoNome(l.puxado_por, operador)) mapa.set(cpf, l);
         });
         return mapa;
     }, [leads, operador]);
@@ -136,11 +136,11 @@ const AbaResgate = ({ unidade, operador, usuarioLogado, colaboradores = [], naoC
         // Compras de plano: últimos 30 dias, ou desde que o aluno mais antigo entrou no Resgate
         let desde = somarDiasISO(hoje, -DIAS_SEM_COMPRA);
         andamentoMapa.forEach(r => { const d = dataLocalISO(r.criado_em); if (d && d < desde) desde = d; });
-        const cpfs = lista.map(a => apenasDigitos(a.cpf)).filter(c => c.length === 11);
+        const cpfs = lista.map(a => chaveCpf(a.cpf)).filter(cpfCompleto);
         const linhasCompra = await buscarComprasDePlano(cpfs, desde);
         const porCpf = new Map();
         (linhasCompra || []).forEach(c => {
-            const cpf = apenasDigitos(c.cpf);
+            const cpf = chaveCpf(c.cpf);
             const atual = porCpf.get(cpf);
             if (!atual || String(c.dia || '') > String(atual.dia || '')) porCpf.set(cpf, c);
         });
@@ -161,7 +161,7 @@ const AbaResgate = ({ unidade, operador, usuarioLogado, colaboradores = [], naoC
         const corteCompra = somarDiasISO(hoje, -DIAS_SEM_COMPRA);
         return (alunos || [])
             .map(a => {
-                const cpf = apenasDigitos(a.cpf);
+                const cpf = chaveCpf(a.cpf);
                 const aluno_id = a.id;
                 const registro = andamento.get(aluno_id);
                 if (estaNaoContatar(naoContatar, { cpf, alunoId: aluno_id, telefone: a.telefone })) return null;

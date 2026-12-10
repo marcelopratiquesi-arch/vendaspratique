@@ -1,8 +1,11 @@
+import { ehDocumentoEstrangeiro, bandeiraDocumento, numeroDoDocumento } from '../documento.js';
 const CHAVE_PREFIXO = 'pratique_recentes_';
 const MAX_RECENTES = 15; // 🔥 Limite aumentado para 15 alunos
 
 const mascararCpfLgpd = (cpf) => {
     if (!cpf) return null;
+    // Documento de fora (10/12/2026): bandeira + só os 3 últimos
+    if (ehDocumentoEstrangeiro(cpf)) return `${bandeiraDocumento(cpf)} •••${numeroDoDocumento(cpf).slice(-3)}`;
     const apenasNumeros = String(cpf).replace(/\D/g, '');
     if (apenasNumeros.length !== 11) return '***.***.***-**';
     return `***.${apenasNumeros.substring(3, 6)}.${apenasNumeros.substring(6, 9)}-**`;

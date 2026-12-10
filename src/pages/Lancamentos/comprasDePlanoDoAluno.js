@@ -1,11 +1,13 @@
 // Leitura e gravação do aviso de plano repetido (regra em planoRepetido.js). Nunca atrapalha a venda.
 import { supabase } from '../../supabaseClient.js';
+import { chaveDocumento, documentoCompleto, ehDocumentoEstrangeiro } from '../../components/documento.js';
 
-const digitos = (v) => String(v || '').replace(/\D/g, '');
+// CPF só números; documento de fora com a sigla (10/12/2026)
+const digitos = (v) => chaveDocumento(v);
 
 // Compras de PLANO dos CPFs na rede. { linhas, completa } — sem o SQL: completa = false e linhas = null.
 export const buscarPlanosDosCpfs = async (cpfs) => {
-    const lista = [...new Set((cpfs || []).map(digitos).filter(c => c.length === 11))];
+    const lista = [...new Set((cpfs || []).map(digitos).filter(documentoCompleto))];
     if (lista.length === 0) return { linhas: [], completa: true };
     const { data, error } = await supabase.rpc('planos_dos_alunos', { p_cpfs: lista.slice(0, 200) });
     if (!error) return { linhas: data || [], completa: true };
@@ -19,7 +21,7 @@ export const buscarPlanosDoAluno = async (cpf) => {
         const res = await buscarPlanosDosCpfs([cpf]);
         if (res.completa) return res.linhas;
         const limpo = digitos(cpf);
-        const formatado = limpo.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+        const formatado = ehDocumentoEstrangeiro(limpo) ? limpo : limpo.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
         const { data, error } = await supabase.rpc('vendas_do_aluno', { p_cpf: limpo, p_cpf_formatado: formatado });
         if (error) throw error;
         return data || [];

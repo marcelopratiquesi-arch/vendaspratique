@@ -14,11 +14,13 @@ import { avisar } from '../../components/avisar.js';
 import { tx } from '../../i18n/traduzir.js';
 import { telefoneUtilizavel } from '../CrmVisitantes/telefoneValido.js';
 import { RodapeFixo } from './celular/camada.jsx';
+import { chaveDocumento, documentoCompleto, ehDocumentoEstrangeiro, bandeiraDocumento, numeroDoDocumento } from '../../components/documento.js';
 
 const apenasDigitos = (valor) => String(valor || '').replace(/\D/g, '');
 
 // Só para exibir na lista de sugestões (nunca mostra o CPF inteiro)
 const cpfParcial = (cpf) => {
+    if (ehDocumentoEstrangeiro(cpf)) return `${bandeiraDocumento(cpf)} •••${numeroDoDocumento(cpf).slice(-3)}`; // documento de fora (10/12/2026)
     const n = apenasDigitos(cpf);
     if (n.length !== 11) return '';
     return `***.${n.slice(3, 6)}.${n.slice(6, 9)}-**`;
@@ -135,9 +137,12 @@ const FormVisitante = ({ usuarioLogado, unidades, colaboradores, voltarHub }) =>
     });
 
     // O visitante carregado precisa ter CPF válido e bater com o campo
+    // Documento de fora (10/12/2026): o campo mostra "🇺🇸 214-69-0067"; confere pelo texto mostrado
+    const docAluno = chaveDocumento(alunoEncontrado?.cpf);
+    const alunoDeFora = ehDocumentoEstrangeiro(docAluno);
     const cpfConfere = Boolean(alunoEncontrado)
-        && apenasDigitos(alunoEncontrado.cpf).length === 11
-        && apenasDigitos(alunoEncontrado.cpf) === apenasDigitos(cpfBusca);
+        && documentoCompleto(docAluno)
+        && (alunoDeFora ? cpfBusca === mascaraCPF(docAluno) : docAluno === apenasDigitos(cpfBusca));
 
     const semTelefone = cpfConfere && apenasDigitos(alunoEncontrado.telefone).length < 10;
     const rapidoPronto = rapido.nome.trim().length >= 2 && telefoneUtilizavel(telRapido) && !cpfRapidoErro;
@@ -242,11 +247,12 @@ const FormVisitante = ({ usuarioLogado, unidades, colaboradores, voltarHub }) =>
         if (!aluno) return;
 
         // A unidade da visita é sempre a de quem atende, nunca a de origem do aluno (regra 8 do CLAUDE.md)
-        const cpfDig = apenasDigitos(aluno.cpf);
-        cpfAtualRef.current = cpfDig.length === 11 ? cpfDig : '';
-        setCpfBusca(cpfDig.length === 11 ? mascaraCPF(cpfDig) : (aluno.nome || ''));
+        const cpfDig = chaveDocumento(aluno.cpf);
+        const temDoc = documentoCompleto(cpfDig);
+        cpfAtualRef.current = temDoc ? cpfDig : '';
+        setCpfBusca(temDoc ? mascaraCPF(cpfDig) : (aluno.nome || ''));
         setAlunoEncontrado(aluno);
-        setStatusCpf(cpfDig.length === 11 ? 'encontrado' : 'semcpf');
+        setStatusCpf(temDoc ? 'encontrado' : 'semcpf');
         setCpfErro(false);
     };
 
@@ -318,7 +324,7 @@ const FormVisitante = ({ usuarioLogado, unidades, colaboradores, voltarHub }) =>
     };
 
     const handleSaveAlunoSuccess = (alunoAtualizado) => {
-        cpfAtualRef.current = apenasDigitos(alunoAtualizado.cpf);
+        cpfAtualRef.current = chaveDocumento(alunoAtualizado.cpf);
         setAlunoEncontrado(alunoAtualizado);
         setCpfBusca(mascaraCPF(alunoAtualizado.cpf)); 
         setStatusCpf('encontrado');
@@ -357,7 +363,7 @@ const FormVisitante = ({ usuarioLogado, unidades, colaboradores, voltarHub }) =>
                 unidade: leadForm.unidade.toUpperCase(),
                 data: getLocalDateISO(), 
                 nome: String(alunoEncontrado.nome || '').toUpperCase(),
-                cpf: apenasDigitos(alunoEncontrado.cpf), 
+                cpf: chaveDocumento(alunoEncontrado.cpf), 
                 telefone: alunoEncontrado.telefone || '',
                 interesse: leadForm.interesse.trim().toUpperCase(), 
                 vendedor: vendedorSelecionado, 
@@ -708,7 +714,7 @@ const FormVisitante = ({ usuarioLogado, unidades, colaboradores, voltarHub }) =>
                             </div>
                         )}
 
-                        {!buscandoCpf && cpfBusca.length === 14 && !cpfErro && (statusCpf === 'encontrado' || statusCpf === 'novo') && (
+                        {!buscandoCpf && (cpfBusca.length === 14 || (alunoDeFora && cpfConfere)) && !cpfErro && (statusCpf === 'encontrado' || statusCpf === 'novo') && (
                             cpfConfere ? (
                                 <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 shadow-inner flex flex-col md:flex-row justify-between items-start md:items-center gap-4 animate-[fadeIn_0.3s_ease-out] dark:bg-slate-800/60 dark:border-slate-800">
                                     <div>

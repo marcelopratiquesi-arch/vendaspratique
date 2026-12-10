@@ -7,7 +7,7 @@
 // ==========================================
 import { useState, useMemo, useCallback } from 'react';
 import { supabase } from '../../supabaseClient.js';
-import { apenasDigitos } from './utils';
+import { chaveCpf } from './utils';
 import { consultarCpfs, escolherPuxaveis, carregarForaDaFila, cpfsNoWellhub, motivoImpedimento, PODE_PUXAR } from './contatosPorCpf.js';
 import { avisar } from '../../components/avisar.js';
 import { tx } from '../../i18n/traduzir.js';
@@ -36,7 +36,7 @@ const useImpedidos = ({ unidade, operador, leads }) => {
     }, []);
 
     const impedimentoDe = useCallback((alunoId, cpfBruto) => {
-        const cpf = apenasDigitos(cpfBruto);
+        const cpf = chaveCpf(cpfBruto);
         if (cpf && foraDaFila.has(cpf)) return { acao: 'FORA_DA_FILA', motivo: foraDaFila.get(cpf) };
         if (cpf && wellhub.has(cpf)) return { acao: 'WELLHUB' };
         return impedidos.get(alunoId) || null;
@@ -49,7 +49,7 @@ const useImpedidos = ({ unidade, operador, leads }) => {
         if (!presos.length) return;
         try {
             const decisoes = await consultarCpfs(supabase, presos.map(p => p.cpf), { unidade, operador });
-            marcar(presos.map(p => [p.aluno_id, decisoes.get(apenasDigitos(p.cpf))]).filter(([, d]) => d && !PODE_PUXAR.includes(d.acao)));
+            marcar(presos.map(p => [p.aluno_id, decisoes.get(chaveCpf(p.cpf))]).filter(([, d]) => d && !PODE_PUXAR.includes(d.acao)));
         } catch (err) {
             console.warn('Não foi possível conferir os alunos que estavam na fila:', err?.message || err);
         }
@@ -63,7 +63,7 @@ const useImpedidos = ({ unidade, operador, leads }) => {
     }, [unidade, operador, marcar]);
 
     const marcarForaDaFila = useCallback((cpfBruto, motivo) => {
-        const cpf = apenasDigitos(cpfBruto);
+        const cpf = chaveCpf(cpfBruto);
         if (cpf) setForaDaFila(prev => new Map(prev).set(cpf, motivo));
     }, []);
 

@@ -4,6 +4,7 @@ import { UserRoundPen, ShoppingCart, Dumbbell, IdCard, Phone, Mail } from 'lucid
 import { extrairIniciais, formatarTelefone, limparApenasDigitos } from '../utils.js';
 import CopyButton from './CopyButton.jsx';
 import { tx } from '../../../i18n/traduzir.js';
+import { ehDocumentoEstrangeiro, documentoParaMostrar } from '../../../components/documento.js';
 
 const CabecalhoFicha = ({ aluno, onEditar, onVender, onAvaliar, langAtual = 'pt-BR' }) => {
     // Estados para armazenar os dados reais caso o aluno venha da lista de "Recentes" (mascarado)
@@ -41,7 +42,7 @@ const CabecalhoFicha = ({ aluno, onEditar, onVender, onAvaliar, langAtual = 'pt-
 
     // Prepara o CPF para ser exibido inteiro e formatado lindamente
     const cpfLimpo = limparApenasDigitos(cpfReal);
-    const cpfCompletoExibicao = cpfLimpo.length === 11 
+    const cpfCompletoExibicao = ehDocumentoEstrangeiro(cpfReal) ? documentoParaMostrar(cpfReal) : cpfLimpo.length === 11 
         ? cpfLimpo.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4") 
         : (cpfReal || 'S/ CPF');
 

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { FiltroMultiplo } from '../HistoricoVendas/FiltrosCompactos.jsx';
 import { Repeat, Search, X, MessageCircle, Check, Ban, Loader2, AlertTriangle, ChevronDown, ArrowRightCircle, Undo2, PhoneCall, PhoneOff, Copy, PencilLine, MessagesSquare } from 'lucide-react';
 import { decomporPlano } from '../AnaliseVendas/utils.js';
-import { MENSAGENS_PADRAO, abrirNoWhatsApp, contatoCombinaComBusca, dataLocalISO, diaISO, mesmoNome, normalizarNome, marcaFeitoPor, apenasDigitos, normalizarStatus, FASES_EM_ATENDIMENTO, GRUPO_WELLHUB, LIMITE_CARTEIRA } from './utils';
+import { MENSAGENS_PADRAO, abrirNoWhatsApp, contatoCombinaComBusca, dataLocalISO, diaISO, mesmoNome, normalizarNome, marcaFeitoPor, chaveCpf, cpfCompleto, normalizarStatus, FASES_EM_ATENDIMENTO, GRUPO_WELLHUB, LIMITE_CARTEIRA } from './utils';
 import { indexarLeadsDeFila, situacaoNoFunil, leadsWellhubDisponiveis } from './filaNoFunil.js';
 import { montarMensagem } from './embaralhador.js';
 import {
@@ -155,8 +155,8 @@ const AbaMigracao = ({ unidade, operador, usuarioLogado, colaboradores = [], nao
     const leadsComOutraDona = useMemo(() => {
         const mapa = new Map();
         (leads || []).forEach(l => {
-            const cpf = apenasDigitos(l.cpf);
-            if (cpf.length === 11 && l.puxado_por && FASES_EM_ATENDIMENTO.includes(normalizarStatus(l.status)) && !mesmoNome(l.puxado_por, operador)) mapa.set(cpf, l);
+            const cpf = chaveCpf(l.cpf);
+            if (cpfCompleto(cpf) && l.puxado_por && FASES_EM_ATENDIMENTO.includes(normalizarStatus(l.status)) && !mesmoNome(l.puxado_por, operador)) mapa.set(cpf, l);
         });
         return mapa;
     }, [leads, operador]);
@@ -201,7 +201,7 @@ const AbaMigracao = ({ unidade, operador, usuarioLogado, colaboradores = [], nao
                 // geladeira (Não quer / Sem resposta) volta em 30 dias
                 let { etapa, voltaEm, paraHoje } = calcularEtapa(situacao, registro, hoje);
                 // O contato do funil manda (16/11/2026): no funil = não está disponível; sem dona = voltou para esta aba
-                const cpfAluno = apenasDigitos(a.cpf);
+                const cpfAluno = chaveCpf(a.cpf);
                 const nf = situacao === 'MIGROU' ? null : situacaoNoFunil(leadsDeFila.get(cpfAluno), hoje);
                 let noFunil = null;
                 let leadParaPuxar = null;

@@ -7,7 +7,7 @@
 // Aluno de outra unidade nunca vem: a importação do Cadastro já barra ("Aluno de outra unidade").
 // ==========================================
 import { supabase } from '../../supabaseClient.js';
-import { apenasDigitos, normalizarNome, tipoPeloStatusTecace } from './utils.js';
+import { apenasDigitos, chaveCpf, cpfCompleto, normalizarNome, tipoPeloStatusTecace } from './utils.js';
 import { carregarNaoContatar, estaNaoContatar } from './contatosFeitos.js';
 import { buscarComprasDePlano } from './compraDePlano.js';
 import { telefoneUtilizavel } from './telefoneValido.js';
@@ -78,10 +78,10 @@ const cpfsJaNoCrm = async (cpfs) => {
     for (let i = 0; i < cpfs.length; i += 200) {
         const fatia = cpfs.slice(i, i + 200);
         const { data, error } = await supabase.rpc('crm_cpfs_existentes', { p_cpfs: fatia });
-        if (!error) { (data || []).forEach(a => achados.add(apenasDigitos(a.cpf))); continue; }
+        if (!error) { (data || []).forEach(a => achados.add(chaveCpf(a.cpf))); continue; }
         const formatados = fatia.map(c => c.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4'));
         const { data: direto } = await supabase.from('leads').select('cpf').in('cpf', [...fatia, ...formatados]);
-        (direto || []).forEach(a => achados.add(apenasDigitos(a.cpf)));
+        (direto || []).forEach(a => achados.add(chaveCpf(a.cpf)));
     }
     return achados;
 };
@@ -102,17 +102,17 @@ const telefoneValido = telefoneUtilizavel;
  */
 export const conferirAlunos = async (alunos, statusEscolhidos) => {
     const escolhidos = new Set(statusEscolhidos.map(normalizarNome));
-    const lista = alunos.filter(a => escolhidos.has(normalizarNome(a.status_aluno)) && apenasDigitos(a.cpf).length === 11);
-    const cpfs = [...new Set(lista.map(a => apenasDigitos(a.cpf)))];
+    const lista = alunos.filter(a => escolhidos.has(normalizarNome(a.status_aluno)) && cpfCompleto(a.cpf));
+    const cpfs = [...new Set(lista.map(a => chaveCpf(a.cpf)))];
 
     const [noCrm, naoContatar, compras, resgate] = await Promise.all([cpfsJaNoCrm(cpfs), carregarNaoContatar(), buscarComprasDePlano(cpfs, DESDE_SEMPRE), alunosNoResgate()]);
     if (compras === null) return { erro: 'SQL_COMPRAS' };
-    const compraram = new Set(compras.map(c => apenasDigitos(c.cpf)));
+    const compraram = new Set(compras.map(c => chaveCpf(c.cpf)));
 
     const contagem = { prontos: 0, noCrm: 0, naoContatar: 0, semTelefone: 0, comprou: 0 };
     const prontos = [];
     lista.forEach(a => {
-        const cpf = apenasDigitos(a.cpf);
+        const cpf = chaveCpf(a.cpf);
         if (noCrm.has(cpf) || resgate.has(a.id)) contagem.noCrm++;
         else if (estaNaoContatar(naoContatar, { cpf, alunoId: a.id, telefone: a.telefone })) contagem.naoContatar++;
         else if (!telefoneValido(a.telefone)) contagem.semTelefone++;
@@ -134,7 +134,7 @@ export const trazerParaBase = async (alunos, unidade) => {
         unidade: String(unidade).toUpperCase(),
         nome: String(a.nome || '').toUpperCase(),
         telefone: apenasDigitos(a.telefone),
-        cpf: apenasDigitos(a.cpf),
+        cpf: chaveCpf(a.cpf),
         tipo_lead: tipoDoStatus(a.status_aluno),
         origem: 'CRM',
         vendedor: 'Importação',

@@ -1,6 +1,6 @@
 import { supabase } from '../../supabaseClient.js';
 import { ligarPara } from '../../components/celular/telefone.js';
-import { MENSAGENS_PADRAO, apenasDigitos, diaISO } from './utils';
+import { MENSAGENS_PADRAO, apenasDigitos, chaveCpf, diaISO } from './utils';
 import { textoDoBanco, definirMensagensEmUso } from './embaralhador.js';
 import { chaveTelefoneBloqueio } from './telefoneBloqueio.js';
 
@@ -99,7 +99,7 @@ export const carregarListaNaoContatar = async () => {
 
 export const colocarNaoContatar = async ({ unidade, cpf, aluno_id = null, lead_id = null, nome, motivo, colocado_por }) => {
     const { error } = await supabase.from('crm_nao_contatar').insert([{
-        unidade: String(unidade || '').toUpperCase().trim(), cpf: apenasDigitos(cpf) || null,
+        unidade: String(unidade || '').toUpperCase().trim(), cpf: chaveCpf(cpf) || null,
         aluno_id, lead_id: lead_id ? String(lead_id) : null, nome, motivo, colocado_por
     }]);
     if (error) throw error;
@@ -249,7 +249,7 @@ export const carregarContatosDoAluno = async (alunoId, leadIds = []) => {
 // Quem pediu para não receber contato. Reconhece pelo CPF, pelo contato do CRM e pelo aluno
 // (contato vindo de lista do TECACE pode não ter CPF) e, desde 27/11/2026, também pelo TELEFONE.
 const chavesDaPessoa = ({ cpf, leadId, alunoId, telefone, telefones }) => [
-    apenasDigitos(cpf) && `cpf:${apenasDigitos(cpf)}`,
+    chaveCpf(cpf) && `cpf:${chaveCpf(cpf)}`,
     leadId && `lead:${leadId}`,
     alunoId && `aluno:${alunoId}`,
     chaveTelefoneBloqueio(telefone) && `tel:${chaveTelefoneBloqueio(telefone)}`,

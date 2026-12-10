@@ -15,6 +15,7 @@ import { excluirAvaliacaoComMotivo } from '../../AvaliacaoFisica/lixeira.js';
 import { consultaSeguraOuDireta } from '../../../components/consultaSegura.js';
 import { tx } from '../../../i18n/traduzir.js';
 import { podeVer, podeFazer } from '../../../permissoes/catalogoPermissoes.js';
+import { chaveDocumento } from '../../../components/documento.js';
 
 // Abas da ficha pelas permissões (Configurações → Permissões, 06/11/2026; padrão = como era). Dados é a principal.
 const CODIGO_ABA_FICHA = { planos: '602', produtos: '603', avaliacoes: '604', crm: '605', timeline: '606' };
@@ -40,7 +41,7 @@ const FichaAluno = ({ aluno, onVoltar, rotuloVoltar = tx('Voltar para Lista'), o
 
     useEffect(() => {
         if (!aluno?.id) return undefined;
-        const cpfLimpo = limparApenasDigitos(aluno.cpf);
+        const cpfLimpo = chaveDocumento(aluno.cpf);
         let timer = null;
         const atualizar = () => {
             clearTimeout(timer);
@@ -64,7 +65,7 @@ const FichaAluno = ({ aluno, onVoltar, rotuloVoltar = tx('Voltar para Lista'), o
             const silencioso = alunoJaCarregado.current === aluno.id;
             if (!silencioso) setLoadingDados(true);
             try {
-                const cpfLimpo = limparApenasDigitos(aluno.cpf);
+                const cpfLimpo = chaveDocumento(aluno.cpf); // CPF só números; documento de fora com a sigla (10/12/2026)
                 const telLimpo = limparApenasDigitos(aluno.telefone);
 
                 const queries = [];

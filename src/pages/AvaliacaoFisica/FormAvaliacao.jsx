@@ -3,7 +3,11 @@ import { usePerguntasAvaliacao } from './carregarAvaliacoes.js';
 import { supabase } from '../../supabaseClient.js';
 import { useI18n } from '../../i18n/I18nContext.jsx'; 
 import { calcularSMI, calcularHidratacao, classificarRCQ, classificarGV, classificarPressao } from './utils.js';
-import { mascaraCPF, validarCPF, formatarTelefone, calcularIdade } from '../CadastroGeral/utilsAlunos.js'; 
+import { validarCPF, formatarTelefone, calcularIdade } from '../CadastroGeral/utilsAlunos.js'; 
+import { chaveDocumento, documentoCompleto, paisDoDocumento, numeroDoDocumento, mascararNumeroDocumento, dadosDoPais } from '../../components/documento.js';
+import BotoesPaisDocumento from '../../components/BotoesPaisDocumento.jsx';
+// Número do documento para a caixa (sem a sigla do país)
+const numeroNaCaixa = (doc) => mascararNumeroDocumento(paisDoDocumento(doc), numeroDoDocumento(doc));
 import { processarExameBioimpedancia } from './bioimpedancia/index.js';
 import { ArrowLeft, LogOut, Activity, HeartPulse, Send, Loader2, CheckCircle2, AlertCircle, UserRoundPen, AlertTriangle, ListChecks, Check, Ruler, User, Mail, Phone, CalendarDays, Copy, IdCard, Info, Droplet, Apple, Dumbbell, MessageCircle, Smartphone, Users, Zap, Scale, PersonStanding, BarChart3, Percent, Sparkles, UploadCloud, FileText } from 'lucide-react';
 import ModalAluno from '../../components/Modals/ModalAluno.jsx';
@@ -81,7 +85,7 @@ const FormAvaliacao = ({ usuarioLogado, professorAtivo, voltar, avaliacaoEditand
     const [iaStatusText, setIaStatusText] = useState(tx('Lendo o PDF...'));
     const [arquivoInBody, setArquivoInBody] = useState(null);
 
-    const [cpfBusca, setCpfBusca] = useState(''); const [cpfErro, setCpfErro] = useState(false); const [buscandoCpf, setBuscandoCpf] = useState(false);
+    const [cpfBusca, setCpfBusca] = useState(''); const [paisDoc, setPaisDoc] = useState('BR'); const [cpfErro, setCpfErro] = useState(false); const [buscandoCpf, setBuscandoCpf] = useState(false);
     const [alunoEncontrado, setAlunoEncontrado] = useState(null); const [statusCpf, setStatusCpf] = useState(null); const [modalAlunoAberto, setModalAlunoAberto] = useState(false);
 
     // 🔥 NOVO: Estado para armazenar quem é o avaliador responsável real
@@ -116,7 +120,7 @@ const FormAvaliacao = ({ usuarioLogado, professorAtivo, voltar, avaliacaoEditand
                 const { data } = await supabase.from('alunos').select('*').eq('id', avaliacaoEditando.aluno_id).maybeSingle();
                 if (data) {
                     setAlunoEncontrado(data);
-                    if (data.cpf) { setCpfBusca(mascaraCPF(data.cpf)); setStatusCpf('encontrado'); } 
+                    if (data.cpf) { setPaisDoc(paisDoDocumento(data.cpf)); setCpfBusca(numeroNaCaixa(data.cpf)); setStatusCpf('encontrado'); } 
                     else { setAlunoEncontrado({ ...data, nome: avaliacaoEditando.aluno }); setStatusCpf('encontrado'); }
                 } else { setAlunoEncontrado({ id: avaliacaoEditando.aluno_id, nome: avaliacaoEditando.aluno }); setStatusCpf('encontrado'); }
             };
@@ -169,7 +173,7 @@ const FormAvaliacao = ({ usuarioLogado, professorAtivo, voltar, avaliacaoEditand
             }
             if (!ativo) return;
             setAlunoEncontrado(aluno);
-            if (aluno.cpf) setCpfBusca(mascaraCPF(aluno.cpf));
+            if (aluno.cpf) { setPaisDoc(paisDoDocumento(aluno.cpf)); setCpfBusca(numeroNaCaixa(aluno.cpf)); }
             setCpfErro(false);
             setStatusCpf('encontrado');
         };
@@ -187,14 +191,19 @@ const FormAvaliacao = ({ usuarioLogado, professorAtivo, voltar, avaliacaoEditand
         } catch (error) { console.error(error); setStatusCpf('erro'); } finally { setBuscandoCpf(false); }
     };
 
-    const handleCpfChange = (e) => {
-        const masked = mascaraCPF(e.target.value); setCpfBusca(masked); setAlunoEncontrado(null); setStatusCpf(null);
+    // País do documento (10/12/2026): CPF (padrão), SSN (EUA), DNI (Argentina) ou passaporte
+    const buscarDocumento = (digitado, pais) => {
+        const masked = mascararNumeroDocumento(pais, digitado); setCpfBusca(masked); setAlunoEncontrado(null); setStatusCpf(null);
         if (debounceRef.current) clearTimeout(debounceRef.current);
-        if (masked.length === 14) {
-            if (!validarCPF(masked)) { setCpfErro(true); } 
-            else { setCpfErro(false); debounceRef.current = setTimeout(() => buscarAlunoPorCpf(masked.replace(/\D/g, '')), 500); }
+        const chave = chaveDocumento(masked, pais);
+        const completo = pais === 'BR' ? masked.length === 14 : pais === 'US' ? chave.length === 11 : documentoCompleto(chave);
+        if (completo) {
+            if (!validarCPF(chave)) { setCpfErro(true); } 
+            else { setCpfErro(false); debounceRef.current = setTimeout(() => buscarAlunoPorCpf(chave), 500); }
         } else { setCpfErro(false); }
     };
+    const handleCpfChange = (e) => buscarDocumento(e.target.value, paisDoc);
+    const trocarPaisDoc = (p) => { if (p === paisDoc) return; setPaisDoc(p); buscarDocumento('', p); };
 
     // Unidade onde a avaliação fica. Editar MANTÉM a unidade da avaliação (correção de 09/11/2026: antes
     // trocava pela unidade de quem editava e, com o topo em "Todas", dava "Unidade não identificada").
@@ -208,7 +217,7 @@ const FormAvaliacao = ({ usuarioLogado, professorAtivo, voltar, avaliacaoEditand
         return daUnidade.length > 0 ? daUnidade : colaboradores;
     })();
 
-    const handleSaveAlunoSuccess = (alunoAtualizado) => { setAlunoEncontrado(alunoAtualizado); setCpfBusca(mascaraCPF(alunoAtualizado.cpf)); setStatusCpf('encontrado'); };
+    const handleSaveAlunoSuccess = (alunoAtualizado) => { setAlunoEncontrado(alunoAtualizado); setPaisDoc(paisDoDocumento(alunoAtualizado.cpf)); setCpfBusca(numeroNaCaixa(alunoAtualizado.cpf)); setStatusCpf('encontrado'); };
     const handleChange = (e) => setForm(prev => ({ ...prev, [e.target.name]: e.target.value }));
 
     const handleRespostaDinamica = (perguntaId, valor, tipo) => {
@@ -370,7 +379,7 @@ const FormAvaliacao = ({ usuarioLogado, professorAtivo, voltar, avaliacaoEditand
             const novaAvaliacao = {
                 aluno_id: alunoEncontrado.id, aluno: alunoEncontrado.nome, unidade: unidadeFinal,
                 // CPF do aluno (09/11/2026): a busca por CPF das telas da Avaliação passa a achar
-                cpf: alunoEncontrado.cpf ? String(alunoEncontrado.cpf).replace(/\D/g, '') : (avaliacaoEditando?.cpf || null),
+                cpf: alunoEncontrado.cpf ? chaveDocumento(alunoEncontrado.cpf) : (avaliacaoEditando?.cpf || null),
                 professor: avaliadorResponsavel || professorAtivo.nome, // 🔥 Atribuição do avaliador
                 // Quem registrou continua o mesmo ao editar
                 usuario_responsavel: avaliacaoEditando?.usuario_responsavel || usuarioLogado?.nome || user?.email || 'SISTEMA',
@@ -406,7 +415,7 @@ const FormAvaliacao = ({ usuarioLogado, professorAtivo, voltar, avaliacaoEditand
 
     return (
         <>
-            <ModalAluno isOpen={modalAlunoAberto} onClose={() => setModalAlunoAberto(false)} alunoInicial={alunoEncontrado || { cpf: cpfBusca }} onSaveSuccess={handleSaveAlunoSuccess} usuarioLogado={usuarioLogado}/>
+            <ModalAluno isOpen={modalAlunoAberto} onClose={() => setModalAlunoAberto(false)} alunoInicial={alunoEncontrado || { cpf: chaveDocumento(cpfBusca, paisDoc) }} onSaveSuccess={handleSaveAlunoSuccess} usuarioLogado={usuarioLogado}/>
             
             {isImportingIA && (
                 <div className="fixed inset-0 z-[99999] flex flex-col items-center justify-center bg-slate-900/80 backdrop-blur-md animate-[fadeIn_0.2s_ease-out]">
@@ -461,8 +470,9 @@ const FormAvaliacao = ({ usuarioLogado, professorAtivo, voltar, avaliacaoEditand
                         <div className="w-full lg:w-64 shrink-0 flex flex-col gap-5">
                             <div>
                                 <label className="block text-[11px] font-black text-slate-700 dark:text-slate-300 uppercase tracking-widest mb-2 ml-1">
-                                    {tx("CPF do Aluno")}{' '}<span className="text-rose-500">*</span>
+                                    {paisDoc === 'BR' ? tx("CPF do Aluno") : tx('{doc} do aluno', { doc: tx(dadosDoPais(paisDoc).rotulo) })}{' '}<span className="text-rose-500">*</span>
                                 </label>
+                                {!avaliacaoEditando && <div className="mb-2 ml-1"><BotoesPaisDocumento pais={paisDoc} onChange={trocarPaisDoc} /></div>}
                                 <div className="relative">
                                     <input 
                                         type="text" value={cpfBusca} onChange={handleCpfChange} maxLength="14" disabled={!!avaliacaoEditando} 
@@ -471,14 +481,14 @@ const FormAvaliacao = ({ usuarioLogado, professorAtivo, voltar, avaliacaoEditand
                                               statusCpf === 'encontrado' ? 'border-blue-500 focus:ring-4 focus:ring-blue-500/20 text-blue-900 dark:text-blue-100' : 
                                               'border-slate-200 dark:border-slate-700 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/20'}
                                             ${avaliacaoEditando ? 'opacity-70 cursor-not-allowed' : ''}`} 
-                                        placeholder="000.000.000-00" 
+                                        placeholder={dadosDoPais(paisDoc).exemplo} inputMode={paisDoc === 'PP' ? 'text' : 'numeric'} 
                                     />
                                     {buscandoCpf && <Loader2 className="w-5 h-5 text-blue-500 animate-spin absolute right-4 top-1/2 -translate-y-1/2" />}
                                     {statusCpf === 'encontrado' && <div className="absolute right-3 top-1/2 -translate-y-1/2 w-6 h-6 bg-emerald-500 rounded-full flex items-center justify-center shadow-sm"><Check className="w-4 h-4 text-white stroke-[3]" /></div>}
                                     {statusCpf === 'erro' && <AlertTriangle className="w-5 h-5 text-rose-500 absolute right-4 top-1/2 -translate-y-1/2" />}
                                 </div>
                                 <div className="mt-2">
-                                    {cpfErro && <span className="text-rose-500 text-[10px] font-black uppercase tracking-widest ml-1">{tx("CPF Inválido")}</span>}
+                                    {cpfErro && <span className="text-rose-500 text-[10px] font-black uppercase tracking-widest ml-1">{paisDoc === 'BR' ? tx("CPF Inválido") : tx("{doc} inválido", { doc: tx(dadosDoPais(paisDoc).rotulo) })}</span>}
                                     {statusCpf === 'encontrado' && (
                                         <div className="flex items-center gap-2 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 px-3 py-2 rounded-xl border border-emerald-100 dark:border-emerald-800 animate-[fadeIn_0.2s_ease-out]">
                                             <CheckCircle2 className="w-4 h-4" />

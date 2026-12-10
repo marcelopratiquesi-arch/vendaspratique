@@ -1,3 +1,4 @@
+import { ehDocumentoEstrangeiro, bandeiraDocumento, numeroDoDocumento } from '../documento.js';
 // Cache em memória (LRU básico)
 const cache = new Map();
 const CACHE_TTL = 60000; // 60 segundos
@@ -34,6 +35,8 @@ export const highlightText = (text, query) => {
 // Máscara LGPD para exibição
 export const mascararCpfExibicao = (cpf) => {
     if (!cpf) return '';
+    // Documento de fora (10/12/2026): bandeira + só os 3 últimos
+    if (ehDocumentoEstrangeiro(cpf)) return `${bandeiraDocumento(cpf)} •••${numeroDoDocumento(cpf).slice(-3)}`;
     const apenasNumeros = String(cpf).replace(/\D/g, '');
     if (apenasNumeros.length !== 11) return '***.***.***-**';
     return `***.${apenasNumeros.substring(3, 6)}.${apenasNumeros.substring(6, 9)}-**`;

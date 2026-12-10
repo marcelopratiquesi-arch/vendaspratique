@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { supabase } from '../../supabaseClient.js';
 
-import { formatarCPF, apenasDigitos, mesmoNome, podeApagarLeads, ehRecepcao, dataDoLead, normalizarStatus, classeTipoLead, tipoPeloStatusTecace, marcaFeitoPor, ACOES_QUE_TIRAM_DO_PARADO, situacaoProximoContato } from './utils';
+import { formatarCPF, apenasDigitos, chaveCpf, cpfCompleto, mesmoNome, podeApagarLeads, ehRecepcao, dataDoLead, normalizarStatus, classeTipoLead, tipoPeloStatusTecace, marcaFeitoPor, ACOES_QUE_TIRAM_DO_PARADO, situacaoProximoContato } from './utils';
 import Metricas from './Metricas';
 import Kanban from './Kanban';
 import Lista from './Lista';
@@ -627,7 +627,7 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
         });
 
         entradas.forEach(({ nome, telefone, cpfLimpo: cpfBruto, statusTecace, extras }) => {
-            const cpfLimpo = cpfBruto.length === 11 ? cpfBruto : '';
+            const cpfLimpo = cpfCompleto(cpfBruto) ? chaveCpf(cpfBruto) : ''; // CPF ou documento de fora (SSN do TECACE, 10/12/2026)
             const cpfFormatado = cpfLimpo ? formatarCPF(cpfLimpo) : '';
             const telLimpo = String(telefone || '').replace(/\D/g, '');
 
@@ -645,7 +645,7 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
                 let motivoDuplicidade = null;
 
                 const jaExisteBanco = visitantes.some(v => {
-                    const vCpfLimpo = v.cpf ? v.cpf.replace(/\D/g, '') : '';
+                    const vCpfLimpo = v.cpf ? chaveCpf(v.cpf) : '';
                     const vTelLimpo = v.telefone ? v.telefone.replace(/\D/g, '') : '';
 
                     if (cpfLimpo && vCpfLimpo && cpfLimpo === vCpfLimpo) {
@@ -661,7 +661,7 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
 
                 const jaExisteLista = mapeados.some(m => {
                     const mTelLimpo = m.telefone.replace(/\D/g, '');
-                    if (cpfLimpo && m.cpf.replace(/\D/g, '') === cpfLimpo) {
+                    if (cpfLimpo && chaveCpf(m.cpf) === cpfLimpo) {
                          motivoDuplicidade = 'CPF DUPLICADO NA LISTA';
                          return true;
                     }
@@ -702,7 +702,7 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
         const novos = mapeados.filter(l => !l.isDuplicado);
         if (!unidadeOperacao || !novos.length) { setConferindoPaste(false); return; }
         setConferindoPaste(true);
-        const cpfs = [...new Set(novos.map(l => apenasDigitos(l.cpf)).filter(c => c.length === 11))];
+        const cpfs = [...new Set(novos.map(l => chaveCpf(l.cpf)).filter(cpfCompleto))];
         const telefones = [...new Set(novos.map(l => apenasDigitos(l.telefone)).filter(t => t.length >= 10))];
         const achados = await repetidosNoBancoBruto(unidadeOperacao, cpfs, telefones);
         if (vez !== colagemAtual.current) return; // colaram outra lista no meio
@@ -712,7 +712,7 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
         const jaTel = new Set(achados.telefones);
         const marcados = mapeados.map(l => {
             if (l.isDuplicado) return l;
-            if (jaCpf.has(apenasDigitos(l.cpf))) return { ...l, isDuplicado: true, motivo: 'CPF CADASTRADO' };
+            if (jaCpf.has(chaveCpf(l.cpf))) return { ...l, isDuplicado: true, motivo: 'CPF CADASTRADO' };
             if (jaTel.has(apenasDigitos(l.telefone))) return { ...l, isDuplicado: true, motivo: 'TELEFONE CADASTRADO' };
             return l;
         });
@@ -723,9 +723,9 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
 
     // Contatos DESTA unidade com o mesmo CPF e telefone estragado recebem o telefone bom da lista.
     // Quem estava em "Fora da fila" por telefone volta para o Banco Bruto.
-    const linhasQueCorrigem = previewLeads.filter(l => apenasDigitos(l.cpf).length === 11 && telefoneUtilizavel(l.telefone));
+    const linhasQueCorrigem = previewLeads.filter(l => cpfCompleto(l.cpf) && telefoneUtilizavel(l.telefone));
     const corrigirTelefonesPelaLista = async () => {
-        const novos = new Map(linhasQueCorrigem.map(l => [apenasDigitos(l.cpf), apenasDigitos(l.telefone).replace(/^55(?=\d{10,11}$)/, '')]));
+        const novos = new Map(linhasQueCorrigem.map(l => [chaveCpf(l.cpf), apenasDigitos(l.telefone).replace(/^55(?=\d{10,11}$)/, '')]));
         const cpfs = [...novos.keys()];
         const corrigir = [];
         for (let i = 0; i < cpfs.length; i += 200) {
@@ -739,7 +739,7 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
         for (let i = 0; i < corrigir.length; i += 10) {
             await Promise.all(corrigir.slice(i, i + 10).map(async (lead) => {
                 const volta = lead.status === 'Arquivado' && lead.motivo_perda === MOTIVO_TELEFONE;
-                const campos = { telefone: novos.get(apenasDigitos(lead.cpf)), ...(volta ? camposVoltaBanco(lead) : {}) };
+                const campos = { telefone: novos.get(chaveCpf(lead.cpf)), ...(volta ? camposVoltaBanco(lead) : {}) };
                 const { error } = await supabase.from('leads').update(campos).eq('id', lead.id);
                 if (error) return console.error('Smart Paste: telefone não corrigido', error);
                 feitos.push(lead.id);
@@ -775,22 +775,22 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
         const recusados = [];
 
         // 1. Confere no banco inteiro os CPFs que não estão nos contatos carregados (de 200 em 200)
-        const cpfsDoLote = [...new Set(leadsValidos.map(l => apenasDigitos(l.cpf)).filter(c => c.length === 11))];
+        const cpfsDoLote = [...new Set(leadsValidos.map(l => chaveCpf(l.cpf)).filter(cpfCompleto))];
         const cpfsNoBanco = new Set();
         for (let i = 0; i < cpfsDoLote.length; i += 200) {
             const fatia = cpfsDoLote.slice(i, i + 200);
             const viaConsulta = await buscarCpfsViaConsultaSegura(fatia);
-            if (viaConsulta) { viaConsulta.forEach(a => cpfsNoBanco.add(apenasDigitos(a.cpf))); continue; }
+            if (viaConsulta) { viaConsulta.forEach(a => cpfsNoBanco.add(chaveCpf(a.cpf))); continue; }
             const { data: achados, error: erroBusca } = await supabase.from('leads').select('cpf').in('cpf', [...fatia, ...fatia.map(formatarCPF)]);
             if (erroBusca) { console.error('Erro ao conferir CPFs do lote:', erroBusca); continue; }
-            (achados || []).forEach(a => cpfsNoBanco.add(apenasDigitos(a.cpf)));
+            (achados || []).forEach(a => cpfsNoBanco.add(chaveCpf(a.cpf)));
         }
 
         // "Não contatar" (CPF ou telefone) não volta por lista nova (27/11/2026). O banco também confere.
         const bloqueados = await carregarNaoContatar();
 
         const paraSalvar = leadsValidos.filter(lead => {
-            const cpf = apenasDigitos(lead.cpf);
+            const cpf = chaveCpf(lead.cpf);
             if (estaNaoContatar(bloqueados, { cpf, telefone: lead.telefone })) { recusados.push(`${lead.nome} — ${tx('está no "Não contatar"')}`); return false; }
             if (cpf && cpfsNoBanco.has(cpf)) { recusados.push(`${lead.nome} — ${tx('CPF já está no CRM')}`); return false; }
             return true;
@@ -800,7 +800,7 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
             unidade: unidadeOperacao,
             nome: lead.nome,
             telefone: lead.telefone,
-            cpf: apenasDigitos(lead.cpf) || null,
+            cpf: chaveCpf(lead.cpf) || null,
             tipo_lead: lead.tipo || tipoLeadSmartPaste,
             origem: 'CRM',
             vendedor: 'Importação',
@@ -992,7 +992,7 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
 
         // Quem já comprou plano não vai para a carteira (mesma regra de compraDePlano.js)
         let aEnviar = escolhidos;
-        const comCpf = escolhidos.filter(v => apenasDigitos(v.cpf).length === 11);
+        const comCpf = escolhidos.filter(v => cpfCompleto(v.cpf));
         if (comCpf.length) {
             // Desde 2000: sem data, a consulta do banco olharia só os últimos 30 dias
             const compras = await buscarComprasDePlano(comCpf.map(v => v.cpf), '2000-01-01');
@@ -1256,7 +1256,7 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
         const agora = Date.now();
         if (agora - (ultimaConferenciaCompras.current[unidadeOperacao] || 0) < 120000) return;
         const candidatos = visitantes.filter(v => daUnidadeOperacao(v) && ['Novo', 'Em Contato', 'Perdido'].includes(normalizarStatus(v.status))
-            && apenasDigitos(v.cpf).length === 11 && !['MIGRACAO', 'WELLHUB'].includes(String(v.tipo_lead || '').toUpperCase()));
+            && cpfCompleto(v.cpf) && !['MIGRACAO', 'WELLHUB'].includes(String(v.tipo_lead || '').toUpperCase()));
         if (!candidatos.length) return;
         ultimaConferenciaCompras.current[unidadeOperacao] = agora;
         // Não cancela no meio: a gravação vale mesmo se a tela mudar (cada contato só muda uma vez)
@@ -1395,8 +1395,8 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
     };
     const acharContatoDoAluno = async (aluno, operador) => {
         if (aluno.leadParaPuxar) return { existente: aluno.leadParaPuxar };
-        const cpf = apenasDigitos(aluno.cpf);
-        if (cpf.length !== 11) return { existente: null };
+        const cpf = chaveCpf(aluno.cpf);
+        if (!cpfCompleto(cpf)) return { existente: null };
         try {
             const decisao = (await consultarCpfs(supabase, [cpf], { unidade: unidadeOperacao, operador })).get(cpf);
             if (!PODE_PUXAR.includes(decisao.acao)) return { existente: null, impedimento: textoImpedimento(decisao) };
@@ -1439,7 +1439,7 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
         } else {
             const novo = {
                 unidade: unidadeOperacao, nome: aluno.nome, telefone: apenasDigitos(aluno.telefone) || aluno.telefone || null,
-                cpf: apenasDigitos(aluno.cpf) || null, tipo_lead: origemAba, origem: 'CRM', vendedor: operador,
+                cpf: chaveCpf(aluno.cpf) || null, tipo_lead: origemAba, origem: 'CRM', vendedor: operador,
                 data: new Date().toLocaleDateString('pt-BR'), criado_em: agora, ...campos
             };
             const r = await supabase.from('leads').insert([novo]).select();
@@ -1476,7 +1476,7 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
     const levarAlunoParaFunil = async (aluno, origemAba = 'MIGRACAO') => {
         const operador = consultorAtivo?.nome;
         if (!operador || !unidadeOperacao || !aluno) return;
-        const cpf = apenasDigitos(aluno.cpf);
+        const cpf = chaveCpf(aluno.cpf);
         const agora = new Date().toISOString();
         const doResgate = origemAba === 'RESGATE';
         const obs = doResgate
@@ -1564,7 +1564,7 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
         // O contato que já existe pode não estar na tela (Arquivado, Fechado antigo, outra unidade): o banco decide (27/11/2026)
         const decisoes = await consultarCpfs(supabase, linhas.filter(a => !a.lead_id).map(a => a.cpf), { unidade: unidadeOperacao, operador });
         linhas.forEach(a => {
-            const cpf = apenasDigitos(a.cpf);
+            const cpf = chaveCpf(a.cpf);
             const decisao = a.lead_id ? null : decisoes.get(cpf);
             if (decisao && !PODE_PUXAR.includes(decisao.acao)) {
                 if (decisao.acao === 'COM_OUTRA') { resultado.jaComOutra++; if (a.aluno_id) resultado.alunosFalhos.push(a.aluno_id); }

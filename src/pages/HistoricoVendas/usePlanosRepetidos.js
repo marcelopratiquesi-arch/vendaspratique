@@ -3,12 +3,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { classificar, compraAnterior } from '../Lancamentos/planoRepetido.js';
 import { buscarPlanosDosCpfs } from '../Lancamentos/comprasDePlanoDoAluno.js';
 import { normalizeString } from './utils.js';
+import { chaveDocumento, documentoCompleto } from '../../components/documento.js';
 
-const digitos = (v) => String(v || '').replace(/\D/g, '');
+// CPF só números; documento de fora com a sigla (10/12/2026)
+const digitos = (v) => chaveDocumento(v);
 
 export const usePlanosRepetidos = (linhas, mapCatalogo, vendasCarregadas) => {
     // Só linhas de plano com CPF
-    const planos = linhas.filter(v => digitos(v.cpf).length === 11 && classificar(v.produto, mapCatalogo.get(normalizeString(v.produto || ''))?.tipo || 'outro'));
+    const planos = linhas.filter(v => documentoCompleto(digitos(v.cpf)) && classificar(v.produto, mapCatalogo.get(normalizeString(v.produto || ''))?.tipo || 'outro'));
     const chave = planos.map(v => `${v.id}:${digitos(v.cpf)}:${v.produto}:${v.data}`).join('|');
     const [busca, setBusca] = useState({ chave: '', linhas: null });
 

@@ -1,3 +1,4 @@
+import { documentoParaMostrar as documentoParaMostrarDoc, ehDocumentoEstrangeiro, documentoValido, reconhecerDocumentoTecace, validarCPFBrasil as validarCPFBrasilDoc, ehTelefoneInternacional, telefoneInternacionalParaMostrar, problemaTelefoneInternacional, telefoneInternacionalParaGravar } from '../../components/documento.js';
 // ==========================================
 // UTILS: ALUNOS, CPF E SMART PASTE (DATA QUALITY ENGINE)
 // ==========================================
@@ -13,8 +14,13 @@ export const normalizarNome = (str) => {
     return String(str).toUpperCase().trim().replace(/\s+/g, ' '); 
 };
 
-// --- CPF ---
-export const mascaraCPF = (value) => {
+// --- CPF / DOCUMENTO ---
+// Aluno pode ter documento de fora (EUA, Argentina, passaporte), guardado com a sigla do país
+// (regra única em components/documento.js). mascaraCPF e validarCPF reconhecem os dois.
+// Colaborador continua só com CPF: use mascaraCPFBrasil / validarCPFBrasil.
+export { chaveDocumento, documentoCompleto, documentoValido, ehDocumentoEstrangeiro, formatarDocumento, documentoParaMostrar, rotuloDocumento } from '../../components/documento.js';
+
+export const mascaraCPFBrasil = (value) => {
     return normalizarNumeros(value)
         .replace(/(\d{3})(\d)/, '$1.$2')
         .replace(/(\d{3})(\d)/, '$1.$2')
@@ -22,21 +28,12 @@ export const mascaraCPF = (value) => {
         .replace(/(-\d{2})\d+?$/, '$1'); 
 };
 
-export const validarCPF = (cpf) => {
-    const limpo = normalizarNumeros(cpf);
-    if (limpo.length !== 11 || /^(\d)\1+$/.test(limpo)) return false;
-    let soma = 0; let resto;
-    for (let i = 1; i <= 9; i++) soma += parseInt(limpo.substring(i - 1, i)) * (11 - i);
-    resto = (soma * 10) % 11;
-    if (resto === 10 || resto === 11) resto = 0;
-    if (resto !== parseInt(limpo.substring(9, 10))) return false;
-    soma = 0;
-    for (let i = 1; i <= 10; i++) soma += parseInt(limpo.substring(i - 1, i)) * (12 - i);
-    resto = (soma * 10) % 11;
-    if (resto === 10 || resto === 11) resto = 0;
-    if (resto !== parseInt(limpo.substring(10, 11))) return false;
-    return true;
-};
+// Documento de fora aparece com a bandeira na frente (ex.: 🇺🇸 214-69-0067)
+export const mascaraCPF = (value) => (ehDocumentoEstrangeiro(value) ? documentoParaMostrarDoc(value) : mascaraCPFBrasil(value));
+
+export const validarCPFBrasil = validarCPFBrasilDoc;
+
+export const validarCPF = (cpf) => (ehDocumentoEstrangeiro(cpf) ? documentoValido(cpf) : validarCPFBrasilDoc(cpf));
 
 // --- TELEFONE ---
 export const validarTelefone = (tel) => {
@@ -64,6 +61,7 @@ export const emailFalso = (email) => {
 };
 
 export const formatarTelefone = (tel) => {
+    if (ehTelefoneInternacional(tel)) return telefoneInternacionalParaMostrar(tel);
     const limpo = normalizarNumeros(tel);
     if (limpo.length === 11) return limpo.replace(/(\d{2})(\d{5})(\d{4})/, '($1) $2-$3');
     if (limpo.length === 10) return limpo.replace(/(\d{2})(\d{4})(\d{4})/, '($1) $2-$3');
@@ -176,10 +174,13 @@ export const parseSmartPaste = (rawText) => {
         const cols = lines[i].split('\t');
         
         const rawCpf = colMap.cpf >= 0 ? cols[colMap.cpf] : cols[5];
-        let cleanCpf = normalizarNumeros(rawCpf || '');
+        // Decisão 3-A do dono (10/12/2026): documento no formato americano 000-00-0000 é SSN dos EUA
+        // (guardado como "US" + 9 números). Vem antes do conserto do zero, para não virar um CPF por acaso.
+        const ssnEua = reconhecerDocumentoTecace(rawCpf);
+        let cleanCpf = ssnEua || normalizarNumeros(rawCpf || '');
         // O Excel apaga o zero da frente quando trata o CPF como número (04447961695 → 4447961695).
         // Completa com zeros e só aceita se o CPF continuar válido pelos dígitos verificadores.
-        if (cleanCpf.length >= 9 && cleanCpf.length < 11 && validarCPF(cleanCpf.padStart(11, '0'))) {
+        if (!ssnEua && cleanCpf.length >= 9 && cleanCpf.length < 11 && validarCPF(cleanCpf.padStart(11, '0'))) {
             cleanCpf = cleanCpf.padStart(11, '0');
         }
         
@@ -198,6 +199,10 @@ export const parseSmartPaste = (rawText) => {
         // o aluno fica com "cadastro incompleto" até a recepção pedir o número real.
         let telefone = telefoneSem55(telBruto || '');
         if (telefone && telefoneFalso(telefone)) telefone = '';
+        // Aluno de fora com telefone de fora ("+1 ...", não +55): fica com o + (decisão do dono, 10/12/2026).
+        // Sem o + não dá para saber o país (DDD 11 a 19 do Brasil começa igual ao +1), então segue a regra do Brasil.
+        const telDeFora = ehDocumentoEstrangeiro(cleanCpf) && ehTelefoneInternacional(telBruto) && !problemaTelefoneInternacional(telBruto);
+        if (telDeFora) telefone = telefoneInternacionalParaGravar(telBruto);
         let email = normalizarEmail(emailBruto);
         if (email && emailFalso(email)) email = '';
         let dataNascimento = parseDataBrParaIso(nascBruto || '');
@@ -213,7 +218,7 @@ export const parseSmartPaste = (rawText) => {
 
         if (cleanCpf) cpfSet.add(cleanCpf);
 
-        if (telefone && !validarTelefone(telefone)) {
+        if (telefone && !telDeFora && !validarTelefone(telefone)) {
             avisos.push('Telefone');
             telefone = ''; 
         }

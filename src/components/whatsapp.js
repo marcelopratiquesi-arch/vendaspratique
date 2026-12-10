@@ -24,6 +24,7 @@ export const podeEscolherDestinoWhatsApp = () => !ehCelular();
 const numeroWhatsApp = (telefone) => {
     let numero = String(telefone || '').replace(/\D/g, '');
     if (!numero) return '';
+    if (/^\s*\+/.test(String(telefone))) return numero; // telefone de fora (aluno de outro país) já tem o código do país
     if (!(numero.length >= 12 && numero.startsWith('55'))) numero = '55' + numero;
     return numero;
 };

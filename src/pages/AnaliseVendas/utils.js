@@ -3,6 +3,7 @@
 // Otimizado para Performance, Segurança e i18n
 // ==========================================
 import { regraDoGrupo } from './regrasGrupos.js';
+import { ehDocumentoEstrangeiro, documentoParaMostrar } from '../../components/documento.js';
 
 export const getMeses = (t) => [
     { val: 'TODOS', label: t('analytics.months.all', { defaultValue: 'Todos os Meses' }) }, 
@@ -73,6 +74,7 @@ export const normalizeString = (str) => {
 // 🔥 FORMATAÇÃO VISUAL DO CPF
 export const formatarCPF = (cpf) => {
     if (!cpf) return 'Não informado';
+    if (ehDocumentoEstrangeiro(cpf)) return documentoParaMostrar(cpf); // documento de fora (10/12/2026)
     const nums = String(cpf).replace(/\D/g, '');
     if (nums.length === 11) return nums.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4");
     return cpf;

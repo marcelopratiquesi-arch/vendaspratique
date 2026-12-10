@@ -20,6 +20,8 @@ Quero que o cadastro de professores deste sistema siga as regras abaixo, as mesm
 - Guardar no banco **só os números** (11 dígitos, sem ponto nem traço). Na tela ele aparece com a máscara 000.000.000-00.
 - Validar os dígitos verificadores pela conta oficial. Recusar CPF com todos os números iguais (111.111.111-11 etc.).
 - **Único:** antes de salvar, procurar se o CPF já existe, comparando com e sem máscara. Se existir, bloquear e dizer de quem é: "BLOQUEADO: o CPF 123.456.789-00 já está cadastrado para FULANO. Busque pelo CPF em vez de cadastrar de novo."
+- **Equipe e professores: só CPF brasileiro.** Quem trabalha no Brasil tem CPF (e o banco do pagamento exige).
+- **Cliente/aluno de fora do Brasil (regra do sistema de vendas, 10/12/2026):** na frente do CPF, botões 🇧🇷 CPF (padrão) · 🇺🇸 SSN (9 números, 000-00-0000) · 🇦🇷 DNI (7 ou 8 números) · 🌎 Passaporte (5 a 9 letras/números). O documento de fora fica no mesmo campo do CPF com a sigla do país na frente (US123456789, AR12345678, PPAB1234567), para nunca bater com um CPF, e continua único.
 
 ### 3. E-mail
 - Obrigatório.

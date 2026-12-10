@@ -9,7 +9,7 @@
 //   - contato Fechado                            → "No funil · Fechado" (não está disponível)
 // Sem estas regras, o aluno puxado voltaria a aparecer como disponível depois de 3 dias (regra antiga da fila).
 // ==========================================
-import { apenasDigitos, normalizarStatus, FASES_EM_ATENDIMENTO, estaEmEspera, dataLocalISO, somarDiasISO } from './utils.js';
+import { chaveCpf, cpfCompleto, normalizarStatus, FASES_EM_ATENDIMENTO, estaEmEspera, dataLocalISO, somarDiasISO } from './utils.js';
 
 export const DIAS_GELADEIRA_FUNIL = 30;
 
@@ -18,8 +18,8 @@ export const indexarLeadsDeFila = (leads, tipos) => {
     const mapa = new Map();
     (leads || []).forEach(l => {
         if (!tipos.includes(String(l?.tipo_lead || '').toUpperCase()) || normalizarStatus(l.status) === 'Arquivado') return;
-        const cpf = apenasDigitos(l.cpf);
-        if (cpf.length !== 11) return;
+        const cpf = chaveCpf(l.cpf);
+        if (!cpfCompleto(cpf)) return;
         const atual = mapa.get(cpf);
         // Se houver mais de um, vale o que está em aberto e com dona
         const peso = (x) => (FASES_EM_ATENDIMENTO.includes(normalizarStatus(x.status)) ? (x.puxado_por ? 3 : 2) : 1);

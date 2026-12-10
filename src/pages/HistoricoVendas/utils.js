@@ -1,5 +1,6 @@
 import { avisar } from '../../components/avisar.js';
 import { tx, localeAtual } from '../../i18n/traduzir.js';
+import { ehDocumentoEstrangeiro, documentoParaMostrar, chaveDocumento, documentoCompleto } from '../../components/documento.js';
 // ==========================================
 // 🧠 UTILITÁRIOS GLOBAIS DE SISTEMA (B2B SaaS)
 // Otimizado para Performance e Segurança
@@ -91,6 +92,7 @@ export const normalizeString = (str) => {
 // 🔥 FORMATAÇÃO VISUAL DO CPF
 export const formatarCPF = (cpf) => {
     if (!cpf) return 'Não informado';
+    if (ehDocumentoEstrangeiro(cpf)) return documentoParaMostrar(cpf); // documento de fora (10/12/2026)
     const nums = String(cpf).replace(/\D/g, '');
     if (nums.length === 11) return nums.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4");
     return cpf;
@@ -119,8 +121,9 @@ export const buildCatalogoMap = (catalogoArray) => {
 // ==========================================
 export const PREFIXO_REGRA_ANTIGA = 'SEMCPF|';
 export const cpfDaVenda = (venda) => {
-    const digitos = String(venda?.cpf || venda?.cpf_aluno || '').replace(/\D/g, '');
-    return digitos.length === 11 ? digitos : '';
+    // CPF de 11 números ou documento de fora com a sigla (10/12/2026)
+    const chave = chaveDocumento(venda?.cpf || venda?.cpf_aluno || '');
+    return documentoCompleto(chave) ? chave : '';
 };
 
 export const gerarChaveDuplicidade = (venda) => {

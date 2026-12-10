@@ -1,4 +1,5 @@
 import { supabase } from '../../supabaseClient.js';
+import { documentoCompleto, documentoParaMostrar, ehDocumentoEstrangeiro, ehTelefoneInternacional, telefoneInternacionalParaMostrar } from '../../components/documento.js';
 
 // ==========================================
 // 🧠 FORMATADORES E MÁSCARAS SEGUROS (LGPD & UI)
@@ -6,6 +7,7 @@ import { supabase } from '../../supabaseClient.js';
 
 export const formatarCPF = (cpf) => {
     if (!cpf) return '—';
+    if (ehDocumentoEstrangeiro(cpf)) return documentoParaMostrar(cpf);
     const d = String(cpf).replace(/\D/g, '');
     if (d.length !== 11) return cpf;
     return d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
@@ -13,6 +15,7 @@ export const formatarCPF = (cpf) => {
 
 export const formatarTelefone = (tel) => {
     if (!tel) return '—';
+    if (ehTelefoneInternacional(tel)) return telefoneInternacionalParaMostrar(tel);
     let d = String(tel).replace(/\D/g, '');
     if ((d.length === 12 || d.length === 13) && d.startsWith('55')) d = d.slice(2);
     if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
@@ -338,7 +341,7 @@ export const buscarUnidadesDeVariosAlunos = async (alunoIds) => {
 export const pendenciasCadastroAluno = (aluno) => {
     if (!aluno) return [];
     const faltando = [];
-    if (String(aluno.cpf || '').replace(/\D/g, '').length !== 11) faltando.push('CPF');
+    if (!documentoCompleto(aluno.cpf)) faltando.push('CPF'); // CPF de 11 números ou documento de fora válido (10/12/2026)
     if (!String(aluno.nome || '').trim()) faltando.push('nome');
     if (!aluno.data_nascimento) faltando.push('data de nascimento');
     if (String(aluno.telefone || '').replace(/\D/g, '').length < 10) faltando.push('telefone');

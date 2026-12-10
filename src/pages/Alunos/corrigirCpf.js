@@ -9,12 +9,14 @@
 // =====================================================================
 import { supabase } from '../../supabaseClient.js';
 import { tx } from '../../i18n/traduzir.js';
-import { mascaraCPF, normalizarNumeros } from '../CadastroGeral/utilsAlunos.js';
+import { mascaraCPF } from '../CadastroGeral/utilsAlunos.js';
+import { chaveDocumento } from '../../components/documento.js';
 
-// Mudou o CPF? (compara só os números: "111.444.777-35" = "11144477735")
+// Mudou o CPF? (compara só os números: "111.444.777-35" = "11144477735").
+// Documento de fora (10/12/2026) compara com a sigla: "US123456789" ≠ "123456789".
 export const cpfMudou = (antigo, novo) => {
-    const a = normalizarNumeros(antigo);
-    const n = normalizarNumeros(novo);
+    const a = chaveDocumento(antigo);
+    const n = chaveDocumento(novo);
     return Boolean(a) && Boolean(n) && a !== n;
 };
 
@@ -37,7 +39,7 @@ export const mensagemDaPrevia = (previa, cpfNovo) => {
 
 // Só conta o que vai junto (não muda nada). Devolve { ok, previa } ou { ok: false, erro }
 export const previaCorrecaoCpf = async (alunoId, cpfNovo) => {
-    const { data, error } = await supabase.rpc('corrigir_cpf_aluno_previa', { p_aluno_id: alunoId, p_cpf_novo: normalizarNumeros(cpfNovo) });
+    const { data, error } = await supabase.rpc('corrigir_cpf_aluno_previa', { p_aluno_id: alunoId, p_cpf_novo: chaveDocumento(cpfNovo) });
     if (error) {
         if (faltaOSql(error)) return { ok: false, erro: tx(MENSAGEM_FALTA_SQL) };
         console.error('Prévia da correção de CPF:', error);
@@ -52,7 +54,7 @@ export const previaCorrecaoCpf = async (alunoId, cpfNovo) => {
 // Faz a troca. Devolve { ok, resultado } ou { ok: false, erro }
 export const corrigirCpfAluno = async (alunoId, cpfNovo, motivo) => {
     const { data, error } = await supabase.rpc('corrigir_cpf_aluno', {
-        p_aluno_id: alunoId, p_cpf_novo: normalizarNumeros(cpfNovo), p_motivo: String(motivo || '').trim(),
+        p_aluno_id: alunoId, p_cpf_novo: chaveDocumento(cpfNovo), p_motivo: String(motivo || '').trim(),
     });
     if (error) {
         if (faltaOSql(error)) return { ok: false, erro: tx(MENSAGEM_FALTA_SQL) };

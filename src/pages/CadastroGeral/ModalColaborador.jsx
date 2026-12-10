@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, UserPlus, Edit3, Building, Zap, Loader2, Check } from 'lucide-react';
 import { maskCpf, maskPhone, maskContaInter } from './utils.js';
-import { validarCPF } from './utilsAlunos.js';
+import { validarCPFBrasil as validarCPF } from './utilsAlunos.js';
 import CopyButton from '../HistoricoVendas/CopyButton.jsx';
 import { avisar } from '../../components/avisar.js';
 import { tx } from '../../i18n/traduzir.js';

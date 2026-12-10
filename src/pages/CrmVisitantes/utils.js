@@ -1,12 +1,14 @@
 import { localeAtual, tx } from '../../i18n/traduzir.js';
 import { MENSAGENS_PADRAO, montarMensagem, chaveDaFase, ROTULOS_MENSAGENS } from './embaralhador.js';
 import { podeFazer } from '../../permissoes/catalogoPermissoes.js';
+import { chaveDocumento, documentoCompleto, ehDocumentoEstrangeiro, documentoParaMostrar } from '../../components/documento.js';
 // ==========================================
 // UTILS: Funções de Apoio do CRM
 // ==========================================
 
 export const formatarCPF = (valor) => {
-    const digitos = valor.replace(/\D/g, '').slice(0, 11);
+    if (ehDocumentoEstrangeiro(valor)) return documentoParaMostrar(valor); // documento de fora (10/12/2026)
+    const digitos = String(valor || '').replace(/\D/g, '').slice(0, 11);
     return digitos
         .replace(/(\d{3})(\d)/, '$1.$2')
         .replace(/(\d{3})(\d)/, '$1.$2')
@@ -18,6 +20,11 @@ export const cpfValido = (cpfFormatado) => {
 };
 
 export const apenasDigitos = (valor) => String(valor || '').replace(/\D/g, '');
+
+// CPF do contato/aluno como fica no banco: só números; documento de fora com a sigla do país (US/AR/PP, 10/12/2026).
+// Use estes dois para CPF (nunca apenasDigitos, que tira a sigla). Telefone continua com apenasDigitos.
+export const chaveCpf = (valor) => chaveDocumento(valor);
+export const cpfCompleto = (valor) => documentoCompleto(valor);
 
 // Compara nomes sem ligar para maiúsculas, acentos ou espaços sobrando ("ANA PAULA" = "Ana Paula")
 export const normalizarNome = (nome) => String(nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim().replace(/\s+/g, ' ');
