@@ -36,13 +36,25 @@ export const SITUACAO = {
     SEM_UNIDADE: 'UNIDADE NÃO RECONHECIDA',
     SEM_PERMISSAO: 'SEM ACESSO À UNIDADE',
     MATRICULA_REPETIDA: 'MATRÍCULA REPETIDA NA LISTA',
+    // 10/12/2026 (decisões do dono 2-A e 4-A): mesmo nome + mesmo e-mail/telefone de um cadastro nosso, com outro CPF
+    CPF_DIFERENTE: 'CPF DIFERENTE DO CADASTRO',
+    DOIS_CADASTROS: 'MESMA PESSOA COM 2 CADASTROS',
 };
 
 // Grava direto ao aplicar
 const SITUACOES_QUE_GRAVAM = [SITUACAO.NOVO_ALUNO, SITUACAO.NOVO_VINCULO, SITUACAO.TRANSFERIR, SITUACAO.ATUALIZAR_MATRICULA, SITUACAO.JA_NESTA_UNIDADE];
 // Só grava depois do clique de confirmação
 export const SITUACOES_COM_CONFIRMACAO = [SITUACAO.CONFLITO_MATRICULA, SITUACAO.CONFIRMAR_TRANSFERENCIA];
-export const SITUACOES_ERRO = [SITUACAO.CPF_INVALIDO, SITUACAO.DUPLICADO, SITUACAO.DADO_DE_OUTRO, SITUACAO.SEM_UNIDADE, SITUACAO.SEM_PERMISSAO, SITUACAO.MATRICULA_REPETIDA];
+// Dá para resolver na própria tela (decisão do dono 5-A, 10/12/2026: entram em "Ação necessária" com o botão na linha)
+export const SITUACOES_CORRIGIVEIS = [SITUACAO.CPF_INVALIDO, SITUACAO.CPF_DIFERENTE, SITUACAO.DADO_DE_OUTRO];
+// Não dá para resolver na tela
+export const SITUACOES_ERRO = [SITUACAO.DUPLICADO, SITUACAO.DOIS_CADASTROS, SITUACAO.SEM_UNIDADE, SITUACAO.SEM_PERMISSAO, SITUACAO.MATRICULA_REPETIDA];
+
+// Nome igual (sem acento, maiúscula, espaços): "mesma pessoa" quando também tem e-mail ou telefone em comum (regra do dono)
+export const mesmoNome = (a, b) => {
+    const n = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+    return Boolean(n(a)) && n(a) === n(b);
+};
 
 export const linhaVaiGravar = (p, camposNovos = true) => {
     if (p.status === SITUACAO.JA_NESTA_UNIDADE) return camposNovos; // só atualiza status/sexo/cadastro
@@ -261,11 +273,11 @@ export const auditarImportacao = async ({ parsed, destinoPorChave, unidadeTopo, 
     const donoPorTel = new Map();
     const donoPorEmail = new Map();
     for (let i = 0; i < telefones.length; i += 200) {
-        const { data } = await supabase.from('alunos').select('cpf, nome, telefone').in('telefone', telefones.slice(i, i + 200));
+        const { data } = await supabase.from('alunos').select('id, cpf, nome, telefone').in('telefone', telefones.slice(i, i + 200));
         (data || []).forEach(a => variantesTel(a.telefone).forEach(v => donoPorTel.set(v, a)));
     }
     for (let i = 0; i < emails.length; i += 200) {
-        const { data } = await supabase.from('alunos').select('cpf, nome, email').in('email', emails.slice(i, i + 200));
+        const { data } = await supabase.from('alunos').select('id, cpf, nome, email').in('email', emails.slice(i, i + 200));
         (data || []).forEach(a => donoPorEmail.set(String(a.email || '').toLowerCase().trim(), a));
     }
     const telNaLista = new Map();
@@ -280,6 +292,24 @@ export const auditarImportacao = async ({ parsed, destinoPorChave, unidadeTopo, 
         const telRepetido = tels.map(v => telNaLista.get(v)).find(n => n && n.cpf !== cpf);
         const emailRepetido = email && emailNaLista.get(email)?.cpf !== cpf ? emailNaLista.get(email) : null;
 
+        // Mesmo nome + e-mail/telefone de um cadastro nosso com outro CPF = mesma pessoa (regra do dono).
+        // O CPF do TECACE é a referência: dá para corrigir o CPF do nosso cadastro ali mesmo (2-A).
+        // Se o CPF da planilha já é de outro cadastro nosso, são 2 cadastros da mesma pessoa: juntar é com o Admin (4-A).
+        const dono = outroDonoTel || emailDeOutro;
+        if (dono && mesmoNome(dono.nome, p.nome)) {
+            p.cadastroAntigo = { id: dono.id, cpf: dono.cpf, nome: dono.nome };
+            p.campoConflito = outroDonoTel ? 'telefone' : 'email';
+            p.forcarTroca = false;
+            if (p._antigo) {
+                p.status = SITUACAO.DOIS_CADASTROS;
+                p.conflitoMsg = tx('{nome} tem 2 cadastros no sistema (CPF {cpf1} e CPF {cpf2}). Peça ao Admin para juntar os cadastros.', { nome: p.nome, cpf1: mascaraCPF(dono.cpf), cpf2: mascaraCPF(p.cpf) });
+            } else {
+                p.status = SITUACAO.CPF_DIFERENTE;
+                p.conflitoMsg = tx('No sistema, {nome} está com o CPF {cpf}. Na planilha está {cpfPlanilha}.', { nome: dono.nome, cpf: mascaraCPF(dono.cpf), cpfPlanilha: mascaraCPF(p.cpf) });
+            }
+            return;
+        }
+
         let motivo = '';
         if (outroDonoTel) motivo = tx('O telefone já é de {nome} (CPF {cpf}).', { nome: outroDonoTel.nome, cpf: mascaraCPF(outroDonoTel.cpf) });
         else if (emailDeOutro) motivo = tx('O e-mail já é de {nome} (CPF {cpf}).', { nome: emailDeOutro.nome, cpf: mascaraCPF(emailDeOutro.cpf) });
@@ -288,7 +318,8 @@ export const auditarImportacao = async ({ parsed, destinoPorChave, unidadeTopo, 
 
         if (motivo) {
             p.status = SITUACAO.DADO_DE_OUTRO;
-            p.conflitoMsg = tx('{motivo} Corrija no sistema de origem ou no cadastro antes de importar.', { motivo });
+            p.conflitoMsg = motivo;
+            p.campoConflito = (outroDonoTel || telRepetido) ? 'telefone' : 'email';
             p.forcarTroca = false;
             return;
         }
@@ -386,3 +417,20 @@ export const aplicarImportacao = async ({ linhas, camposNovos, onProgresso }) =>
 
     return { total: validas.length, falhas };
 };
+
+
+// ==========================================
+// CORRIGIR NA PRÓPRIA TELA (decisões do dono 1-A e 3-C, 10/12/2026)
+// Muda a linha colada (não grava nada no banco). Depois a tela audita a lista de novo.
+// ==========================================
+// Documento conferido (CPF corrigido ou documento de fora). Devolve a linha nova.
+export const linhaComDocumento = (linha, chave, todas = []) => {
+    const repetido = todas.some(o => o !== linha && o.cpf === chave);
+    return { ...linha, cpf: chave, cpf_mascarado: mascaraCPF(chave), status: repetido ? SITUACAO.DUPLICADO : 'NOVO', corrigida: true };
+};
+
+// Importar sem o telefone/e-mail que é de outra pessoa (o cadastro incompleto cobra depois)
+export const linhaSemCampo = (linha, campo) => ({ ...linha, [campo]: '', [`sem_${campo}`]: true, status: 'NOVO', corrigida: true });
+
+// Telefone/e-mail digitado na hora
+export const linhaComCampo = (linha, campo, valor) => ({ ...linha, [campo]: valor, status: 'NOVO', corrigida: true });

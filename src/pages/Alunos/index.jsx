@@ -49,6 +49,8 @@ const ModuloAlunos360 = ({
     const podeCadastrarAluno = podeFazer(usuarioReal || usuarioLogado, '607');
     // Smart Paste (importar alunos): permissão 801; veio de Cadastros → Alunos (04/12/2026, decisão do dono)
     const podeImportar = podeVer(usuarioReal || usuarioLogado, '801');
+    // Corrigir documento, CPF do cadastro e e-mail/telefone na própria importação: permissão 611 (dono, 10/12/2026)
+    const podeCorrigirImportacao = podeFazer(usuarioReal || usuarioLogado, '611');
     const [importando, setImportando] = useState(false);
 
     const unidadeTravada = temVisaoGlobal
@@ -369,7 +371,7 @@ const ModuloAlunos360 = ({
             />
 
             {importando && (
-                <ImportarAlunos usuarioLogado={usuarioLogado} unidades={unidades} onFechar={() => setImportando(false)} onImportou={() => recarregar()} />
+                <ImportarAlunos usuarioLogado={usuarioLogado} unidades={unidades} podeCorrigir={podeCorrigirImportacao} onFechar={() => setImportando(false)} onImportou={() => recarregar()} />
             )}
 
             <ModalConfirmarExclusaoAluno

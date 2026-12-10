@@ -1,7 +1,8 @@
 import React, { useState, useMemo } from 'react';
-import { FileText, X, Loader2, Save, ClipboardPaste, Info, AlertTriangle, ArrowRightLeft } from 'lucide-react';
+import { FileText, X, Loader2, Save, ClipboardPaste, Info, AlertTriangle, ArrowRightLeft, Wrench } from 'lucide-react';
 import { parseSmartPaste, mascaraCPF } from '../CadastroGeral/utilsAlunos.js';
-import { SITUACAO, SITUACOES_COM_CONFIRMACAO, SITUACOES_ERRO, auditarImportacao, aplicarImportacao, linhaVaiGravar, unidadesDaPlanilha, lembrarUnidades, statusEhAtivo } from '../CadastroGeral/importacaoAlunos.js';
+import JanelaCorrigirImportacao from './JanelaCorrigirImportacao.jsx';
+import { SITUACAO, SITUACOES_COM_CONFIRMACAO, SITUACOES_ERRO, SITUACOES_CORRIGIVEIS, linhaComDocumento, linhaSemCampo, linhaComCampo, auditarImportacao, aplicarImportacao, linhaVaiGravar, unidadesDaPlanilha, lembrarUnidades, statusEhAtivo } from '../CadastroGeral/importacaoAlunos.js';
 import { avisar } from '../../components/avisar.js';
 import { tx } from '../../i18n/traduzir.js';
 
@@ -9,7 +10,7 @@ import { tx } from '../../i18n/traduzir.js';
 // SMART PASTE: importação de alunos (menu Alunos; veio de Cadastros → Alunos em 04/12/2026, decisão do dono).
 // Janela: colar → (ligar unidades) → prévia → (resultado). Regras em CadastroGeral/importacaoAlunos.js.
 // ==========================================
-const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou }) => {
+const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou, podeCorrigir = false }) => {
     const unidadeAtiva = String(usuarioLogado?.unidade || '').toUpperCase().trim();
     const roleBaseApp = String(usuarioLogado?.role || '').toUpperCase().trim();
     const isVisaoGlobal = (roleBaseApp === 'ADMIN' || roleBaseApp === 'MENTOR') && (!unidadeAtiva || unidadeAtiva === 'TODAS' || unidadeAtiva.includes('GLOBAL'));
@@ -28,6 +29,8 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou }) 
     const [mapaUnidades, setMapaUnidades] = useState([]);
     const [camposNovos, setCamposNovos] = useState(true);
     const [resultado, setResultado] = useState(null);
+    // Corrigir uma linha na própria tela (permissão 611; decisões do dono 10/12/2026)
+    const [corrigindo, setCorrigindo] = useState(null); // { indice, modo }
 
     // ==========================================
     // 4. SMART PASTE (decisões do dono, 06/11/2026 — regras em importacaoAlunos.js)
@@ -41,7 +44,7 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou }) 
         return [usuarioLogado?.unidade].filter(u => u && String(u).toUpperCase() !== 'TODAS');
     }, [usuarioLogado?.roleReal, usuarioLogado?.unidade, roleBaseApp, nomesUnidadesSistema]);
 
-    const rodarAuditoria = async (base, lista) => {
+    const rodarAuditoria = async (base, lista, { manterTela = false } = {}) => {
         setAnalisando(true);
         try {
             const destinoPorChave = Object.fromEntries(lista.filter(u => u.destino).map(u => [u.chave, u.destino]));
@@ -53,8 +56,13 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou }) 
                 unidadesPermitidas,
             });
             setCamposNovos(temCampos);
+            if (manterTela) {
+                // Confirmações já feitas continuam valendo (mesmo aluno, mesma situação)
+                const aprovadas = new Set(previewData.filter(p => p.forcarTroca).map(p => `${p.cpf}|${p.status}`));
+                linhas.forEach(p => { if (aprovadas.has(`${p.cpf}|${p.status}`)) p.forcarTroca = true; });
+            }
             setPreviewData(linhas);
-            setFiltroDashboard('TODOS');
+            if (!manterTela) setFiltroDashboard('TODOS');
             setEtapa('previa');
         } catch (err) {
             console.error(err);
@@ -79,6 +87,28 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou }) 
     const escolherDestino = (chave, destino) => {
         setMapaUnidades(lista => lista.map(u => u.chave === chave ? { ...u, destino, automatico: false } : u));
     };
+
+    // Aplica a correção na linha colada e audita a lista de novo (nada é gravado até "Aplicar atualizações")
+    const reauditar = async (novaBase) => {
+        setCorrigindo(null);
+        setParsedBase(novaBase);
+        await rodarAuditoria(novaBase, mapaUnidades, { manterTela: true });
+    };
+    const trocarLinha = (indice, nova) => reauditar(parsedBase.map((p, i) => (i === indice ? nova : p)));
+    const aoConferirDocumento = (chave) => {
+        const { indice } = corrigindo;
+        trocarLinha(indice, linhaComDocumento(parsedBase[indice], chave, parsedBase));
+    };
+    const aoSemCampo = () => {
+        const { indice } = corrigindo;
+        trocarLinha(indice, linhaSemCampo(parsedBase[indice], previewData[indice]?.campoConflito || 'email'));
+    };
+    const aoCampoDigitado = (valor) => {
+        const { indice } = corrigindo;
+        trocarLinha(indice, linhaComCampo(parsedBase[indice], previewData[indice]?.campoConflito || 'email', valor));
+    };
+    // O banco já trocou o CPF do cadastro: a lista colada não muda, só a auditoria
+    const aoCpfCorrigido = () => reauditar(parsedBase);
 
     const handleForcarTroca = (indexOriginal) => {
         const newData = [...previewData];
@@ -134,9 +164,9 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou }) 
         { id: 'TRANSFERIR', rotulo: tx("Transferidos"), situacoes: [SITUACAO.TRANSFERIR], cor: 'blue', dica: tx("Ativos na planilha e não ativos na unidade antiga") },
         { id: 'ATUALIZACOES', rotulo: tx("Matrículas novas"), situacoes: [SITUACAO.ATUALIZAR_MATRICULA], cor: 'amber' },
         { id: 'JA', rotulo: tx("Só atualizar dados"), situacoes: [SITUACAO.JA_NESTA_UNIDADE], cor: 'slate', dica: tx("Já estão na unidade: atualiza só status, sexo e data de cadastro") },
-        { id: 'CONFLITOS', rotulo: tx("Ação necessária"), situacoes: SITUACOES_COM_CONFIRMACAO, cor: 'rose', dica: tx("Só entram depois de confirmar na linha") },
+        { id: 'CONFLITOS', rotulo: tx("Ação necessária"), situacoes: [...SITUACOES_COM_CONFIRMACAO, ...SITUACOES_CORRIGIVEIS], cor: 'rose', dica: tx("Só entram depois de confirmar ou corrigir na linha") },
         { id: 'OUTRA', rotulo: tx("Aluno de outra unidade"), situacoes: [SITUACAO.OUTRA_UNIDADE], cor: 'rose', dica: tx("Não ativo na planilha e já ligado a outra unidade: não importa. Verificar.") },
-        { id: 'ERROS', rotulo: tx("Erros e dados repetidos"), situacoes: SITUACOES_ERRO, cor: 'slate' },
+        { id: 'ERROS', rotulo: tx("Erros e dados repetidos"), situacoes: SITUACOES_ERRO, cor: 'slate', dica: tx("Não dá para resolver nesta tela") },
     ];
 
     const dadosExibicao = useMemo(() => {
@@ -155,6 +185,7 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou }) 
         setRawText('');
         setFiltroDashboard('TODOS');
         setProgresso(0);
+        setCorrigindo(null);
     };
 
     const corDoStatus = (s) => {
@@ -323,7 +354,9 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou }) 
                                                         const s = linha.status;
                                                         const confirmavel = SITUACOES_COM_CONFIRMACAO.includes(s);
                                                         const aprovado = confirmavel && linha.forcarTroca;
-                                                        const ehErro = SITUACOES_ERRO.includes(s) || s === SITUACAO.OUTRA_UNIDADE;
+                                                        const corrigivel = SITUACOES_CORRIGIVEIS.includes(s);
+                                                        const modoCorrigir = s === SITUACAO.CPF_INVALIDO ? 'documento' : s === SITUACAO.CPF_DIFERENTE ? 'cpf' : 'dado';
+                                                        const ehErro = SITUACOES_ERRO.includes(s) || corrigivel || s === SITUACAO.OUTRA_UNIDADE;
 
                                                         let badge = 'bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700';
                                                         let fundo = '';
@@ -369,7 +402,19 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou }) 
                                                                                 {aprovado ? tx("Desfazer") : s === SITUACAO.CONFLITO_MATRICULA ? tx("Confirmar e Roubar Matrícula") : tx("Confirmar transferência")}
                                                                             </button>
                                                                         )}
-                                                                        {!linha.conflitoMsg && !(s === SITUACAO.TRANSFERIR && linha.origem) && !confirmavel && <span className="text-slate-300 dark:text-slate-600">—</span>}
+                                                                        {corrigivel && podeCorrigir && (
+                                                                            <button
+                                                                                onClick={() => setCorrigindo({ indice: i, modo: modoCorrigir })}
+                                                                                disabled={analisando}
+                                                                                className="max-md:h-10 inline-flex items-center gap-1 px-3 py-1.5 rounded bg-blue-600 text-white hover:bg-blue-700 shadow-sm font-black text-[10px] uppercase tracking-widest disabled:opacity-50"
+                                                                            >
+                                                                                <Wrench className="w-3 h-3" />{' '}
+                                                                                {s === SITUACAO.CPF_INVALIDO ? tx("Conferir documento") : s === SITUACAO.CPF_DIFERENTE ? tx("Corrigir o CPF do cadastro") : tx("Corrigir")}
+                                                                            </button>
+                                                                        )}
+                                                                        {corrigivel && !podeCorrigir && <span className="text-[10px] font-bold text-slate-400">{tx("Peça ao Líder para corrigir.")}</span>}
+                                                                        {linha.corrigida && !corrigivel && <span className="text-[10px] font-black text-emerald-600 uppercase tracking-widest dark:text-emerald-400">{tx("Corrigido aqui")}</span>}
+                                                                        {!linha.conflitoMsg && !(s === SITUACAO.TRANSFERIR && linha.origem) && !confirmavel && !corrigivel && !linha.corrigida && <span className="text-slate-300 dark:text-slate-600">—</span>}
                                                                     </div>
                                                                 </td>
                                                             </tr>
@@ -382,8 +427,10 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou }) 
 
                                     {/* RODAPÉ */}
                                     <div className="flex flex-col sm:flex-row justify-between items-center bg-white p-4 rounded-2xl border border-slate-200 shadow-sm shrink-0 gap-3 dark:bg-slate-900 dark:border-slate-800">
-                                        <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                                            {tx("{linhas} linhas · {prontas} prontas para gravar", { linhas: previewData.length, prontas: totalParaImportar })}
+                                        <div className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                                            {analisando
+                                                ? <><Loader2 className="w-4 h-4 animate-spin text-blue-500" />{' '}{tx("Conferindo a lista de novo...")}</>
+                                                : tx("{linhas} linhas · {prontas} prontas para gravar", { linhas: previewData.length, prontas: totalParaImportar })}
                                         </div>
                                         <div className="flex flex-wrap gap-3 w-full sm:w-auto">
                                             {qtdConfirmarTransferencia > 0 && (
@@ -392,7 +439,7 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou }) 
                                                 </button>
                                             )}
                                             <button onClick={handleCloseModal} className="flex-1 sm:flex-none px-6 py-3.5 bg-slate-100 text-slate-600 hover:bg-slate-200 rounded-xl text-[10px] font-black uppercase tracking-widest transition-colors dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700">{tx("Voltar")}</button>
-                                            <button onClick={importarAlunosValidos} disabled={importando || totalParaImportar === 0} className="flex-1 sm:flex-none px-8 py-3.5 bg-emerald-500 text-white hover:bg-emerald-600 rounded-xl text-[10px] font-black uppercase tracking-widest shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50">
+                                            <button onClick={importarAlunosValidos} disabled={importando || analisando || totalParaImportar === 0} className="flex-1 sm:flex-none px-8 py-3.5 bg-emerald-500 text-white hover:bg-emerald-600 rounded-xl text-[10px] font-black uppercase tracking-widest shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50">
                                                 {importando ? (
                                                     <><Loader2 className="w-4 h-4 animate-spin" />{' '}{tx("SALVANDO:")}{' '}{progresso}%</>
                                                 ) : (
@@ -402,6 +449,18 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou }) 
                                         </div>
                                     </div>
                                 </div>
+                            )}
+
+                            {corrigindo && (
+                                <JanelaCorrigirImportacao
+                                    modo={corrigindo.modo}
+                                    linha={previewData[corrigindo.indice]}
+                                    onDocumento={aoConferirDocumento}
+                                    onCpfCorrigido={aoCpfCorrigido}
+                                    onSemCampo={aoSemCampo}
+                                    onCampo={aoCampoDigitado}
+                                    onFechar={() => setCorrigindo(null)}
+                                />
                             )}
 
                             {etapa === 'resultado' && resultado && (

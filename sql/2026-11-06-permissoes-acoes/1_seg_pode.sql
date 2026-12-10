@@ -99,6 +99,7 @@ insert into public.permissoes_padrao (codigo, padrao, travada, rede, mudavel_par
   ('608', array['ADMIN', 'MENTOR', 'LIDER', 'RECEPCAO'], false, false, null),
   ('609', array['ADMIN'], true, false, null),
   ('610', array['ADMIN', 'MENTOR', 'LIDER'], false, false, null),
+  ('611', array['ADMIN', 'MENTOR', 'LIDER'], false, false, null),
   ('701', array['ADMIN', 'MENTOR', 'LIDER', 'RECEPCAO'], true, false, null),
   ('702', array['ADMIN', 'MENTOR'], false, true, null),
   ('703', array['ADMIN', 'MENTOR', 'LIDER'], false, false, null),

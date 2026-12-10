@@ -130,6 +130,7 @@ export const CATALOGO_PERMISSOES = [
     { codigo: '608', nome: 'Transferir aluno para a minha unidade', tipo: 'fazer', padrao: TODOS },
     { codigo: '609', nome: 'Excluir cadastro de aluno', tipo: 'fazer', padrao: SO_ADMIN, travada: true, descricao: 'Apaga o histórico do aluno: só o Admin.' },
     { codigo: '610', nome: 'Excluir avaliação pela ficha', tipo: 'fazer', padrao: GESTAO, banco: true, descricao: 'A avaliação vai para a Lixeira.' },
+    { codigo: '611', nome: 'Smart Paste: corrigir na importação', tipo: 'fazer', padrao: GESTAO, descricao: 'Conferir documento de fora, corrigir o CPF do cadastro pelo do TECACE e o e-mail/telefone de outro aluno, na própria tela.' },
 
     // ---------- 7xx AVALIAÇÃO ----------
     { codigo: '701', nome: 'Painéis dos avaliadores e nova avaliação', tipo: 'ver', padrao: TODOS, travada: true, descricao: 'Parte principal da tela (para esconder a tela, desligue o 007).' },

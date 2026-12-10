@@ -2,6 +2,7 @@
 // Só para ALUNO. Colaborador continua só com CPF.
 import { PAISES_DOCUMENTO } from './documento.js';
 import { tx } from '../i18n/traduzir.js';
+import BandeiraPais from './BandeiraPais.jsx';
 
 export default function BotoesPaisDocumento({ pais = 'BR', onChange, disabled = false }) {
     return (
@@ -20,7 +21,7 @@ export default function BotoesPaisDocumento({ pais = 'BR', onChange, disabled = 
                             ? 'bg-blue-600 border-blue-600 text-white shadow-sm'
                             : 'bg-white border-slate-200 text-slate-500 hover:border-blue-300 hover:text-blue-600 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-400 dark:hover:text-blue-300'}`}
                     >
-                        <span className="text-sm leading-none">{p.bandeira}</span>
+                        <BandeiraPais pais={p.id} />
                         <span>{tx(p.rotulo)}</span>
                     </button>
                 );
