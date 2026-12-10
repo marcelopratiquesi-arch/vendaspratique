@@ -1,0 +1,109 @@
+// ==========================================
+// Ficha do aluno → aba Planos: "Plano no Tecace" (10/12/2026, decisões do dono 1-A e 2-B)
+// Plano de agora (com Nutri, parcela, renovação) + histórico de pagamentos importados da planilha de Faturamento.
+// Só leitura. Não é venda nem comissão (as compras do sistema continuam na tabela de baixo).
+// ==========================================
+import React, { useEffect, useState } from 'react';
+import { Receipt, Loader2 } from 'lucide-react';
+import { buscarPagamentosDoAluno } from '../pagamentosTecace.js';
+import { resumoPlanoTecace, nomePlanoResumo, GRUPOS_TECACE } from '../faturamentoTecace.js';
+import { dinheiro, dataCurta, textoAvisoSemSql } from '../planoTecaceTela.js';
+import { tx } from '../../../i18n/traduzir.js';
+
+const hojeIso = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+const QuadroPlanoTecace = ({ cpf }) => {
+    const [estado, setEstado] = useState({ carregando: true, pagamentos: [], faltaSql: false, erro: false });
+    const [verTodos, setVerTodos] = useState(false);
+
+    useEffect(() => {
+        let vivo = true;
+        if (!cpf) { setEstado({ carregando: false, pagamentos: [], faltaSql: false, erro: false }); return undefined; }
+        setEstado(e => ({ ...e, carregando: true }));
+        buscarPagamentosDoAluno(cpf)
+            .then(r => { if (vivo) setEstado({ carregando: false, pagamentos: r.pagamentos, faltaSql: r.faltaSql, erro: false }); })
+            .catch(err => { console.warn('Plano (Tecace) da ficha', err); if (vivo) setEstado({ carregando: false, pagamentos: [], faltaSql: false, erro: true }); });
+        return () => { vivo = false; };
+    }, [cpf]);
+
+    const { carregando, pagamentos, faltaSql, erro } = estado;
+    if (carregando) {
+        return <div className="mb-4 flex items-center gap-2 text-[11px] font-bold text-slate-400"><Loader2 className="w-4 h-4 animate-spin" />{tx("Lendo o plano do Tecace...")}</div>;
+    }
+    if (faltaSql) return <p className="mb-4 text-[11px] font-bold text-amber-600 dark:text-amber-400">{textoAvisoSemSql()}</p>;
+    if (erro || pagamentos.length === 0) return null; // sem planilha importada: a aba continua como sempre
+
+    const resumo = resumoPlanoTecace(pagamentos, hojeIso());
+    const grupo = resumo ? (GRUPOS_TECACE[resumo.grupo] || GRUPOS_TECACE.OUTROS) : GRUPOS_TECACE.OUTROS;
+    const lista = verTodos ? pagamentos : pagamentos.slice(0, 6);
+    const itens = resumo ? [
+        { rotulo: tx("Parcela"), valor: resumo.parcelas > 1 ? tx("{p} de {n}", { p: resumo.parcela, n: resumo.parcelas }) : tx("única") },
+        { rotulo: tx("Mensalidade"), valor: dinheiro(resumo.valorTotal) },
+        { rotulo: tx("Último pagamento"), valor: dataCurta(resumo.ultimoPagamento), alerta: !resumo.ativoPeloPagamento },
+        { rotulo: tx("Renova por volta de"), valor: resumo.renovaEm ? dataCurta(resumo.renovaEm) : '—', aviso: resumo.ultimaParcela },
+        { rotulo: tx("Pagamento"), valor: resumo.forma || '—' },
+    ] : [];
+
+    return (
+        <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:bg-slate-900 dark:border-slate-800">
+            <div className="flex flex-wrap items-center gap-2 mb-3">
+                <Receipt className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                <h4 className="text-[11px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">{tx("Plano no Tecace")}</h4>
+                {resumo && <span className={`px-2 py-0.5 rounded border text-[10px] font-black uppercase tracking-widest ${grupo.cor}`}>{nomePlanoResumo(resumo)}</span>}
+                {resumo && !resumo.ativoPeloPagamento && <span className="px-2 py-0.5 rounded border text-[10px] font-black uppercase tracking-widest bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/30">{tx("sem pagamento há {dias} dias", { dias: resumo.diasSemPagar })}</span>}
+                {resumo?.ultimaParcela && resumo.ativoPeloPagamento && <span className="px-2 py-0.5 rounded border text-[10px] font-black uppercase tracking-widest bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/30">{tx("última parcela")}</span>}
+            </div>
+            {resumo && (
+                <div className="flex flex-wrap gap-x-6 gap-y-2 mb-3">
+                    {itens.map(it => (
+                        <div key={it.rotulo}>
+                            <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">{it.rotulo}</p>
+                            <p className={`text-sm font-black ${it.alerta ? 'text-rose-600 dark:text-rose-400' : it.aviso ? 'text-amber-600 dark:text-amber-400' : 'text-slate-800 dark:text-white'}`}>{it.valor}</p>
+                        </div>
+                    ))}
+                </div>
+            )}
+            <div className="overflow-x-auto rounded-xl border border-slate-100 dark:border-slate-800">
+                <table className="w-full text-left whitespace-nowrap text-[11px]">
+                    <thead className="bg-slate-50 dark:bg-slate-800/60">
+                        <tr className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                            <th className="px-3 py-2">{tx("Data")}</th>
+                            <th className="px-3 py-2">{tx("Plano")}</th>
+                            <th className="px-3 py-2">{tx("Parcela")}</th>
+                            <th className="px-3 py-2 text-right">{tx("Valor pago")}</th>
+                            <th className="px-3 py-2">{tx("Pagamento")}</th>
+                            <th className="px-3 py-2">{tx("Situação")}</th>
+                            <th className="px-3 py-2">{tx("Unidade")}</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {lista.map((p, i) => (
+                            <tr key={i} className="font-bold text-slate-600 dark:text-slate-300">
+                                <td className="px-3 py-2">{dataCurta(p.data)}{p.hora ? ` ${p.hora}` : ''}</td>
+                                <td className="px-3 py-2 uppercase text-slate-800 dark:text-white">{p.plano}</td>
+                                <td className="px-3 py-2">{p.parcelas > 1 ? `${p.parcela}/${p.parcelas}` : '1/1'}</td>
+                                <td className="px-3 py-2 text-right">{dinheiro(p.valor)}</td>
+                                <td className="px-3 py-2 uppercase">{p.forma || '—'}</td>
+                                <td className={`px-3 py-2 uppercase ${p.status === 'PAGO' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>{p.status}</td>
+                                <td className="px-3 py-2 uppercase">{p.unidade}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[10px] font-medium text-slate-400">{tx("Vem do Tecace (planilha de Faturamento). Não é venda nem comissão.")}</p>
+                {pagamentos.length > 6 && (
+                    <button type="button" onClick={() => setVerTodos(v => !v)} className="text-[10px] font-black uppercase tracking-widest text-blue-600 hover:underline dark:text-blue-400">
+                        {verTodos ? tx("Ver menos") : tx("Ver todos ({qtd})", { qtd: pagamentos.length })}
+                    </button>
+                )}
+            </div>
+        </div>
+    );
+};
+
+export default QuadroPlanoTecace;

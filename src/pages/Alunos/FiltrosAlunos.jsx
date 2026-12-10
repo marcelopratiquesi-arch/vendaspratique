@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Search, X, RefreshCw, Building2, Bookmark, UserPlus, ClipboardPaste, Users, BadgeCheck, AlertTriangle } from 'lucide-react';
+import { Search, X, RefreshCw, Building2, Bookmark, UserPlus, ClipboardPaste, Users, BadgeCheck, AlertTriangle, CalendarClock } from 'lucide-react';
 import { OPCOES_SITUACAO } from './utils.js';
 
 // Texto de cada opção do filtro de situação (o valor é o que vai para o banco)
@@ -25,7 +25,7 @@ const FiltrosAlunos = ({
     dataInicio, setDataInicio,
     dataFim, setDataFim,
     limparFiltros, temVisaoGlobal, unidades = [], planos = [],
-    totalFiltrados = 0, loading = false, onNovoAluno, onImportar,
+    totalFiltrados = 0, loading = false, onNovoAluno, onImportar, onRenovacoes,
     ultimaAtualizacao
 }) => {
     // Filtro de período padrão do sistema. "filtroPeriodo" guarda o atalho (hoje, 7d, mes, personalizado...);
@@ -77,6 +77,9 @@ const FiltrosAlunos = ({
                             <RefreshCw className="w-3 h-3" />{' '}{tx("Limpar")}
                         </button>
                     )}
+                    {onRenovacoes && <button type="button" onClick={onRenovacoes} title={tx("Quem renova nos próximos 30 dias e quem parou de pagar, pela planilha de Faturamento do Tecace")} className="flex-1 md:flex-none justify-center h-10 md:h-auto px-4 md:py-2.5 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-[11px] font-black uppercase tracking-widest flex items-center gap-2 dark:bg-blue-500/10 dark:border-blue-500/30 dark:text-blue-300">
+                        <CalendarClock className="w-4 h-4" /><span className="whitespace-nowrap">{tx("Renovações")}</span>
+                    </button>}
                     {onImportar && <button type="button" onClick={onImportar} className="flex-1 md:flex-none justify-center h-10 md:h-auto px-4 md:py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[11px] font-black uppercase tracking-widest flex items-center gap-2 dark:bg-emerald-500/10 dark:border-emerald-500/30 dark:text-emerald-400">
                         <ClipboardPaste className="w-4 h-4" /><span className="whitespace-nowrap">Smart Paste</span>
                     </button>}

@@ -17,8 +17,9 @@ import celC from './frases/celular/C-crm.js';
 import celD from './frases/celular/D-fechamento-pendencias-comunicados.js';
 import celE from './frases/celular/E-avaliacao-cadastros-config.js';
 import tecace from './frases/tecace.js'; // Conferência pelo Tecace (04/12/2026)
+import planoTecace from './frases/planoTecace.js'; // Plano do Tecace no Smart Paste de Alunos (10/12/2026)
 
-const CELULAR = [celA, celB, celC, celD, celE, tecace];
+const CELULAR = [celA, celB, celC, celD, celE, tecace, planoTecace];
 const juntar = (base, locale) => Object.assign({}, base, ...CELULAR.map(g => g[locale] || {}));
 const FRASES = { 'en-US': juntar(frasesEn, 'en-US'), 'es-AR': juntar(frasesEs, 'es-AR') };
 let idiomaAtual = 'pt-BR';

@@ -7,6 +7,9 @@ import {
 } from 'lucide-react';
 import { formatarCPF, formatarTelefone, formatarDataBR, extrairIniciais, copiarTextoSeguro } from './utils.js';
 import EtiquetasUnidade from '../../components/EtiquetasUnidade.jsx';
+import { chaveDocumento } from '../../components/documento.js';
+import { EtiquetaPlanoTecace } from './PlanoTecace.jsx';
+import { usePlanosTecace, textoAvisoSemSql } from './planoTecaceTela.js';
 import { tx, localeAtual } from '../../i18n/traduzir.js';
 
 // Função para gerar uma cor de Avatar consistente para cada Aluno
@@ -124,7 +127,7 @@ const OPCOES_ORDEM = [
 const ALTURA_TABELA = 'calc(100vh / var(--escala-interface, 1) - 400px)';
 
 // Cartão do aluno no celular (26/11/2026): tocar no nome ou no cartão abre a ficha
-const CartaoAluno = ({ aluno, unidadeMinha, ehAdmin, onSelecionarAluno, onEditarAluno, onExcluirAluno, onIniciarVendaAluno, onIniciarAvaliacaoAluno, onToastCopiado }) => {
+const CartaoAluno = ({ aluno, planoTecace, unidadeMinha, ehAdmin, onSelecionarAluno, onEditarAluno, onExcluirAluno, onIniciarVendaAluno, onIniciarAvaliacaoAluno, onToastCopiado }) => {
     const matriculaValida = aluno.matricula && String(aluno.matricula).toUpperCase() !== 'VISITANTE' ? aluno.matricula : '';
     const acao = (fn) => (e) => { e.stopPropagation(); fn(aluno); };
     const botao = 'flex-1 basis-[40%] h-10 flex items-center justify-center gap-1.5 rounded-xl border text-[11px] font-black uppercase tracking-widest disabled:opacity-40';
@@ -178,6 +181,12 @@ const CartaoAluno = ({ aluno, unidadeMinha, ehAdmin, onSelecionarAluno, onEditar
                     </>
                 ) : <span className="text-[13px] text-slate-300 dark:text-slate-600">—</span>}
             </div>
+            {planoTecace && (
+                <div className="mt-2 flex flex-wrap items-start gap-1.5">
+                    <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">{tx("Plano (Tecace)")}</span>
+                    <EtiquetaPlanoTecace resumo={planoTecace} compacta />
+                </div>
+            )}
             {aluno.created_at && <p className="mt-1.5 text-[10px] font-medium text-slate-400">{tx("Cadastrado no sistema em {data}", { data: formatarDataBR(aluno.created_at) })}</p>}
 
             {(onIniciarVendaAluno || onIniciarAvaliacaoAluno || onEditarAluno || ehAdmin) && (
@@ -222,6 +231,9 @@ const ListaAlunos = ({
     const totalPaginas = Math.max(1, Math.ceil(totalCount / itensPorPagina));
     const inicioItem = totalCount === 0 ? 0 : (pagina - 1) * itensPorPagina + 1;
     const fimItem = Math.min(pagina * itensPorPagina, totalCount);
+    // Plano do Tecace dos alunos da página (10/12/2026): coluna própria, não mexe no Plano das vendas
+    const planosTecace = usePlanosTecace(alunos);
+    const planoTecaceDe = (aluno) => planosTecace.porCpf.get(chaveDocumento(aluno.cpf)) || null;
 
     // Barra de rolagem lateral também EM CIMA da tabela (sincronizada com a de baixo)
     const corpoRef = useRef(null);
@@ -324,7 +336,7 @@ const ListaAlunos = ({
                 className="hidden md:block overflow-auto rolagem-grossa"
                 style={{ maxHeight: ALTURA_TABELA, minHeight: 280 }}
             >
-                <table ref={tabelaRef} className="w-full text-left border-collapse min-w-[860px]">
+                <table ref={tabelaRef} className="w-full text-left border-collapse min-w-[1040px]">
                     <thead className="bg-slate-50 dark:bg-slate-800/90 sticky top-0 z-30 backdrop-blur">
                         <tr>
                             <CabecalhoOrdenavel coluna="nome" label={tx("Aluno")} ordemColuna={ordemColuna} ordemDirecao={ordemDirecao} onOrdenar={onOrdenar} className="sticky left-0 bg-slate-50 dark:bg-slate-800/90 z-30 w-[300px]" />
@@ -333,6 +345,7 @@ const ListaAlunos = ({
                             <CabecalhoOrdenavel coluna="unidade" label={tx("Unidade")} ordemColuna={ordemColuna} ordemDirecao={ordemDirecao} onOrdenar={onOrdenar} />
                             <CabecalhoOrdenavel coluna="situacao" label={tx("Situação")} ordemColuna={ordemColuna} ordemDirecao={ordemDirecao} onOrdenar={onOrdenar} />
                             <CabecalhoOrdenavel coluna="plano" label={tx("Plano")} ordemColuna={ordemColuna} ordemDirecao={ordemDirecao} onOrdenar={onOrdenar} />
+                            <th className={thFixo} title={planosTecace.faltaSql ? textoAvisoSemSql() : tx("Plano que o aluno paga no Tecace (planilha de Faturamento importada no Smart Paste). Não é venda nem comissão.")}>{tx("Plano (Tecace)")}{planosTecace.faltaSql ? ' ⚠️' : ''}</th>
                             {/* COLUNA DE AÇÕES FIXA À DIREITA */}
                             <th className={`${thFixo} text-right sticky right-0 bg-slate-50 dark:bg-slate-800/90 z-30 shadow-[-10px_0_15px_-3px_rgba(0,0,0,0.02)]`}>{tx("Ações")}</th>
                         </tr>
@@ -347,12 +360,13 @@ const ListaAlunos = ({
                                     <td className="px-5 py-3.5"><div className="h-5 w-20 bg-slate-200 dark:bg-slate-800 rounded" /></td>
                                     <td className="px-5 py-3.5"><div className="h-5 w-16 bg-slate-200 dark:bg-slate-800 rounded" /></td>
                                     <td className="px-5 py-3.5"><div className="space-y-2"><div className="h-4 w-20 bg-slate-200 dark:bg-slate-800 rounded" /><div className="h-2 w-16 bg-slate-100 dark:bg-slate-800/60 rounded" /></div></td>
+                                    <td className="px-5 py-3.5"><div className="h-4 w-24 bg-slate-200 dark:bg-slate-800 rounded" /></td>
                                     <td className="px-5 py-3.5 text-right sticky right-0 bg-white dark:bg-slate-900 z-10 border-l border-slate-100 dark:border-slate-800/60"><div className="h-8 w-24 bg-slate-200 dark:bg-slate-800 rounded ml-auto" /></td>
                                 </tr>
                             ))
                         ) : alunos.length === 0 ? (
                             <tr>
-                                <td colSpan={6} className="py-24 text-center">
+                                <td colSpan={7} className="py-24 text-center">
                                     <div className="flex flex-col items-center">
                                         <div className="w-12 h-12 rounded-full bg-slate-50 dark:bg-slate-800 text-slate-300 dark:text-slate-500 flex items-center justify-center mb-3 border border-slate-100 dark:border-slate-700"><Users className="w-5 h-5" /></div>
                                         <p className="text-sm font-black text-slate-600 dark:text-slate-300 uppercase">{tx("Nenhum aluno encontrado")}</p>
@@ -448,6 +462,11 @@ const ListaAlunos = ({
                                             )}
                                         </td>
 
+                                        {/* PLANO (TECACE): planilha de Faturamento (10/12/2026) */}
+                                        <td className="px-5 py-3.5">
+                                            <EtiquetaPlanoTecace resumo={planoTecaceDe(aluno)} />
+                                        </td>
+
                                         {/* AÇÕES FIXAS À DIREITA */}
                                         <td className="px-5 py-3.5 text-right sticky right-0 bg-white dark:bg-slate-900 group-hover/row:bg-slate-50 dark:group-hover/row:bg-slate-800/90 transition-colors z-10 border-l border-slate-100 dark:border-slate-800/60 shadow-[-10px_0_15px_-3px_rgba(0,0,0,0.02)]">
                                             <div className="inline-flex items-center justify-end gap-1">
@@ -513,7 +532,7 @@ const ListaAlunos = ({
                     </div>
                 ) : (
                     alunos.map((aluno) => (
-                        <CartaoAluno key={aluno.id} aluno={aluno} unidadeMinha={unidadeMinha} ehAdmin={ehAdmin}
+                        <CartaoAluno key={aluno.id} aluno={aluno} planoTecace={planoTecaceDe(aluno)} unidadeMinha={unidadeMinha} ehAdmin={ehAdmin}
                             onSelecionarAluno={onSelecionarAluno} onEditarAluno={onEditarAluno} onExcluirAluno={onExcluirAluno}
                             onIniciarVendaAluno={onIniciarVendaAluno} onIniciarAvaliacaoAluno={onIniciarAvaliacaoAluno} onToastCopiado={onToastCopiado} />
                     ))

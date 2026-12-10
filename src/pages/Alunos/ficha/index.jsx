@@ -286,7 +286,7 @@ const FichaAluno = ({ aluno, onVoltar, rotuloVoltar = tx('Voltar para Lista'), o
                 ) : (
                     <>
                         {abaMostrada === 'dados' && <TabDados aluno={aluno} onEditar={onEditar} temVisaoGlobal={temVisaoGlobal} />}
-                        {abaMostrada === 'planos' && <TabPlanos planos={dadosFicha.planos} temVisaoGlobal={temVisaoGlobal} />}
+                        {abaMostrada === 'planos' && <TabPlanos planos={dadosFicha.planos} temVisaoGlobal={temVisaoGlobal} cpf={aluno.cpf} />}
                         {abaMostrada === 'produtos' && <TabProdutos produtos={dadosFicha.produtos} temVisaoGlobal={temVisaoGlobal} />}
                         {abaMostrada === 'avaliacoes' && (
                             <TabAvaliacoes 

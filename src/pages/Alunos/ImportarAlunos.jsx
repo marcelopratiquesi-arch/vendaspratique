@@ -1,10 +1,30 @@
 import React, { useState, useMemo } from 'react';
-import { FileText, X, Loader2, Save, ClipboardPaste, Info, AlertTriangle, ArrowRightLeft, Wrench } from 'lucide-react';
+import { FileText, X, Loader2, Save, ClipboardPaste, Info, AlertTriangle, ArrowRightLeft, Wrench, FileSpreadsheet, Receipt } from 'lucide-react';
 import { parseSmartPaste, mascaraCPF } from '../CadastroGeral/utilsAlunos.js';
 import JanelaCorrigirImportacao from './JanelaCorrigirImportacao.jsx';
 import { SITUACAO, SITUACOES_COM_CONFIRMACAO, SITUACOES_ERRO, SITUACOES_CORRIGIVEIS, linhaComDocumento, linhaSemCampo, linhaComCampo, auditarImportacao, aplicarImportacao, linhaVaiGravar, unidadesDaPlanilha, lembrarUnidades, statusEhAtivo } from '../CadastroGeral/importacaoAlunos.js';
 import { avisar } from '../../components/avisar.js';
-import { tx } from '../../i18n/traduzir.js';
+import { xlsxParaTexto } from '../FechamentoCaixa/tecace/lerXlsx.js';
+import { ehPlanilhaFaturamento, lerFaturamento, alunosDoFaturamento, linhaPagamentoParaGravar, nomePlanoResumo, mesCurto, GRUPOS_TECACE, DIAS_ATIVO_PAGAMENTO } from './faturamentoTecace.js';
+import { gravarPagamentosTecace } from './pagamentosTecace.js';
+import { tx, localeAtual } from '../../i18n/traduzir.js';
+
+// Plano do Tecace numa linha da prévia: "PLUS SLIM + NUTRI · 5/12 · R$ 158,12 · renova ago/27"
+const PlanoTecacePrevia = ({ resumo }) => {
+    if (!resumo) return <span className="text-slate-300 dark:text-slate-600">—</span>;
+    const grupo = GRUPOS_TECACE[resumo.grupo] || GRUPOS_TECACE.OUTROS;
+    const valor = Number(resumo.valorTotal || 0).toLocaleString(localeAtual(), { style: 'currency', currency: 'BRL' });
+    return (
+        <div className="flex flex-col items-start gap-0.5">
+            <span className={`px-2 py-0.5 rounded border font-black uppercase tracking-widest text-[10px] ${grupo.cor}`}>{nomePlanoResumo(resumo)}</span>
+            <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                {resumo.parcelas > 1 ? tx("parcela {p} de {n}", { p: resumo.parcela, n: resumo.parcelas }) : tx("parcela única")}
+                {' · '}{valor}
+                {resumo.renovaEm ? ` · ${tx("renova {mes}", { mes: mesCurto(resumo.renovaEm, localeAtual()) })}` : ''}
+            </span>
+        </div>
+    );
+};
 
 // ==========================================
 // SMART PASTE: importação de alunos (menu Alunos; veio de Cadastros → Alunos em 04/12/2026, decisão do dono).
@@ -31,6 +51,28 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou, po
     const [resultado, setResultado] = useState(null);
     // Corrigir uma linha na própria tela (permissão 611; decisões do dono 10/12/2026)
     const [corrigindo, setCorrigindo] = useState(null); // { indice, modo }
+    // Planilha "Faturamento" do Tecace (10/12/2026): além do cadastro, guarda o plano, a parcela e o valor pago
+    const [faturamento, setFaturamento] = useState(null); // { pagamentos, alunos } quando a planilha é o faturamento
+    const [nomeArquivo, setNomeArquivo] = useState('');
+    const [lendoArquivo, setLendoArquivo] = useState(false);
+    const escolherArquivo = async (e) => {
+        const arq = e.target.files?.[0];
+        e.target.value = '';
+        if (!arq) return;
+        setLendoArquivo(true);
+        try {
+            const buf = await arq.arrayBuffer();
+            const ehXlsx = /\.xlsx$/i.test(arq.name) || new Uint8Array(buf.slice(0, 2)).join() === '80,75';
+            const conteudo = ehXlsx ? await xlsxParaTexto(buf) : new TextDecoder('utf-8').decode(buf);
+            setNomeArquivo(arq.name);
+            setRawText(conteudo);
+        } catch (err) {
+            console.warn('Smart Paste: não consegui ler o arquivo', err);
+            avisar(tx('Não consegui abrir esse arquivo. Use a planilha .xlsx baixada do Tecace (ou copie e cole).'), 'erro');
+        } finally {
+            setLendoArquivo(false);
+        }
+    };
 
     // ==========================================
     // 4. SMART PASTE (decisões do dono, 06/11/2026 — regras em importacaoAlunos.js)
@@ -74,7 +116,22 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou, po
 
     const analisarDados = async () => {
         if (!rawText.trim()) return;
-        const parsed = parseSmartPaste(rawText);
+        let parsed;
+        if (ehPlanilhaFaturamento(rawText)) {
+            // Faturamento do Tecace: uma linha por aluno (plano + Nutri juntos); os pagamentos vão junto na linha
+            const { pagamentos, erro } = lerFaturamento(rawText);
+            if (erro) return avisar(tx('Não reconheci a planilha. Precisa ter as colunas Data Pagamento, CPF e Plano/Produto (a exportação "Faturamento" do Tecace).'), 'atencao');
+            const agora = new Date();
+            const hoje = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}`;
+            const { texto, alunos } = alunosDoFaturamento(pagamentos, hoje);
+            parsed = parseSmartPaste(texto);
+            const porCpf = new Map(alunos.map(a => [a.pagamentos[0]?.cpf, a]));
+            parsed.forEach((p, i) => { p.tecace = parsed.length === alunos.length ? alunos[i] : (porCpf.get(p.cpf) || null); });
+            setFaturamento({ pagamentos: pagamentos.length, alunos: alunos.length });
+        } else {
+            parsed = parseSmartPaste(rawText);
+            setFaturamento(null);
+        }
         if (parsed.length === 0) return avisar(tx("Nenhuma linha reconhecida na planilha colada."), 'atencao');
         const lista = unidadesDaPlanilha(parsed, nomesUnidadesSistema);
         setParsedBase(parsed);
@@ -126,6 +183,17 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou, po
         setProgresso(0);
         try {
             const { total, falhas } = await aplicarImportacao({ linhas: previewData, camposNovos, onProgresso: setProgresso });
+            // Faturamento: guarda os pagamentos de quem foi gravado (nunca vira venda nem comissão)
+            if (faturamento) {
+                const naoGravados = new Set(falhas.map(f => f.cpf));
+                const linhasPagamento = previewData
+                    .filter(p => linhaVaiGravar(p, camposNovos) && p.tecace && !naoGravados.has(p.cpf))
+                    .flatMap(p => p.tecace.pagamentos.map(pg => linhaPagamentoParaGravar(pg, p.cpf, p.destino)));
+                const r = await gravarPagamentosTecace(linhasPagamento);
+                if (r.faltaSql) avisar(tx('O cadastro foi atualizado, mas o plano do Tecace NÃO foi guardado: falta rodar o SQL 2026-12-10-plano-tecace no banco.'), 'atencao');
+                else if (r.erro) avisar(tx('O cadastro foi atualizado, mas os pagamentos do Tecace não foram guardados: {erro}', { erro: r.erro }), 'erro');
+                else avisar(tx('Plano do Tecace guardado: {qtd} pagamentos.', { qtd: linhasPagamento.length }), 'sucesso');
+            }
             onImportou?.();
             if (falhas.length > 0) {
                 console.warn('Importação: linhas não gravadas', falhas);
@@ -163,7 +231,7 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou, po
         { id: 'VINCULOS', rotulo: tx("Novos vínculos"), situacoes: [SITUACAO.NOVO_VINCULO], cor: 'blue', dica: tx("Já cadastrados, sem unidade") },
         { id: 'TRANSFERIR', rotulo: tx("Transferidos"), situacoes: [SITUACAO.TRANSFERIR], cor: 'blue', dica: tx("Ativos na planilha e não ativos na unidade antiga") },
         { id: 'ATUALIZACOES', rotulo: tx("Matrículas novas"), situacoes: [SITUACAO.ATUALIZAR_MATRICULA], cor: 'amber' },
-        { id: 'JA', rotulo: tx("Só atualizar dados"), situacoes: [SITUACAO.JA_NESTA_UNIDADE], cor: 'slate', dica: tx("Já estão na unidade: atualiza só status, sexo e data de cadastro") },
+        { id: 'JA', rotulo: tx("Só atualizar dados"), situacoes: [SITUACAO.JA_NESTA_UNIDADE], cor: 'slate', dica: faturamento ? tx("Já estão na unidade: atualiza a situação (pagou = ativo) e guarda o plano do Tecace") : tx("Já estão na unidade: atualiza só status, sexo e data de cadastro") },
         { id: 'CONFLITOS', rotulo: tx("Ação necessária"), situacoes: [...SITUACOES_COM_CONFIRMACAO, ...SITUACOES_CORRIGIVEIS], cor: 'rose', dica: tx("Só entram depois de confirmar ou corrigir na linha") },
         { id: 'OUTRA', rotulo: tx("Aluno de outra unidade"), situacoes: [SITUACAO.OUTRA_UNIDADE], cor: 'rose', dica: tx("Não ativo na planilha e já ligado a outra unidade: não importa. Verificar.") },
         { id: 'ERROS', rotulo: tx("Erros e dados repetidos"), situacoes: SITUACOES_ERRO, cor: 'slate', dica: tx("Não dá para resolver nesta tela") },
@@ -186,6 +254,8 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou, po
         setFiltroDashboard('TODOS');
         setProgresso(0);
         setCorrigindo(null);
+        setFaturamento(null);
+        setNomeArquivo('');
     };
 
     const corDoStatus = (s) => {
@@ -229,7 +299,16 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou, po
                                             <p>{tx("Colunas lidas: Matrícula, Nome, Email, Telefone, Status, Documento (CPF), Data de Cadastro, Unidade e Sexo.")}</p>
                                             <p>{tx("Cada aluno vai para a unidade da coluna \"Unidade\" (pode colar várias unidades de uma vez). Sem essa coluna, vai para a unidade do topo.")}</p>
                                             <p>{tx("Aluno finalizado, inativo, cancelado ou visitante que já é de outra unidade NÃO é importado: aparece para verificar.")}</p>
+                                            <p className="pt-1"><b>{tx("Planilha de Faturamento do Tecace também serve:")}</b>{' '}{tx("o sistema reconhece sozinho e guarda o plano, a parcela (ex.: 5 de 12) e o valor pago de cada aluno, na coluna \"Plano (Tecace)\". Não vira venda nem comissão. Quem pagou nos últimos {dias} dias fica ATIVO; quem não está na planilha não muda.", { dias: DIAS_ATIVO_PAGAMENTO })}</p>
                                         </div>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-3 mb-3">
+                                        <label className={`inline-flex items-center gap-2 h-11 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-black uppercase tracking-widest cursor-pointer ${lendoArquivo ? 'opacity-60 pointer-events-none' : ''}`}>
+                                            {lendoArquivo ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileSpreadsheet className="w-4 h-4" />}
+                                            {lendoArquivo ? tx('Lendo o arquivo...') : tx('Escolher o arquivo')}
+                                            <input type="file" accept=".xlsx,.csv,.txt,.tsv" className="hidden" onChange={escolherArquivo} />
+                                        </label>
+                                        {nomeArquivo && rawText && <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{nomeArquivo}{' · '}{tx("{qtd} linhas", { qtd: rawText.split(/\r?\n/).filter(l => l.trim()).length })}{ehPlanilhaFaturamento(rawText) ? ` · ${tx('Faturamento do Tecace')}` : ''}</span>}
                                     </div>
                                     <textarea
                                         value={rawText}
@@ -300,6 +379,14 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou, po
                                         </div>
                                     )}
 
+                                    {faturamento && (
+                                        <div className="mb-3 px-4 py-2 rounded-xl bg-blue-50 border border-blue-200 text-blue-800 text-[11px] font-bold flex flex-wrap items-center gap-2 dark:bg-blue-500/10 dark:border-blue-500/30 dark:text-blue-300">
+                                            <Receipt className="w-4 h-4 shrink-0" />
+                                            <span>{tx("Faturamento do Tecace: {pag} pagamentos de {alunos} alunos. Plano + Nutri do mesmo mês viram uma linha só.", { pag: faturamento.pagamentos, alunos: faturamento.alunos })}</span>
+                                            <span className="text-blue-600/80 dark:text-blue-300/80">{tx("O valor pago não é comissão: fica só no \"Plano (Tecace)\" do aluno.")}</span>
+                                        </div>
+                                    )}
+
                                     {/* FAIXA DE RESUMO (clicar filtra a tabela) */}
                                     <div className="grid grid-cols-2 md:flex md:flex-wrap gap-2 mb-4 shrink-0">
                                         {FILTROS_PREVIA.map(f => {
@@ -335,8 +422,12 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou, po
                                                     <th className="p-3">{tx("CPF")}</th>
                                                     <th className="p-3">{tx("Matrícula")}</th>
                                                     <th className="p-3">{tx("Status")}</th>
-                                                    <th className="p-3">{tx("Sexo")}</th>
-                                                    <th className="p-3">{tx("Data de cadastro")}</th>
+                                                    {faturamento ? (
+                                                        <th className="p-3">{tx("Plano (Tecace)")}</th>
+                                                    ) : (<>
+                                                        <th className="p-3">{tx("Sexo")}</th>
+                                                        <th className="p-3">{tx("Data de cadastro")}</th>
+                                                    </>)}
                                                     <th className="p-3">{tx("Unidade")}</th>
                                                     <th className="p-3">{tx("Observação / ação")}</th>
                                                 </tr>
@@ -380,9 +471,13 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou, po
                                                                         {linha.matriculaAntiga && <span className="text-[10px] font-bold text-slate-400 line-through">{tx("Antiga:")}{' '}{linha.matriculaAntiga}</span>}
                                                                     </div>
                                                                 </td>
-                                                                <td className={`p-3 font-black uppercase ${corDoStatus(linha.status_tecace)}`}>{linha.status_tecace || '—'}</td>
-                                                                <td className="p-3 font-bold text-slate-600 uppercase dark:text-slate-300">{linha.sexo || '—'}</td>
-                                                                <td className="p-3 font-bold text-slate-600 dark:text-slate-300">{dataBR(linha.data_cadastro)}</td>
+                                                                <td className={`p-3 font-black uppercase ${corDoStatus(linha.status_tecace)}`} title={faturamento && !linha.status_tecace ? tx("Pagou há mais de {dias} dias: a situação do aluno não muda", { dias: DIAS_ATIVO_PAGAMENTO }) : ''}>{linha.status_tecace || '—'}</td>
+                                                                {faturamento ? (
+                                                                    <td className="p-3"><PlanoTecacePrevia resumo={linha.tecace?.resumo} /></td>
+                                                                ) : (<>
+                                                                    <td className="p-3 font-bold text-slate-600 uppercase dark:text-slate-300">{linha.sexo || '—'}</td>
+                                                                    <td className="p-3 font-bold text-slate-600 dark:text-slate-300">{dataBR(linha.data_cadastro)}</td>
+                                                                </>)}
                                                                 <td className="p-3 font-black text-blue-600 uppercase dark:text-blue-400">{linha.destino || '—'}</td>
                                                                 <td className="p-3">
                                                                     <div className="flex flex-col gap-1.5 items-start">

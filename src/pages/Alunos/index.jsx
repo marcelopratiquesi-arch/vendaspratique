@@ -4,6 +4,7 @@ import ListaAlunos from './ListaAlunos.jsx';
 import { ModalConfirmarExclusaoAluno } from './ModaisAlunos.jsx';
 import ModalAluno from '../../components/Modals/ModalAluno.jsx';
 import ImportarAlunos from './ImportarAlunos.jsx';
+import JanelaRenovacoesTecace from './JanelaRenovacoesTecace.jsx';
 import { buscarAlunosPaginado, buscarAlunosNaRede, anexarUnidades, alunoCombinaSituacao, contarSituacoesAlunos, resumirSituacoes } from './utils.js';
 
 // Máximo de alunos trazidos numa busca pela rede (acima disso, pedimos para refinar a busca)
@@ -52,6 +53,7 @@ const ModuloAlunos360 = ({
     // Corrigir documento, CPF do cadastro e e-mail/telefone na própria importação: permissão 611 (dono, 10/12/2026)
     const podeCorrigirImportacao = podeFazer(usuarioReal || usuarioLogado, '611');
     const [importando, setImportando] = useState(false);
+    const [vendoRenovacoes, setVendoRenovacoes] = useState(false);
 
     const unidadeTravada = temVisaoGlobal
         ? (unidadeGlobal || 'TODAS')
@@ -374,6 +376,14 @@ const ModuloAlunos360 = ({
                 <ImportarAlunos usuarioLogado={usuarioLogado} unidades={unidades} podeCorrigir={podeCorrigirImportacao} onFechar={() => setImportando(false)} onImportou={() => recarregar()} />
             )}
 
+            {vendoRenovacoes && (
+                <JanelaRenovacoesTecace
+                    unidade={temVisaoGlobal ? (filtroUnidade && filtroUnidade !== 'TODAS' ? filtroUnidade : '') : String(usuarioLogado?.unidade || '').toUpperCase().trim()}
+                    unidadesPermitidas={(unidades || []).map(u => u?.nome).filter(Boolean)}
+                    onFechar={() => setVendoRenovacoes(false)}
+                />
+            )}
+
             <ModalConfirmarExclusaoAluno
                 isOpen={Boolean(alunoExcluindo)}
                 aluno={alunoExcluindo}
@@ -416,6 +426,7 @@ const ModuloAlunos360 = ({
                         } : undefined}
                         ultimaAtualizacao={ultimaAtualizacao}
                         onImportar={podeImportar ? () => setImportando(true) : undefined}
+                        onRenovacoes={() => setVendoRenovacoes(true)}
                     />
 
                     <ListaAlunos

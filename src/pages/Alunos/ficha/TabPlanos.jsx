@@ -3,6 +3,7 @@ import { Bookmark } from 'lucide-react';
 import { formatarDataBR } from '../utils.js';
 import { tx, localeAtual } from '../../../i18n/traduzir.js';
 import { CartaoCelular } from '../../../components/celular/Cartao.jsx';
+import QuadroPlanoTecace from './QuadroPlanoTecace.jsx';
 
 const formatMoney = (val) => {
     const n = parseFloat(val);
@@ -10,19 +11,25 @@ const formatMoney = (val) => {
     return new Intl.NumberFormat(localeAtual(), { style: 'currency', currency: 'BRL' }).format(n);
 };
 
-const TabPlanos = ({ planos, temVisaoGlobal }) => {
+const TabPlanos = ({ planos, temVisaoGlobal, cpf }) => {
+    // Plano no Tecace (10/12/2026): em cima das compras do sistema
+    const tecace = <QuadroPlanoTecace cpf={cpf} />;
     if (!planos || planos.length === 0) {
         return (
+            <>
+            {tecace}
             <div className="py-16 flex flex-col items-center justify-center text-center bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-200 dark:border-slate-700/60">
                 <Bookmark className="w-12 h-12 text-slate-300 dark:text-slate-600 mb-4" />
                 <h4 className="text-sm font-black text-slate-600 dark:text-slate-300 uppercase tracking-widest">{tx("Nenhum plano registado")}</h4>
                 <p className="text-xs font-medium text-slate-400 mt-1">{tx("Este aluno não possui compras de planos no histórico.")}</p>
             </div>
+            </>
         );
     }
 
     return (
         <>
+        {tecace}
         {/* Celular (26/11/2026): um cartão por compra */}
         <div className="md:hidden space-y-2 animate-[fadeIn_0.2s_ease-out]">
             {planos.map((plano, idx) => (

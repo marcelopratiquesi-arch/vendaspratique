@@ -1,0 +1,98 @@
+// Teste do plano do Tecace pela planilha de faturamento (10/12/2026): node scripts/teste-faturamento-tecace.mjs
+// Dados inventados (nunca CPF ou nome de aluno real em teste).
+import {
+    ehPlanilhaFaturamento, lerFaturamento, grupoPlanoTecace, ehSoNutriTecace, dataRenovacao,
+    resumoPlanoTecace, nomePlanoResumo, alunosDoFaturamento, linhaPagamentoParaGravar,
+} from '../src/pages/Alunos/faturamentoTecace.js';
+import { parseSmartPaste } from '../src/pages/CadastroGeral/utilsAlunos.js';
+
+let falhas = 0;
+const igual = (nome, obtido, esperado) => {
+    const ok = JSON.stringify(obtido) === JSON.stringify(esperado);
+    if (!ok) falhas += 1;
+    console.log(`${ok ? '✅' : '❌'} ${nome}${ok ? '' : ` — veio ${JSON.stringify(obtido)}, esperado ${JSON.stringify(esperado)}`}`);
+};
+
+// CPFs de teste válidos (gerados, não são de ninguém conhecido)
+const CPF_A = '52998224725';
+const CPF_B = '11144477735';
+const CAB = ['Data Pagamento', 'Status', 'Matrícula', 'Aluno', 'CPF', 'Email', 'Celular', 'Tipo', 'Gateway', 'Cartão', 'Parcela', 'Parcelas', 'Valor Pago', 'Afiliado', 'Unidade', 'Plano/Produto'].join('\t');
+const lin = (data, cpf, nome, parcela, valor, plano, extra = {}) => [
+    data, extra.status || 'PAGO', extra.matricula || '1001', nome, cpf, extra.email || 'teste.a@exemplo.com', extra.cel || '5531988887777',
+    extra.tipo || 'CARTÃO DE CRÉDITO', 'REDE', '5502 09** **** 1234', parcela, extra.parcelas || 12, valor, '', '00028 - SANTA INES 2', plano,
+].join('\t');
+
+const texto = [
+    CAB,
+    lin('10/12/2026 13:08', CPF_A, 'FULANA DE TESTE', 5, '138.22', 'PLUS SLIM'),
+    lin('10/12/2026 13:08', CPF_A, 'FULANA DE TESTE', 5, '19.9', 'NUTRI'),
+    lin('09/12/2026 10:00', CPF_B, 'BELTRANO TESTE', 12, '89,90', 'SSP SLIN 2027', { matricula: '1002', email: 'teste.b@exemplo.com', cel: '31977776666', tipo: 'PIX' }),
+].join('\n');
+
+// ---------- reconhecer ----------
+igual('reconhece a planilha de faturamento', ehPlanilhaFaturamento(texto), true);
+igual('exportação de alunos não é faturamento', ehPlanilhaFaturamento('Matrícula\tNome\tEmail\tTelefone\tStatus\tDocumento'), false);
+
+// ---------- ler ----------
+const { pagamentos, erro } = lerFaturamento(texto);
+igual('lê sem erro', erro, null);
+igual('3 pagamentos', pagamentos.length, 3);
+igual('data e hora', [pagamentos[0].data, pagamentos[0].hora], ['2026-12-10', '13:08']);
+igual('parcela 5 de 12', [pagamentos[0].parcela, pagamentos[0].parcelas], [5, 12]);
+igual('valor com vírgula', pagamentos[2].valor, 89.9);
+igual('forma sem acento e sem número do cartão', pagamentos[0].forma, 'CARTAO DE CREDITO');
+igual('não guarda o cartão', Object.keys(pagamentos[0]).some(k => /cartao|gateway/i.test(k)), false);
+igual('planilha sem cabeçalho = erro de formato', lerFaturamento(texto.split('\n').slice(1).join('\n')).erro, 'formato');
+
+// ---------- grupos (decisão 7) ----------
+igual('PLUS SLIM = Plus', grupoPlanoTecace('PLUS SLIM'), 'PLUS');
+igual('MENSALIDADE PLUS PATRÃO 2027 = Plus', grupoPlanoTecace('MENSALIDADE PLUS PATRÃO 2027'), 'PLUS');
+igual('PROMO CAMPANHA = Plus', grupoPlanoTecace('# PROMO| CAMPANHA 1200 - 139,90'), 'PLUS');
+igual('SSP SLIN 2027 = Outros', grupoPlanoTecace('SSP SLIN 2027'), 'OUTROS');
+igual('3ª IDADE SLIM 2027 = Outros', grupoPlanoTecace('3ª IDADE SLIM 2027'), 'OUTROS');
+igual('MENSALIDADE FIT = Fit', grupoPlanoTecace('MENSALIDADE FIT'), 'FIT');
+igual('PERSONAL CLASS = Personal', grupoPlanoTecace('PERSONAL CLASS | CLASS | 8 CRÉDITOS RECORRENTE'), 'PERSONAL');
+igual('NUTRI sozinho = Nutri', grupoPlanoTecace('NUTRI'), 'NUTRI');
+igual('PLUS + NUTRI não é Nutri sozinho', ehSoNutriTecace('PLUS + NUTRI'), false);
+
+// ---------- renovação ----------
+igual('5 de 12 em 10/12/2026 renova em 10/08/2027', dataRenovacao('2026-12-10', 5, 12), '2027-08-10');
+igual('12 de 12 renova no mês seguinte', dataRenovacao('2026-12-10', 12, 12), '2027-01-10');
+igual('dia 31 em mês curto', dataRenovacao('2026-12-31', 11, 12), '2027-02-28');
+igual('1 de 1 não dá para saber', dataRenovacao('2026-12-10', 1, 1), null);
+
+// ---------- resumo ----------
+const doA = pagamentos.filter(p => p.cpf === CPF_A);
+const rA = resumoPlanoTecace(doA, '2026-12-10');
+igual('junta plano + Nutri', nomePlanoResumo(rA), 'PLUS SLIM + NUTRI');
+igual('valor total = plano + Nutri', rA.valorTotal, 158.12);
+igual('ativo pelo pagamento', rA.ativoPeloPagamento, true);
+igual('35 dias ainda ativo', resumoPlanoTecace(doA, '2027-01-14').ativoPeloPagamento, true);
+igual('36 dias não é mais ativo pelo pagamento', resumoPlanoTecace(doA, '2027-01-15').ativoPeloPagamento, false);
+igual('Nutri de outro mês não junta', nomePlanoResumo(resumoPlanoTecace([
+    { ...doA[0], data: '2026-12-10' }, { ...doA[1], data: '2026-09-01' },
+], '2026-12-10')), 'PLUS SLIM');
+igual('estornado não conta', resumoPlanoTecace([{ ...doA[0], status: 'ESTORNADO' }]), null);
+igual('última parcela', resumoPlanoTecace(pagamentos.filter(p => p.cpf === CPF_B), '2026-12-10').ultimaParcela, true);
+
+// ---------- planilha → linhas da importação ----------
+const { texto: lista, alunos } = alunosDoFaturamento(pagamentos, '2026-12-10');
+const linhas = parseSmartPaste(lista);
+igual('uma linha por aluno', linhas.length, 2);
+igual('mesma ordem dos resumos', alunos.length, linhas.length);
+igual('pagou há pouco = ATIVO', linhas.map(l => l.status_tecace), ['ATIVO', 'ATIVO']);
+igual('CPF e matrícula', [linhas[0].cpf, linhas[0].matricula], [CPF_A, '1001']);
+igual('telefone sem o 55', linhas[0].telefone, '31988887777');
+igual('unidade da planilha', [linhas[0].unidade_planilha, linhas[0].unidade_codigo], ['SANTA INES 2', '00028']);
+igual('sem sexo e sem data de cadastro (mantém o que já houver)', [linhas[0].sexo, linhas[0].data_cadastro], ['', null]);
+const antigo = alunosDoFaturamento(pagamentos, '2027-03-01');
+igual('pagamento antigo = status vazio (não muda a situação)', parseSmartPaste(antigo.texto).map(l => l.status_tecace), ['', '']);
+
+// ---------- gravação ----------
+igual('linha para gravar', linhaPagamentoParaGravar(pagamentos[0], CPF_A, 'SANTA INES 2'), {
+    cpf: CPF_A, matricula: '1001', nome: 'FULANA DE TESTE', unidade: 'SANTA INES 2', unidade_tecace: '00028 - SANTA INES 2',
+    data: '2026-12-10', hora: '13:08', status: 'PAGO', plano: 'PLUS SLIM', parcela: 5, parcelas: 12, valor_pago: 138.22, forma: 'CARTAO DE CREDITO',
+});
+
+console.log(falhas ? `\n❌ ${falhas} falha(s)` : '\n✅ Tudo certo');
+process.exit(falhas ? 1 : 0);
