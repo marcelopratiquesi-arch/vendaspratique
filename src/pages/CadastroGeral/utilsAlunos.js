@@ -190,7 +190,8 @@ export const parseSmartPaste = (rawText) => {
         if (!nome && !cleanCpf) continue; 
 
         // Extração Bruta baseada no TECACE
-        const matricula = (colMap.matricula >= 0 ? cols[colMap.matricula] : cols[0])?.trim() || '';
+        // "12345.0" (o Excel às vezes põe o .0 no número) = "12345"
+        const matricula = ((colMap.matricula >= 0 ? cols[colMap.matricula] : cols[0])?.trim() || '').replace(/^(\d+)\.0+$/, '$1');
         const telBruto = colMap.telefone >= 0 ? cols[colMap.telefone] : cols[3];
         const emailBruto = colMap.email >= 0 ? cols[colMap.email] : cols[2];
         const nascBruto = colMap.nascimento >= 0 ? cols[colMap.nascimento] : '';

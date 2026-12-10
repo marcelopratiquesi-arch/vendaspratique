@@ -4755,6 +4755,7 @@ export default {
     "Vai ficar no campo do CPF como {doc}.": "Va a quedar en el campo del CPF como {doc}.",
     "Vai junto: {lista}": "Va junto: {lista}",
     "{nome} tem 2 cadastros no sistema (CPF {cpf1} e CPF {cpf2}). Peça ao Admin para juntar os cadastros.": "{nome} tiene 2 registros en el sistema (CPF {cpf1} y CPF {cpf2}). Pedile al Admin que una los registros.",
+    "Matrícula parecida com a de outro aluno: {nome} (CPF: {cpf}) usa {outra} em {unidade} (a planilha diz {matricula}). Conferir.": "Matrícula parecida a la de otro socio: {nome} (CPF: {cpf}) usa {outra} en {unidade} (la planilla dice {matricula}). Revisar.",
     "Aluno de fora do Brasil: {pais}. Para vender, busque pelo mesmo documento na Nova Venda.": "Socio de fuera de Brasil: {pais}. Para vender, buscá por el mismo documento en Nueva Venta.",
     "{doc} do cliente": "{doc} del cliente",
     "{doc} inválido": "{doc} inválido",

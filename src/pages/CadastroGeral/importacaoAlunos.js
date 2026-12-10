@@ -41,6 +41,24 @@ export const SITUACAO = {
     DOIS_CADASTROS: 'MESMA PESSOA COM 2 CADASTROS',
 };
 
+// Matrícula sem o zero da frente e sem o ".0" do Excel (decisão do dono, 10/12/2026: "012345" = "12345").
+// Só para COMPARAR: a matrícula gravada no banco nunca é trocada por causa do zero.
+export const chaveMatricula = (m) => {
+    let t = String(m ?? '').trim();
+    if (/^\d+\.0+$/.test(t)) t = t.replace(/\.0+$/, '');
+    if (/^\d+$/.test(t)) t = t.replace(/^0+(?=\d)/, '');
+    return t.toUpperCase();
+};
+// Jeitos de escrever a mesma matrícula, para procurar no banco ("12345" → "012345", "0012345"...)
+const variantesMatricula = (m) => {
+    const c = chaveMatricula(m);
+    if (!c) return [];
+    if (!/^\d+$/.test(c)) return [String(m).trim()];
+    const lista = [c];
+    for (let n = c.length + 1; n <= 9; n++) lista.push(c.padStart(n, '0'));
+    return lista;
+};
+
 // Grava direto ao aplicar
 const SITUACOES_QUE_GRAVAM = [SITUACAO.NOVO_ALUNO, SITUACAO.NOVO_VINCULO, SITUACAO.TRANSFERIR, SITUACAO.ATUALIZAR_MATRICULA, SITUACAO.JA_NESTA_UNIDADE];
 // Só grava depois do clique de confirmação
@@ -176,15 +194,19 @@ export const auditarImportacao = async ({ parsed, destinoPorChave, unidadeTopo, 
     // Quem já usa cada matrícula em cada unidade de destino
     const destinos = [...new Set(validas.map(p => p.destino))];
     const unidadesConsulta = destinos.flatMap(variantesUnidade);
-    const matriculas = [...new Set(validas.map(p => String(p.matricula || '').trim()).filter(Boolean))];
-    const ocupantes = new Map();
+    const matriculas = [...new Set(validas.flatMap(p => variantesMatricula(p.matricula)))];
+    const ocupantes = new Map(); // unidade|matrícula sem zero → [{ cpf, nome, matricula como está no banco }]
     for (let i = 0; i < matriculas.length; i += 200) {
         const { data, error } = await supabase.from('alunos_unidades')
             .select('unidade, matricula, alunos!inner(cpf, nome)')
             .in('matricula', matriculas.slice(i, i + 200))
             .in('unidade', unidadesConsulta);
         if (error) throw error;
-        (data || []).forEach(o => ocupantes.set(`${normUni(o.unidade)}|${String(o.matricula).trim()}`, { cpf: o.alunos?.cpf, nome: o.alunos?.nome }));
+        (data || []).forEach(o => {
+            const k = `${normUni(o.unidade)}|${chaveMatricula(o.matricula)}`;
+            if (!ocupantes.has(k)) ocupantes.set(k, []);
+            ocupantes.get(k).push({ cpf: o.alunos?.cpf, nome: o.alunos?.nome, matricula: String(o.matricula).trim() });
+        });
     }
 
     // 3) Situação de cada linha
@@ -199,15 +221,15 @@ export const auditarImportacao = async ({ parsed, destinoPorChave, unidadeTopo, 
         }
 
         const matriculaColada = String(p.matricula || '').trim();
-        const chaveMatricula = `${normUni(p.destino)}|${matriculaColada}`;
+        const chaveNaUnidade = `${normUni(p.destino)}|${chaveMatricula(matriculaColada)}`;
         if (matriculaColada) {
-            const outraLinha = matriculaNaLista.get(chaveMatricula);
+            const outraLinha = matriculaNaLista.get(chaveNaUnidade);
             if (outraLinha && outraLinha.cpf !== p.cpf) {
                 p.status = SITUACAO.MATRICULA_REPETIDA;
                 p.conflitoMsg = tx('A matrícula {matricula} se repete na lista com {nome} (mesma unidade).', { matricula: matriculaColada, nome: outraLinha.nome });
                 return;
             }
-            matriculaNaLista.set(chaveMatricula, { cpf: p.cpf, nome: p.nome });
+            matriculaNaLista.set(chaveNaUnidade, { cpf: p.cpf, nome: p.nome });
         }
 
         const unidadesDoAluno = antigo ? (unidadesPorAluno.get(antigo.id) || []) : [];
@@ -233,10 +255,19 @@ export const auditarImportacao = async ({ parsed, destinoPorChave, unidadeTopo, 
             // Ativo aqui e não ativo na outra unidade: transfere normalmente
         }
 
-        const ocupante = matriculaColada ? ocupantes.get(chaveMatricula) : null;
-        if (ocupante && ocupante.cpf !== p.cpf) {
+        // Matrícula que o aluno já tem nesta unidade (com ou sem o zero da frente): fica como está no banco
+        const vinculoAqui = estaAqui ? (vinculosPorAluno.get(antigo.id) || []).find(v => mesmaUnidade(v.unidade, p.destino)) : null;
+        const matriculaBanco = String(vinculoAqui?.matricula || '').trim();
+        const mesmaMatricula = !matriculaColada || (Boolean(matriculaBanco) && chaveMatricula(matriculaColada) === chaveMatricula(matriculaBanco));
+
+        // Outro aluno já usa esta matrícula (igual, ou igual sem o zero da frente): não escolhe sozinho
+        const ocupante = matriculaColada && !mesmaMatricula ? (ocupantes.get(chaveNaUnidade) || []).find(o => o.cpf !== p.cpf) : null;
+        if (ocupante) {
             p.status = SITUACAO.CONFLITO_MATRICULA;
-            p.conflitoMsg = tx('O aluno {nome} (CPF: {cpf}) já usa a matrícula {matricula} em {unidade}.', { nome: ocupante.nome, cpf: mascaraCPF(ocupante.cpf), matricula: matriculaColada, unidade: p.destino });
+            p.matriculaOcupante = ocupante.matricula;
+            p.conflitoMsg = ocupante.matricula === matriculaColada
+                ? tx('O aluno {nome} (CPF: {cpf}) já usa a matrícula {matricula} em {unidade}.', { nome: ocupante.nome, cpf: mascaraCPF(ocupante.cpf), matricula: matriculaColada, unidade: p.destino })
+                : tx('Matrícula parecida com a de outro aluno: {nome} (CPF: {cpf}) usa {outra} em {unidade} (a planilha diz {matricula}). Conferir.', { nome: ocupante.nome, cpf: mascaraCPF(ocupante.cpf), outra: ocupante.matricula, matricula: matriculaColada, unidade: p.destino });
             p.forcarTroca = false;
             return;
         }
@@ -244,9 +275,7 @@ export const auditarImportacao = async ({ parsed, destinoPorChave, unidadeTopo, 
         if (deFora.length > 0) { p.status = SITUACAO.TRANSFERIR; return; }
 
         if (estaAqui) {
-            const vinculo = (vinculosPorAluno.get(antigo.id) || []).find(v => mesmaUnidade(v.unidade, p.destino));
-            const matriculaBanco = String(vinculo?.matricula || '').trim();
-            if (matriculaColada && matriculaColada !== matriculaBanco) {
+            if (!mesmaMatricula) {
                 p.status = SITUACAO.ATUALIZAR_MATRICULA;
                 p.matriculaAntiga = matriculaBanco;
             } else {
@@ -369,7 +398,7 @@ export const aplicarImportacao = async ({ linhas, camposNovos, onProgresso }) =>
         await supabase.from('alunos_unidades')
             .update({ matricula: `LIVRE-${Date.now()}-${randomId}` })
             .in('unidade', variantesUnidade(p.destino))
-            .eq('matricula', String(p.matricula).trim());
+            .eq('matricula', p.matriculaOcupante || String(p.matricula).trim());
     }
 
     const gravarCadastros = async (lote) => {

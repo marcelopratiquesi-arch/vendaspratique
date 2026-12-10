@@ -4755,6 +4755,7 @@ export default {
     "Vai ficar no campo do CPF como {doc}.": "Will be stored in the CPF field as {doc}.",
     "Vai junto: {lista}": "Moves along: {lista}",
     "{nome} tem 2 cadastros no sistema (CPF {cpf1} e CPF {cpf2}). Peça ao Admin para juntar os cadastros.": "{nome} has 2 records in the system (CPF {cpf1} and CPF {cpf2}). Ask the Admin to merge the records.",
+    "Matrícula parecida com a de outro aluno: {nome} (CPF: {cpf}) usa {outra} em {unidade} (a planilha diz {matricula}). Conferir.": "Enrollment number similar to another member: {nome} (CPF: {cpf}) uses {outra} at {unidade} (the spreadsheet says {matricula}). Check it.",
     "Aluno de fora do Brasil: {pais}. Para vender, busque pelo mesmo documento na Nova Venda.": "Member from outside Brazil: {pais}. To sell, search by the same document in New Sale.",
     "{doc} do cliente": "Customer {doc}",
     "{doc} inválido": "Invalid {doc}",

@@ -3,7 +3,7 @@
 // Rodar: node scripts/teste-importacao-corrigir.mjs
 import { supabase } from '../src/supabaseClient.js';
 import {
-    SITUACAO, SITUACOES_CORRIGIVEIS, SITUACOES_ERRO, auditarImportacao, chaveUnidadePlanilha, linhaComDocumento, linhaSemCampo, linhaComCampo, mesmoNome,
+    SITUACAO, SITUACOES_CORRIGIVEIS, SITUACOES_ERRO, auditarImportacao, chaveUnidadePlanilha, chaveMatricula, linhaComDocumento, linhaSemCampo, linhaComCampo, mesmoNome,
 } from '../src/pages/CadastroGeral/importacaoAlunos.js';
 import { parseSmartPaste } from '../src/pages/CadastroGeral/utilsAlunos.js';
 
@@ -107,6 +107,31 @@ t('documento igual ao de outra linha = duplicado na lista', dup.status, SITUACAO
 
 t('mesmo nome ignora acento e espaço', mesmoNome('Lúcia  da Silva', 'LUCIA DA SILVA'), true);
 t('nome diferente', mesmoNome('MAE DE TESTE', 'FILHA DE TESTE'), false);
+
+// ---------- Matrícula com/sem o zero da frente (decisão do dono A, 10/12/2026) ----------
+t('chave sem o zero', chaveMatricula('012345'), '12345');
+t('chave sem o .0 do Excel', chaveMatricula('12345.0'), '12345');
+t('chave de matrícula com letra fica igual', chaveMatricula('LIVRE-1-AB'), 'LIVRE-1-AB');
+t('zero sozinho continua zero', chaveMatricula('000'), '0');
+banco.alunos.push({ id: 'a5', cpf: '11122233396', nome: 'ZERO DE TESTE', telefone: '31922221111', email: 'zero@teste.com' });
+banco.alunos_unidades.push({ aluno_id: 'a5', unidade: UNI, matricula: '012345' });
+banco.alunos_unidades.push({ aluno_id: 'a4', unidade: UNI, matricula: '777' });
+banco.alunos_unidades = banco.alunos_unidades.filter(v => !(v.aluno_id === 'a4' && v.matricula === '300'));
+const colarZero = [
+    linhaTecace('12345', 'ZERO DE TESTE', 'zero@teste.com', '5531922221111', '111.222.333-96'),       // planilha sem o zero
+    linhaTecace('12345.0', 'ZERO DE TESTE', 'zero@teste.com', '5531922221111', '111.222.333-96'),     // com .0 do Excel
+    linhaTecace('0777', 'NOVO DE TESTE', 'novo@teste.com', '5531911110000', '444.555.666-19'),        // igual à de outro aluno sem o zero
+].join('\n');
+const baseZero = parseSmartPaste(colarZero);
+t('Smart Paste tira o .0 da matrícula', baseZero[1].matricula, '12345');
+const lz = (await auditarImportacao({ parsed: [baseZero[0]].map(p => ({ ...p })), destinoPorChave: Object.fromEntries(baseZero.map(p => [chaveUnidadePlanilha(p), UNI])), unidadeTopo: UNI, unidadesPermitidas: [UNI] })).linhas;
+t('sem o zero = mesma matrícula: só atualizar dados', lz[0].status, SITUACAO.JA_NESTA_UNIDADE);
+t('não marca matrícula antiga', lz[0].matriculaAntiga, undefined);
+const lz2 = (await auditarImportacao({ parsed: [baseZero[2]].map(p => ({ ...p })), destinoPorChave: Object.fromEntries(baseZero.map(p => [chaveUnidadePlanilha(p), UNI])), unidadeTopo: UNI, unidadesPermitidas: [UNI] })).linhas;
+t('matrícula parecida com a de outro aluno = conferir', lz2[0].status, SITUACAO.CONFLITO_MATRICULA);
+t('guarda a matrícula como está no banco', lz2[0].matriculaOcupante, '777');
+const lz3 = (await auditarImportacao({ parsed: [baseZero[0], baseZero[2]].map((p, i) => ({ ...p, matricula: i === 1 ? '012345' : p.matricula })), destinoPorChave: Object.fromEntries(baseZero.map(p => [chaveUnidadePlanilha(p), UNI])), unidadeTopo: UNI, unidadesPermitidas: [UNI] })).linhas;
+t('mesma matrícula na lista com e sem zero = repetida', lz3[1].status, SITUACAO.MATRICULA_REPETIDA);
 
 console.log(`\nImportação com correções: ${ok} ok, ${falhas} falha(s)`);
 if (falhas) process.exit(1);
