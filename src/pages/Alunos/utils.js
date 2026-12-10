@@ -1,5 +1,6 @@
 import { supabase } from '../../supabaseClient.js';
 import { documentoCompleto, documentoParaMostrar, ehDocumentoEstrangeiro, ehTelefoneInternacional, telefoneInternacionalParaMostrar } from '../../components/documento.js';
+import { fatiar, emParalelo } from '../../components/emLotes.js';
 
 // ==========================================
 // 🧠 FORMATADORES E MÁSCARAS SEGUROS (LGPD & UI)
@@ -327,11 +328,15 @@ export const buscarUnidadesDoAluno = async (alunoId) => {
 export const buscarUnidadesDeVariosAlunos = async (alunoIds) => {
     const ids = [...new Set((alunoIds || []).filter(Boolean))];
     const mapa = new Map();
-    for (let i = 0; i < ids.length; i += 200) {
-        const fatia = ids.slice(i, i + 200);
-        const linhas = await buscarUnidadesViaConsultaSegura(fatia);
+    // Algumas fatias ao mesmo tempo (10/12/2026: em fila, 1.200 alunos demoravam demais)
+    const fatias = fatiar(ids, 200);
+    const resultados = await emParalelo(fatias, (fatia) => buscarUnidadesViaConsultaSegura(fatia));
+    for (let i = 0; i < fatias.length; i++) {
+        const linhas = resultados[i];
         if (!linhas) return null;
-        fatia.forEach(id => mapa.set(id, listaUnidades(linhas.filter(v => v.aluno_id === id))));
+        const porAluno = new Map();
+        linhas.forEach(v => { if (!porAluno.has(v.aluno_id)) porAluno.set(v.aluno_id, []); porAluno.get(v.aluno_id).push(v); });
+        fatias[i].forEach(id => mapa.set(id, listaUnidades(porAluno.get(id) || [])));
     }
     return mapa;
 };

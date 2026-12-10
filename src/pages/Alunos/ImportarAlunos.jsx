@@ -145,13 +145,38 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou, po
         setMapaUnidades(lista => lista.map(u => u.chave === chave ? { ...u, destino, automatico: false } : u));
     };
 
-    // Aplica a correção na linha colada e audita a lista de novo (nada é gravado até "Aplicar atualizações")
-    const reauditar = async (novaBase) => {
+    // Aplica a correção na linha colada e confere SÓ essa linha no banco (nada é gravado até "Aplicar atualizações").
+    // 10/12/2026: antes conferia a lista inteira de novo (1.200 linhas = minutos a cada correção).
+    // As outras linhas entram só como referência (matrícula, telefone ou e-mail repetido na lista).
+    const trocarLinha = async (indice, nova) => {
         setCorrigindo(null);
+        const novaBase = parsedBase.map((p, i) => (i === indice ? nova : p));
         setParsedBase(novaBase);
-        await rodarAuditoria(novaBase, mapaUnidades, { manterTela: true });
+        setAnalisando(true);
+        try {
+            const destinoPorChave = Object.fromEntries(mapaUnidades.filter(u => u.destino).map(u => [u.chave, u.destino]));
+            const { linhas, camposNovos: temCampos } = await auditarImportacao({
+                parsed: [{ ...nova }],
+                destinoPorChave,
+                unidadeTopo: isVisaoGlobal ? '' : unidadeAtiva,
+                unidadesPermitidas,
+                outrasLinhas: previewData.filter((_, i) => i !== indice),
+            });
+            setCamposNovos(temCampos);
+            const conferida = linhas[0];
+            setPreviewData(lista => lista.map((p, i) => {
+                if (i !== indice) return p;
+                // Confirmação já feita continua valendo (mesmo aluno, mesma situação)
+                if (p.forcarTroca && p.cpf === conferida.cpf && p.status === conferida.status) conferida.forcarTroca = true;
+                return conferida;
+            }));
+        } catch (err) {
+            console.error(err);
+            avisar(tx("Erro ao analisar os dados cruzados com a nuvem.{v1}", { v1: err?.message ? `\n\n${err.message}` : '' }));
+        } finally {
+            setAnalisando(false);
+        }
     };
-    const trocarLinha = (indice, nova) => reauditar(parsedBase.map((p, i) => (i === indice ? nova : p)));
     const aoConferirDocumento = (chave) => {
         const { indice } = corrigindo;
         trocarLinha(indice, linhaComDocumento(parsedBase[indice], chave, parsedBase));
@@ -165,7 +190,7 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou, po
         trocarLinha(indice, linhaComCampo(parsedBase[indice], previewData[indice]?.campoConflito || 'email', valor));
     };
     // O banco já trocou o CPF do cadastro: a lista colada não muda, só a auditoria
-    const aoCpfCorrigido = () => reauditar(parsedBase);
+    const aoCpfCorrigido = () => trocarLinha(corrigindo.indice, parsedBase[corrigindo.indice]);
 
     const handleForcarTroca = (indexOriginal) => {
         const newData = [...previewData];

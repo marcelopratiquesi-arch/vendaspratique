@@ -6,6 +6,7 @@ import {
     SITUACAO, SITUACOES_CORRIGIVEIS, SITUACOES_ERRO, auditarImportacao, chaveUnidadePlanilha, chaveMatricula, linhaComDocumento, linhaSemCampo, linhaComCampo, mesmoNome,
 } from '../src/pages/CadastroGeral/importacaoAlunos.js';
 import { parseSmartPaste } from '../src/pages/CadastroGeral/utilsAlunos.js';
+import { fatiar, emParalelo } from '../src/components/emLotes.js';
 
 let ok = 0, falhas = 0;
 const t = (nome, recebido, esperado) => {
@@ -132,6 +133,34 @@ t('matrícula parecida com a de outro aluno = conferir', lz2[0].status, SITUACAO
 t('guarda a matrícula como está no banco', lz2[0].matriculaOcupante, '777');
 const lz3 = (await auditarImportacao({ parsed: [baseZero[0], baseZero[2]].map((p, i) => ({ ...p, matricula: i === 1 ? '012345' : p.matricula })), destinoPorChave: Object.fromEntries(baseZero.map(p => [chaveUnidadePlanilha(p), UNI])), unidadeTopo: UNI, unidadesPermitidas: [UNI] })).linhas;
 t('mesma matrícula na lista com e sem zero = repetida', lz3[1].status, SITUACAO.MATRICULA_REPETIDA);
+
+// Correção de UMA linha só (10/12/2026): confere só ela, as outras linhas entram como referência
+const colarUma = [
+    linhaTecace('9001', 'UMA DE TESTE', 'uma@teste.com', '5531900001111', '987.654.321-00'),
+].join('\n');
+const baseUma = parseSmartPaste(colarUma);
+const destUma = Object.fromEntries(baseUma.map(p => [chaveUnidadePlanilha(p), UNI]));
+const sozinha = async (linha, outrasLinhas) => (await auditarImportacao({ parsed: [{ ...linha }], destinoPorChave: destUma, unidadeTopo: UNI, unidadesPermitidas: [UNI], outrasLinhas })).linhas[0];
+const outraNaLista = { cpf: '22233344405', nome: 'OUTRA DA LISTA', destino: UNI, matricula: '09001', telefone: '31900002222', email: 'outra@teste.com', status: SITUACAO.NOVO_ALUNO };
+t('uma linha: matrícula de outra linha da lista = repetida', (await sozinha(baseUma[0], [outraNaLista])).status, SITUACAO.MATRICULA_REPETIDA);
+t('uma linha: telefone de outra linha da lista = dado de outro', (await sozinha(baseUma[0], [{ ...outraNaLista, matricula: '5', telefone: '31900001111' }])).status, SITUACAO.DADO_DE_OUTRO);
+t('uma linha: e-mail de outra linha da lista = dado de outro', (await sozinha(baseUma[0], [{ ...outraNaLista, matricula: '5', email: 'uma@teste.com' }])).campoConflito, 'email');
+t('uma linha: linha com erro não conta como referência', (await sozinha(baseUma[0], [{ ...outraNaLista, status: SITUACAO.MATRICULA_REPETIDA }])).status, SITUACAO.NOVO_ALUNO);
+t('uma linha sem referência = aluno novo', (await sozinha(baseUma[0], [])).status, SITUACAO.NOVO_ALUNO);
+const completa = await auditar(base);
+const soUma = await sozinha(base[3], completa.filter((_, i) => i !== 3));
+t('uma linha dá o mesmo resultado que a lista inteira', soUma.status, completa[3].status);
+
+// Buscas em paralelo: mesma ordem e no máximo 4 ao mesmo tempo
+let aoMesmoTempo = 0, maximo = 0;
+const res = await emParalelo(fatiar([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 1), async ([n]) => {
+    aoMesmoTempo++; maximo = Math.max(maximo, aoMesmoTempo);
+    await new Promise(r => setTimeout(r, 11 - n));
+    aoMesmoTempo--;
+    return n * 2;
+});
+t('em paralelo devolve na mesma ordem', res.join(','), '2,4,6,8,10,12,14,16,18,20');
+t('no máximo 4 ao mesmo tempo', maximo, 4);
 
 console.log(`\nImportação com correções: ${ok} ok, ${falhas} falha(s)`);
 if (falhas) process.exit(1);

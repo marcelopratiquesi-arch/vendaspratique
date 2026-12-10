@@ -13,6 +13,7 @@ import { supabase } from '../../supabaseClient.js';
 import { buscarUnidadesDeVariosAlunos, moverVinculoAlunos, mesmaUnidade } from '../Alunos/utils.js';
 import { mascaraCPF, chaveDocumento } from './utilsAlunos.js';
 import { tx } from '../../i18n/traduzir.js';
+import { fatiar, emParalelo } from '../../components/emLotes.js';
 
 export const normUni = (u) => String(u || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 
@@ -126,8 +127,7 @@ const CAMPOS_NOVOS = 'sexo, data_cadastro, status_aluno, status_atualizado_em';
 const buscarExistentes = async (cpfs) => {
     let camposNovos = true;
     const existentes = [];
-    for (let i = 0; i < cpfs.length; i += 200) {
-        const fatia = cpfs.slice(i, i + 200);
+    const buscar = async (fatia) => {
         let res = camposNovos ? await supabase.from('alunos').select(`${CAMPOS_BASICOS}, ${CAMPOS_NOVOS}`).in('cpf', fatia) : null;
         if (camposNovos && res.error && /column|does not exist|schema cache/i.test(res.error.message || '')) {
             camposNovos = false;
@@ -136,8 +136,13 @@ const buscarExistentes = async (cpfs) => {
         }
         if (!res) res = await supabase.from('alunos').select(CAMPOS_BASICOS).in('cpf', fatia);
         if (res.error) throw res.error;
-        existentes.push(...(res.data || []));
-    }
+        return res.data || [];
+    };
+    // A 1ª fatia sozinha (descobre se os campos novos existem); as outras ao mesmo tempo
+    const fatias = fatiar(cpfs, 200);
+    if (fatias.length === 0) return { existentes, camposNovos };
+    existentes.push(...await buscar(fatias[0]));
+    (await emParalelo(fatias.slice(1), buscar)).forEach(d => existentes.push(...d));
     return { existentes, camposNovos };
 };
 
@@ -146,8 +151,11 @@ const buscarExistentes = async (cpfs) => {
  * destinoPorChave: { chaveUnidadePlanilha → nome da unidade do sistema }
  * unidadeTopo: unidade do topo (vale para linha sem coluna Unidade); 'TODAS' = nenhuma
  * unidadesPermitidas: nomes das unidades em que a pessoa pode importar
+ * outrasLinhas: (opcional) as outras linhas da lista, JÁ conferidas. Usado ao corrigir uma linha só:
+ *   confere só ela no banco e usa as outras para saber se a matrícula, o telefone ou o e-mail
+ *   se repetem na lista (10/12/2026: conferir a lista inteira a cada correção levava minutos).
  */
-export const auditarImportacao = async ({ parsed, destinoPorChave, unidadeTopo, unidadesPermitidas }) => {
+export const auditarImportacao = async ({ parsed, destinoPorChave, unidadeTopo, unidadesPermitidas, outrasLinhas = [] }) => {
     const topo = unidadeTopo && !['TODAS', 'TODOS', 'GLOBAL'].includes(normUni(unidadeTopo)) ? unidadeTopo : '';
 
     // 1) Unidade de destino de cada linha
@@ -177,40 +185,52 @@ export const auditarImportacao = async ({ parsed, destinoPorChave, unidadeTopo, 
     const { existentes, camposNovos } = await buscarExistentes([...new Set(validas.map(p => p.cpf))]);
     const porCpf = new Map(existentes.map(e => [e.cpf, e]));
     const ids = existentes.map(e => e.id);
-    const unidadesPorAluno = await buscarUnidadesDeVariosAlunos(ids);
-    if (!unidadesPorAluno) throw new Error('Consulta segura unidades_dos_alunos indisponível: não dá para saber de qual unidade os alunos vêm.');
-
-    // Matrícula atual de cada aluno nas unidades que a pessoa enxerga
-    const vinculosPorAluno = new Map();
-    for (let i = 0; i < ids.length; i += 200) {
-        const { data, error } = await supabase.from('alunos_unidades').select('aluno_id, unidade, matricula').in('aluno_id', ids.slice(i, i + 200));
-        if (error) throw error;
-        (data || []).forEach(v => {
-            if (!vinculosPorAluno.has(v.aluno_id)) vinculosPorAluno.set(v.aluno_id, []);
-            vinculosPorAluno.get(v.aluno_id).push(v);
-        });
-    }
-
-    // Quem já usa cada matrícula em cada unidade de destino
     const destinos = [...new Set(validas.map(p => p.destino))];
     const unidadesConsulta = destinos.flatMap(variantesUnidade);
     const matriculas = [...new Set(validas.flatMap(p => variantesMatricula(p.matricula)))];
+
+    // As três buscas abaixo não dependem uma da outra: vão ao banco ao mesmo tempo (10/12/2026)
+    const [unidadesPorAluno, vinculos, ocupacoes] = await Promise.all([
+        buscarUnidadesDeVariosAlunos(ids),
+        // Matrícula atual de cada aluno nas unidades que a pessoa enxerga
+        emParalelo(fatiar(ids, 200), async (fatia) => {
+            const { data, error } = await supabase.from('alunos_unidades').select('aluno_id, unidade, matricula').in('aluno_id', fatia);
+            if (error) throw error;
+            return data || [];
+        }),
+        // Quem já usa cada matrícula em cada unidade de destino
+        emParalelo(fatiar(matriculas, 200), async (fatia) => {
+            const { data, error } = await supabase.from('alunos_unidades')
+                .select('unidade, matricula, alunos!inner(cpf, nome)')
+                .in('matricula', fatia)
+                .in('unidade', unidadesConsulta);
+            if (error) throw error;
+            return data || [];
+        }),
+    ]);
+    if (!unidadesPorAluno) throw new Error('Consulta segura unidades_dos_alunos indisponível: não dá para saber de qual unidade os alunos vêm.');
+
+    const vinculosPorAluno = new Map();
+    vinculos.flat().forEach(v => {
+        if (!vinculosPorAluno.has(v.aluno_id)) vinculosPorAluno.set(v.aluno_id, []);
+        vinculosPorAluno.get(v.aluno_id).push(v);
+    });
     const ocupantes = new Map(); // unidade|matrícula sem zero → [{ cpf, nome, matricula como está no banco }]
-    for (let i = 0; i < matriculas.length; i += 200) {
-        const { data, error } = await supabase.from('alunos_unidades')
-            .select('unidade, matricula, alunos!inner(cpf, nome)')
-            .in('matricula', matriculas.slice(i, i + 200))
-            .in('unidade', unidadesConsulta);
-        if (error) throw error;
-        (data || []).forEach(o => {
-            const k = `${normUni(o.unidade)}|${chaveMatricula(o.matricula)}`;
-            if (!ocupantes.has(k)) ocupantes.set(k, []);
-            ocupantes.get(k).push({ cpf: o.alunos?.cpf, nome: o.alunos?.nome, matricula: String(o.matricula).trim() });
-        });
-    }
+    ocupacoes.flat().forEach(o => {
+        const k = `${normUni(o.unidade)}|${chaveMatricula(o.matricula)}`;
+        if (!ocupantes.has(k)) ocupantes.set(k, []);
+        ocupantes.get(k).push({ cpf: o.alunos?.cpf, nome: o.alunos?.nome, matricula: String(o.matricula).trim() });
+    });
 
     // 3) Situação de cada linha
     const matriculaNaLista = new Map();
+    // Matrículas que as outras linhas da lista já usam (correção de uma linha só)
+    outrasLinhas.forEach(o => {
+        const m = String(o.matricula || '').trim();
+        if (!o.destino || !m || o.status === SITUACAO.MATRICULA_REPETIDA) return;
+        const k = `${normUni(o.destino)}|${chaveMatricula(m)}`;
+        if (!matriculaNaLista.has(k)) matriculaNaLista.set(k, { cpf: o.cpf, nome: o.nome });
+    });
     validas.forEach(p => {
         const antigo = porCpf.get(p.cpf) || null;
         p._antigo = antigo;
@@ -296,21 +316,27 @@ export const auditarImportacao = async ({ parsed, destinoPorChave, unidadeTopo, 
         if (t.length === 10) return [t, t.slice(0, 2) + '9' + t.slice(2)];
         return [t];
     };
-    const candidatos = parsed.filter(p => SITUACOES_QUE_GRAVAM.includes(p.status) && p.status !== SITUACAO.JA_NESTA_UNIDADE || SITUACOES_COM_CONFIRMACAO.includes(p.status));
+    const ehCandidato = (p) => SITUACOES_QUE_GRAVAM.includes(p.status) && p.status !== SITUACAO.JA_NESTA_UNIDADE || SITUACOES_COM_CONFIRMACAO.includes(p.status);
+    const candidatos = parsed.filter(ehCandidato);
     const telefones = [...new Set(candidatos.flatMap(p => variantesTel(p.telefone)))];
     const emails = [...new Set(candidatos.map(p => String(p.email || '').toLowerCase().trim()).filter(Boolean))];
     const donoPorTel = new Map();
     const donoPorEmail = new Map();
-    for (let i = 0; i < telefones.length; i += 200) {
-        const { data } = await supabase.from('alunos').select('id, cpf, nome, telefone').in('telefone', telefones.slice(i, i + 200));
-        (data || []).forEach(a => variantesTel(a.telefone).forEach(v => donoPorTel.set(v, a)));
-    }
-    for (let i = 0; i < emails.length; i += 200) {
-        const { data } = await supabase.from('alunos').select('id, cpf, nome, email').in('email', emails.slice(i, i + 200));
-        (data || []).forEach(a => donoPorEmail.set(String(a.email || '').toLowerCase().trim(), a));
-    }
+    const [porTel, porEmail] = await Promise.all([
+        emParalelo(fatiar(telefones, 200), async (fatia) => (await supabase.from('alunos').select('id, cpf, nome, telefone').in('telefone', fatia)).data || []),
+        emParalelo(fatiar(emails, 200), async (fatia) => (await supabase.from('alunos').select('id, cpf, nome, email').in('email', fatia)).data || []),
+    ]);
+    porTel.flat().forEach(a => variantesTel(a.telefone).forEach(v => donoPorTel.set(v, a)));
+    porEmail.flat().forEach(a => donoPorEmail.set(String(a.email || '').toLowerCase().trim(), a));
     const telNaLista = new Map();
     const emailNaLista = new Map();
+    // Telefones e e-mails que as outras linhas da lista já usam (correção de uma linha só)
+    outrasLinhas.filter(ehCandidato).forEach(o => {
+        const cpfO = soDigitos(o.cpf);
+        variantesTel(o.telefone).forEach(v => { if (!telNaLista.has(v)) telNaLista.set(v, { cpf: cpfO, nome: o.nome }); });
+        const em = String(o.email || '').toLowerCase().trim();
+        if (em && !emailNaLista.has(em)) emailNaLista.set(em, { cpf: cpfO, nome: o.nome });
+    });
     candidatos.forEach(p => {
         const cpf = soDigitos(p.cpf);
         const tels = variantesTel(p.telefone);
