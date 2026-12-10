@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { FiltroMultiplo } from '../HistoricoVendas/FiltrosCompactos.jsx';
 import { formatarDataHora, STATUS_TOKENS, COLUNAS_TELA, faseNaTela, dataDoLead, contatoCombinaComBusca, classeTipoLead, diasParado, DIAS_PARADO_AMARELO } from './utils';
 import { PhoneCall, MessageCircle, Info, ArrowDownUp, Trash2, Snowflake, ListPlus, Search, X, Ban, CalendarPlus, Hourglass } from 'lucide-react';
 import { EtiquetaParado, EtiquetaProximo, EtiquetaResultado } from './EtiquetasCrm';
@@ -25,7 +26,8 @@ const Lista = ({
     onProximoContato
 }) => {
     const [sortConfig, setSortConfig] = useState({ key: 'puxado_em', direction: 'desc' });
-    const [filtroStatus, setFiltroStatus] = useState('');
+    // Fases em caixinhas (10/12/2026, decisão do dono): estado = fases escondidas (vazio = todas)
+    const [fasesOcultas, setFasesOcultas] = useState([]);
     const [busca, setBusca] = useState('');
     // "Só parados": contatos há 5 dias ou mais sem nenhuma ação
     const [soParados, setSoParados] = useState(false);
@@ -61,8 +63,8 @@ const Lista = ({
 
     let leadsExibidos = [...visitantes];
 
-    if (filtroStatus) {
-        leadsExibidos = leadsExibidos.filter(v => faseNaTela(v) === filtroStatus);
+    if (fasesOcultas.length) {
+        leadsExibidos = leadsExibidos.filter(v => !fasesOcultas.includes(faseNaTela(v)));
     }
     if (busca.trim()) {
         leadsExibidos = leadsExibidos.filter(v => contatoCombinaComBusca(v, busca));
@@ -176,13 +178,7 @@ const Lista = ({
                         <Hourglass className="w-3.5 h-3.5" />{' '}{tx("Só parados")}
                     </button>
 
-                    <div className="flex items-center gap-2 max-md:basis-full max-md:h-11 max-md:min-w-0 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-1.5 shadow-sm">
-                        <span className="text-[10px] font-black uppercase text-slate-400 tracking-widest">{tx("Filtrar:")}</span>
-                        <select value={filtroStatus} onChange={(e) => setFiltroStatus(e.target.value)} className="bg-transparent max-md:flex-1 max-md:min-w-0 text-xs font-bold text-slate-700 dark:text-slate-200 outline-none cursor-pointer uppercase">
-                            <option value="">{tx("TODOS OS STATUS")}</option>
-                            {COLUNAS_TELA.map(c => <option key={c} value={c}>{tx(c)}</option>)}
-                        </select>
-                    </div>
+                    <FiltroMultiplo rotulo={tx("Fases")} options={COLUNAS_TELA} rotuloDe={(c) => tx(c)} ordenar={false} ocultos={fasesOcultas} setOcultos={setFasesOcultas} alinhar="right" classeCaixa="min-w-[170px] max-md:basis-full" />
                 </div>
             </div>
 

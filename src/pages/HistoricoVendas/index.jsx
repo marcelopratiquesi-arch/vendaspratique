@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { SmartFilter } from '../../components/SmartFilter.jsx';
 import { SeletorPeriodo, FiltroMultiplo, calcularPreset, ROTULO_ATALHO } from './FiltrosCompactos.jsx';
+import { marcadosDe } from '../../components/caixinhas.js';
 import { tx } from '../../i18n/traduzir.js';
 import { podeFazer } from '../../permissoes/catalogoPermissoes.js';
 
@@ -62,7 +63,8 @@ const AssinaturasPratique = ({ usuarioLogado, data = [], setData, colaboradores 
     const [produtosOcultos, setProdutosOcultos] = useState([]);
     const [servicosOcultos, setServicosOcultos] = useState([]);
     
-    const [filtroUnidade, setFiltroUnidade] = useState('TODOS'); 
+    // Unidades (10/12/2026, decisão do dono): caixinhas, dá para marcar várias. Estado = unidades escondidas (vazia = todas).
+    const [unidadesOcultas, setUnidadesOcultas] = useState([]);
     // Atalho de período escolhido no menu (hoje, 7d, mes, dia, personalizado...)
     const [presetPeriodo, setPresetPeriodo] = useState('hoje');
     // Busca por aluno, CPF ou matrícula
@@ -75,6 +77,12 @@ const AssinaturasPratique = ({ usuarioLogado, data = [], setData, colaboradores 
     // Coluna de gestão aparece se a pessoa pode editar (204), excluir (205) ou marcar duplicidade (206)
     const podeEditar = ['204', '205', '206'].some(c => podeFazer(usuarioLogado, c));
     
+    const unidadesOpcoes = useMemo(() => [...new Set(data.map(v => String(v.unidade || '').trim().toUpperCase()))].filter(Boolean), [data]);
+    const unidadesMarcadas = useMemo(() => marcadosDe(unidadesOpcoes, unidadesOcultas), [unidadesOpcoes, unidadesOcultas]);
+    const filtrandoUnidade = temVisaoGlobal && unidadesMarcadas.length < unidadesOpcoes.length;
+    // Nome da unidade quando só UMA está marcada (texto do topo e da Lixeira); várias ou todas = 'TODOS'
+    const filtroUnidade = filtrandoUnidade && unidadesMarcadas.length === 1 ? unidadesMarcadas[0] : 'TODOS';
+    const rotuloUnidades = !filtrandoUnidade ? tx("Todas as unidades") : (unidadesMarcadas.length === 1 ? unidadesMarcadas[0] : tx("{qtd} unidades", { qtd: unidadesMarcadas.length }));
     const unidadeAtual = temVisaoGlobal ? filtroUnidade : usuarioLogado?.unidade;
 
     useEffect(() => {
@@ -101,7 +109,7 @@ const AssinaturasPratique = ({ usuarioLogado, data = [], setData, colaboradores 
         setServicosOcultos([]);
         setPresetPeriodo('hoje');
         setBusca('');
-        if (temVisaoGlobal) setFiltroUnidade('TODOS');
+        if (temVisaoGlobal) setUnidadesOcultas([]);
     };
 
     // Aplica o que foi escolhido no menu de período, usando os mesmos filtros de antes (dia / periodo / mes)
@@ -119,9 +127,8 @@ const AssinaturasPratique = ({ usuarioLogado, data = [], setData, colaboradores 
         setPlanosOcultos([]);
         setProdutosOcultos([]);
         setServicosOcultos([]);
-    }, [filtroUnidade, filtroMes, filtroAno, diaEspecifico, dataInicio, dataFim, tipoFiltroData]);
+    }, [unidadesOcultas, filtroMes, filtroAno, diaEspecifico, dataInicio, dataFim, tipoFiltroData]);
 
-    const unidadesUnicas = useMemo(() => ['TODOS', ...new Set(data.map(v => String(v.unidade || '').trim().toUpperCase()))].filter(Boolean), [data]); 
     
     const anosUnicos = useMemo(() => {
         const anos = [...new Set(data.map(v => {
@@ -147,9 +154,8 @@ const AssinaturasPratique = ({ usuarioLogado, data = [], setData, colaboradores 
         return data.filter(venda => {
             const unidadeVenda = String(venda.unidade || '').trim().toUpperCase();
             const unidadeLogado = String(usuarioLogado?.unidade || '').trim().toUpperCase();
-            const filtroUnidadeTrim = String(filtroUnidade || '').trim().toUpperCase();
 
-            if (temVisaoGlobal && filtroUnidadeTrim !== 'TODOS' && unidadeVenda !== filtroUnidadeTrim) return false;
+            if (temVisaoGlobal && unidadesOcultas.includes(unidadeVenda)) return false;
             if (!temVisaoGlobal && unidadeVenda !== unidadeLogado) return false;
 
             const dataReferencia = venda.data || venda.created_at;
@@ -165,7 +171,7 @@ const AssinaturasPratique = ({ usuarioLogado, data = [], setData, colaboradores 
 
             return passaNoPeriodo(dataFormatada, filtroPeriodo);
         });
-    }, [data, temVisaoGlobal, filtroUnidade, usuarioLogado, filtroPeriodo]);
+    }, [data, temVisaoGlobal, unidadesOcultas, usuarioLogado, filtroPeriodo]);
 
     // 🔥 CORREÇÃO DA CLASSIFICAÇÃO: Usando o normalizeString para cruzar perfeitamente com o Catálogo
     const { planosVendidos, produtosVendidos, servicosVendidos, vendedoresUnicos } = useMemo(() => {
@@ -252,10 +258,9 @@ const AssinaturasPratique = ({ usuarioLogado, data = [], setData, colaboradores 
 
     const lixeiraFiltrada = useMemo(() => {
         const unidadeLogado = String(usuarioLogado?.unidade || '').trim().toUpperCase();
-        const filtroUnidadeTrim = String(filtroUnidade || '').trim().toUpperCase();
         return lixeira.filter(l => {
             const unidadeVenda = String(l.unidade || '').trim().toUpperCase();
-            if (temVisaoGlobal && filtroUnidadeTrim !== 'TODOS' && unidadeVenda !== filtroUnidadeTrim) return false;
+            if (temVisaoGlobal && unidadesOcultas.includes(unidadeVenda)) return false;
             if (!temVisaoGlobal && unidadeVenda !== unidadeLogado) return false;
 
             const dia = diaLocalISO(l.excluido_em);
@@ -276,7 +281,7 @@ const AssinaturasPratique = ({ usuarioLogado, data = [], setData, colaboradores 
             }
             return true;
         });
-    }, [lixeira, temVisaoGlobal, filtroUnidade, usuarioLogado, filtroPeriodo, vendedoresOcultos, planosOcultos, produtosOcultos, servicosOcultos, termoBusca, digitosBusca]);
+    }, [lixeira, temVisaoGlobal, unidadesOcultas, usuarioLogado, filtroPeriodo, vendedoresOcultos, planosOcultos, produtosOcultos, servicosOcultos, termoBusca, digitosBusca]);
 
     const resumoVendedor = useMemo(() => {
         const resumo = {
@@ -365,7 +370,7 @@ const AssinaturasPratique = ({ usuarioLogado, data = [], setData, colaboradores 
         planosOcultos.length > 0 || 
         produtosOcultos.length > 0 || 
         servicosOcultos.length > 0 ||
-        filtroUnidade !== 'TODOS' ||
+        filtrandoUnidade ||
         tipoFiltroData !== 'dia' ||
         diaEspecifico !== hojePadrao ||
         termoBusca !== '';
@@ -388,7 +393,7 @@ const AssinaturasPratique = ({ usuarioLogado, data = [], setData, colaboradores 
     // ---------- Filtros ativos (chips com X) ----------
     const filtrosAtivos = [];
     if (busca.trim()) filtrosAtivos.push({ id: 'busca', texto: tx('Busca: "{busca}"', { busca: busca.trim() }), remover: () => setBusca('') });
-    if (temVisaoGlobal && filtroUnidade !== 'TODOS') filtrosAtivos.push({ id: 'unidade', texto: tx('Unidade: {unidade}', { unidade: filtroUnidade }), remover: () => setFiltroUnidade('TODOS') });
+    if (filtrandoUnidade) filtrosAtivos.push({ id: 'unidade', texto: unidadesMarcadas.length === 1 ? tx('Unidade: {unidade}', { unidade: unidadesMarcadas[0] }) : tx('Unidades: {unidade}', { unidade: rotuloUnidades }), remover: () => setUnidadesOcultas([]) });
     [
         ['consultores', 'Consultores', vendedoresUnicos, vendedoresOcultos, setVendedoresOcultos],
         ['planos', 'Planos', planosVendidos, planosOcultos, setPlanosOcultos],
@@ -419,7 +424,7 @@ const AssinaturasPratique = ({ usuarioLogado, data = [], setData, colaboradores 
                     <div className="min-w-0">
                         <h2 className="text-xl font-black text-slate-800 tracking-tight dark:text-white">{tx("Histórico de vendas")}</h2>
                         <p className="text-[12px] font-semibold text-slate-500 mt-0.5 truncate dark:text-slate-400">
-                            {tx(descricaoPeriodo)} · {temVisaoGlobal ? (filtroUnidade === 'TODOS' ? tx("Todas as unidades") : filtroUnidade) : (usuarioLogado?.unidade || '')}
+                            {tx(descricaoPeriodo)} · {temVisaoGlobal ? rotuloUnidades : (usuarioLogado?.unidade || '')}
                         </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
@@ -464,18 +469,7 @@ const AssinaturasPratique = ({ usuarioLogado, data = [], setData, colaboradores 
                     </label>
 
                     {temVisaoGlobal && (
-                        <div className="relative basis-full sm:basis-auto flex-1 min-w-[170px]">
-                            <Building2 className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${filtroUnidade !== 'TODOS' ? 'text-blue-700 dark:text-blue-400' : 'text-slate-400'}`} />
-                            <select
-                                value={filtroUnidade}
-                                onChange={(e) => setFiltroUnidade(e.target.value)}
-                                aria-label={tx("Unidade")}
-                                className={`w-full h-[42px] pl-9 pr-8 rounded-xl border text-[13px] appearance-none cursor-pointer outline-none focus:ring-2 focus:ring-blue-500 transition-colors ${filtroUnidade !== 'TODOS' ? 'bg-blue-50 border-blue-300 text-blue-700 font-bold dark:bg-blue-500/10 dark:border-blue-500/30 dark:text-blue-400' : 'bg-white border-slate-200 hover:border-slate-300 text-slate-700 font-semibold dark:bg-slate-900 dark:border-slate-800 dark:hover:border-slate-700 dark:text-slate-200'}`}
-                            >
-                                {unidadesUnicas.map(u => <option key={u} value={u}>{u === 'TODOS' ? tx("Unidade: todas") : u}</option>)}
-                            </select>
-                            <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        </div>
+                        <FiltroMultiplo rotulo={tx("Unidades")} icone={Building2} options={unidadesOpcoes} ocultos={unidadesOcultas} setOcultos={setUnidadesOcultas} sempreBusca classeCaixa="basis-full sm:basis-auto flex-1 min-w-[170px]" />
                     )}
 
                     {/* Celular: 2 por linha; no computador este grupo não existe para o layout (contents) */}

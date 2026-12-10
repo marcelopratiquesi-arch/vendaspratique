@@ -78,7 +78,7 @@ const Item = ({ rotulo, valor, cor = 'text-slate-800 dark:text-white', children 
     </div>
 );
 
-const VisaoGeralTab = ({ vendas = [], unidadesPermitidas = [], filtroUnidade = 'TODOS', mesReferencia, temVisaoGlobal, unidadeUsuario, passaSetor = null }) => {
+const VisaoGeralTab = ({ vendas = [], unidadesPermitidas = [], passaUnidade = null, mesReferencia, temVisaoGlobal, unidadeUsuario, passaSetor = null }) => {
     // passaSetor (16/11/2026): com um setor escolhido no topo, função que diz se a venda é de alguém daquele setor (senão null)
     const ref = mesReferencia || new Date();
     const hoje = new Date();
@@ -145,7 +145,7 @@ const VisaoGeralTab = ({ vendas = [], unidadesPermitidas = [], filtroUnidade = '
         porId.forEach(v => {
             const unidade = v.unidade || 'MATRIZ';
             if (temVisaoGlobal ? !permitidas.has(unidade) : unidade !== unidadeUsuario) return;
-            if (filtroUnidade !== 'TODOS' && unidade !== filtroUnidade) return;
+            if (passaUnidade && !passaUnidade(unidade)) return;
             if (passaSetor && !passaSetor(v)) return;
             const i = indiceMes[String(v.data).slice(0, 7)];
             if (i === undefined) return;
@@ -188,7 +188,7 @@ const VisaoGeralTab = ({ vendas = [], unidadesPermitidas = [], filtroUnidade = '
             anteriorRede: rede[ultimo - 1].total
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- "hoje" só serve para o dia de corte
-    }, [antigas, vendas, unidadesPermitidas, filtroUnidade, meses, inicioIso, fimIso, emAndamento, temVisaoGlobal, unidadeUsuario, passaSetor]);
+    }, [antigas, vendas, unidadesPermitidas, passaUnidade, meses, inicioIso, fimIso, emAndamento, temVisaoGlobal, unidadeUsuario, passaSetor]);
 
     // Ordenação da tabela (clicando no título da coluna)
     const [ordem, setOrdem] = useState({ campo: 'atual', desc: true });

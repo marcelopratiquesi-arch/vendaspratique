@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../../supabaseClient.js';
-import { SeletorPeriodo, calcularPreset, isoLocal } from '../HistoricoVendas/FiltrosCompactos.jsx';
+import { SeletorPeriodo, calcularPreset, isoLocal, FiltroMultiplo } from '../HistoricoVendas/FiltrosCompactos.jsx';
+import { marcadosDe, todosMarcados, unicoMarcado } from '../../components/caixinhas.js';
 import { usePeriodoPadrao } from '../../components/periodoPadrao.js';
 import { pedirMotivoExclusao, excluirVendaComMotivo } from '../HistoricoVendas/utils.js';
 import ConferenciaTab from './ConferenciaTab.jsx';
@@ -10,8 +11,8 @@ import { periodoExato } from './periodoExato.js';
 import VisaoGeralTab from './VisaoGeralTab.jsx';
 import AuditoriaTab from './AuditoriaTab.jsx';
 import { vendaAtrasada, consumirConferenciaPedida, EVENTO_PEDIR_CONFERENCIA } from './cobrancaAuditoria.js';
-import { RefreshCw, Building2, PieChart, ShieldAlert, ClipboardCheck, Users, ChevronDown, Briefcase } from 'lucide-react';
-import { criarLocalizadorDeSetor, listarSetores, vendaDoSetor, TODOS_SETORES } from './setorDaVenda.js';
+import { RefreshCw, Building2, PieChart, ShieldAlert, ClipboardCheck, Users, Briefcase } from 'lucide-react';
+import { criarLocalizadorDeSetor, listarSetores, TODOS_SETORES } from './setorDaVenda.js';
 import { avisar } from '../../components/avisar.js';
 import { tx } from '../../i18n/traduzir.js';
 import { podeVer, podeFazer } from '../../permissoes/catalogoPermissoes.js';
@@ -41,8 +42,9 @@ const FechamentoCaixa = ({ vendas = [], setVendas, usuarioLogado, visitantes = [
 
     // Filtro de período padrão do sistema (começa em "Este mês"). Faixa: início entra, fim não entra.
     const periodo = usePeriodoPadrao('este_mes');
-    // Setor escolhido (16/11/2026): vale para Conferência, Comissões e Visão Geral (regras mais abaixo)
-    const [filtroSetor, setFiltroSetor] = useState(TODOS_SETORES);
+    // Setores (16/11/2026): valem para Conferência, Comissões e Visão Geral (regras mais abaixo).
+    // Desde 10/12/2026 (decisão do dono) dá para marcar VÁRIOS: o estado é a lista dos setores escondidos (vazia = todos).
+    const [setoresOcultos, setSetoresOcultos] = useState([]);
 
     // Janela de cobrança do Líder ("Fazer a conferência agora"): abre a aba Conferência no período das vendas pendentes
     const aplicarPeriodo = periodo.propsSeletor.onAplicar;
@@ -51,7 +53,7 @@ const FechamentoCaixa = ({ vendas = [], setVendas, usuarioLogado, visitantes = [
             const pedido = consumirConferenciaPedida();
             if (!pedido) return;
             setSubAba('conferencia');
-            setFiltroSetor(TODOS_SETORES); // a cobrança é de todas as vendas pendentes, de qualquer setor
+            setSetoresOcultos([]); // a cobrança é de todas as vendas pendentes, de qualquer setor
             aplicarPeriodo({ preset: 'personalizado', tipo: 'periodo', inicio: pedido.inicio, fim: pedido.fim });
         };
         atender();
@@ -60,11 +62,19 @@ const FechamentoCaixa = ({ vendas = [], setVendas, usuarioLogado, visitantes = [
     }, [aplicarPeriodo]);
     const inicioIso = periodo.faixa.inicio ? isoLocal(periodo.faixa.inicio) : '';
     const fimIso = periodo.faixa.fim ? isoLocal(periodo.faixa.fim) : '';
-    const [filtroUnidadeIsolada, setFiltroUnidadeIsolada] = useState('TODOS');
+    // Unidades (10/12/2026, decisão do dono): Admin/Mentor marcam VÁRIAS unidades (caixinhas, em ordem alfabética).
+    // Estado = unidades escondidas (vazia = todas). Pagamento, setores da unidade e Tecace só valem com UMA marcada.
+    const [unidadesOcultas, setUnidadesOcultas] = useState([]);
+    const unidadesOpcoes = useMemo(() => [...new Set(vendas.map(v => v.unidade || 'MATRIZ'))].filter(Boolean), [vendas]);
+    const temVisaoGlobalFiltro = usuarioLogado?.role === 'ADMIN' || usuarioLogado?.role === 'MENTOR';
+    const unidadesMarcadas = marcadosDe(unidadesOpcoes, unidadesOcultas);
+    const unidadeUnica = temVisaoGlobalFiltro && unidadesMarcadas.length === 1 ? unidadesMarcadas[0] : null;
+    const filtrandoUnidade = temVisaoGlobalFiltro && !todosMarcados(unidadesOpcoes, unidadesOcultas);
+    const passaUnidadeFiltro = (unid) => !temVisaoGlobalFiltro || !unidadesOcultas.includes(unid);
     // Pagamento das comissões (11/11/2026): unidade (uma só) e mês (um mês inteiro) escolhidos nos filtros
     const papelReal = String(usuarioLogado?.roleReal || usuarioLogado?.role || '').toUpperCase();
     const unidadePagamento = (usuarioLogado?.role === 'ADMIN' || usuarioLogado?.role === 'MENTOR')
-        ? (filtroUnidadeIsolada !== 'TODOS' ? filtroUnidadeIsolada : null)
+        ? unidadeUnica
         : (usuarioLogado?.unidade || null);
     const mesPagamento = mesDaFaixa(inicioIso, fimIso);
     const pagamentos = usePagamentosComissao({ mesInicio: inicioIso ? inicioIso.slice(0, 7) : null, mesFim: fimIso ? fimIso.slice(0, 7) : null });
@@ -96,29 +106,44 @@ const FechamentoCaixa = ({ vendas = [], setVendas, usuarioLogado, visitantes = [
     // Filtro de SETOR (16/11/2026, decisão do dono): uma escolha só para Conferência, Comissões e Visão Geral.
     // O setor da venda é o setor de quem vendeu no cadastro da Equipe (regra única em setorDaVenda.js). Só filtra a tela.
     const setorDaVenda = useMemo(() => criarLocalizadorDeSetor(colaboradores), [colaboradores]);
-    const unidadeDoFiltro = temVisaoGlobal ? (filtroUnidadeIsolada !== 'TODOS' ? filtroUnidadeIsolada : null) : (usuarioLogado?.unidade || null);
+    const unidadeDoFiltro = temVisaoGlobal ? unidadeUnica : (usuarioLogado?.unidade || null);
+    const chaveUnidadesOcultas = unidadesOcultas.join('|');
     const opcoesSetor = useMemo(() => listarSetores({
         colaboradores,
-        vendas: unidadeDoFiltro ? vendas.filter(v => (v.unidade || 'MATRIZ') === unidadeDoFiltro) : vendas,
+        vendas: unidadeDoFiltro
+            ? vendas.filter(v => (v.unidade || 'MATRIZ') === unidadeDoFiltro)
+            : (filtrandoUnidade ? vendas.filter(v => !unidadesOcultas.includes(v.unidade || 'MATRIZ')) : vendas),
         unidade: unidadeDoFiltro,
         setorDaVenda,
-    }), [colaboradores, vendas, unidadeDoFiltro, setorDaVenda]);
-    // Trocou de unidade e o setor escolhido não existe nela: vale "todos" (sem apagar a escolha)
-    const setorAtivo = opcoesSetor.some(s => s.chave === filtroSetor) ? filtroSetor : TODOS_SETORES;
-    const passaSetor = useMemo(
-        () => (setorAtivo === TODOS_SETORES ? null : (v) => vendaDoSetor(v, setorAtivo, setorDaVenda)),
-        [setorAtivo, setorDaVenda]
-    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }), [colaboradores, vendas, unidadeDoFiltro, setorDaVenda, filtrandoUnidade, chaveUnidadesOcultas]);
+    const chavesSetor = useMemo(() => opcoesSetor.map(s => s.chave), [opcoesSetor]);
+    const rotuloSetor = useMemo(() => {
+        const mapa = new Map(opcoesSetor.map(s => [s.chave, tx(s.rotulo)]));
+        return (chave) => mapa.get(chave) || chave;
+    }, [opcoesSetor]);
+    // Setor: todos marcados = TODOS; um só = ele; alguns = VARIOS (a tabela filtra, mas não dá para aprovar pagamento)
+    const todosOsSetores = todosMarcados(chavesSetor, setoresOcultos);
+    const setorUnico = unicoMarcado(chavesSetor, setoresOcultos);
+    const setorAtivo = todosOsSetores ? TODOS_SETORES : (setorUnico || 'VARIOS');
+    const variosSetores = setorAtivo === 'VARIOS';
+    const chaveSetoresOcultos = setoresOcultos.join('|');
+    const passaSetor = useMemo(() => {
+        if (todosOsSetores) return null;
+        const marcados = new Set(marcadosDe(chavesSetor, setoresOcultos));
+        return (v) => marcados.has(setorDaVenda(v).chave);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [todosOsSetores, chavesSetor, chaveSetoresOcultos, setorDaVenda]);
+    // Escolher UM setor (linha "Por setor" do quadro de pagamento) ou todos
+    const escolherSetor = (chave) => setSetoresOcultos(chave === TODOS_SETORES ? [] : chavesSetor.filter(c => c !== chave));
 
     // Limpar volta ao jeito que a tela abre: "Este mês", todas as unidades e todos os setores
     const limparFiltros = () => {
         periodo.propsSeletor.onAplicar(calcularPreset('este_mes'));
-        if (temVisaoGlobal) setFiltroUnidadeIsolada('TODOS');
-        setFiltroSetor(TODOS_SETORES);
+        if (temVisaoGlobal) setUnidadesOcultas([]);
+        setSetoresOcultos([]);
     };
-    const temFiltroAtivo = periodo.filtro.preset !== 'este_mes' || filtroUnidadeIsolada !== 'TODOS' || setorAtivo !== TODOS_SETORES;
-
-    const unidadesUnicas = ['TODOS', ...new Set(vendas.map(v => v.unidade))].filter(Boolean);
+    const temFiltroAtivo = periodo.filtro.preset !== 'este_mes' || filtrandoUnidade || setorAtivo !== TODOS_SETORES;
     const vendasDataAvancada = vendas.filter(v => {
         if (!v.data) return false;
         if (inicioIso && v.data < inicioIso) return false;
@@ -128,7 +153,7 @@ const FechamentoCaixa = ({ vendas = [], setVendas, usuarioLogado, visitantes = [
 
     const vendasParaConferencia = vendasDataAvancada.filter(v => {
         const unid = v.unidade || 'MATRIZ';
-        const passUnidade = filtroUnidadeIsolada === 'TODOS' || unid === filtroUnidadeIsolada;
+        const passUnidade = passaUnidadeFiltro(unid);
         const passSeguranca = temVisaoGlobal || unid === usuarioLogado?.unidade;
         return passUnidade && passSeguranca && (!passaSetor || passaSetor(v));
     });
@@ -228,7 +253,7 @@ const FechamentoCaixa = ({ vendas = [], setVendas, usuarioLogado, visitantes = [
     const vendasComissionadas = vendasDataAvancada.filter(v => {
         if (!v.conferiu) return false; 
         const unid = v.unidade || 'MATRIZ';
-        if (temVisaoGlobal && filtroUnidadeIsolada !== 'TODOS' && unid !== filtroUnidadeIsolada) return false;
+        if (temVisaoGlobal && !passaUnidadeFiltro(unid)) return false;
         if (!temVisaoGlobal && unid !== usuarioLogado?.unidade) return false;
         return true;
     });
@@ -336,7 +361,7 @@ const FechamentoCaixa = ({ vendas = [], setVendas, usuarioLogado, visitantes = [
 
     vendasDataAvancada.forEach(v => {
         const unid = v.unidade || 'MATRIZ';
-        if (filtroUnidadeIsolada !== 'TODOS' && unid !== filtroUnidadeIsolada) return;
+        if (!passaUnidadeFiltro(unid)) return;
 
         if (!temVisaoGlobal && unid !== usuarioLogado?.unidade) return;
         if (!relatorioAuditoria[unid]) relatorioAuditoria[unid] = { unidade: unid, registrados: 0, conferidos: 0, pendentes: 0, valorPendente: 0, atrasadas: 0, valorAtrasado: 0, maisAntiga: null, ultimaEm: null, ultimaPor: null, conferidasNoPeriodo: 0 };
@@ -380,8 +405,8 @@ const FechamentoCaixa = ({ vendas = [], setVendas, usuarioLogado, visitantes = [
     const totaisAuditoria = { registrados: totalAuditoriaRegistrados, conferidos: totalAuditoriaConferidos, pendentes: totalAuditoriaPendentes, valorPendente: totalAuditoriaValorPendente, atrasadas: totalAuditoriaAtrasadas, valorAtrasado: totalAuditoriaValorAtrasado };
 
     const abrirConferenciaDaUnidade = (unidade) => {
-        if (temVisaoGlobal) setFiltroUnidadeIsolada(unidade);
-        setFiltroSetor(TODOS_SETORES); // vindo da Auditoria: mostrar todas as pendentes da unidade
+        if (temVisaoGlobal) setUnidadesOcultas(unidadesOpcoes.filter(u => u !== unidade));
+        setSetoresOcultos([]); // vindo da Auditoria: mostrar todas as pendentes da unidade
         setSubAba('conferencia');
     };
 
@@ -428,26 +453,11 @@ const FechamentoCaixa = ({ vendas = [], setVendas, usuarioLogado, visitantes = [
                     )}
                     {/* Filtro de setor no topo: Comissões e Visão Geral (na Conferência ele fica antes do Vendedor) */}
                     {(abaMostrada === 'comissoes' || abaMostrada === 'geral') && (
-                        <div className="relative">
-                            <Briefcase className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${setorAtivo !== TODOS_SETORES ? 'text-blue-700 dark:text-blue-400' : 'text-slate-400'}`} />
-                            <select value={setorAtivo} onChange={(e) => setFiltroSetor(e.target.value)} aria-label={tx("Filtrar por setor")}
-                                title={tx("O setor é o do cadastro da Equipe de quem vendeu. Escolhendo um, aparecem só as vendas das pessoas daquele setor.")}
-                                className={`h-[42px] pl-9 pr-8 rounded-xl border text-[13px] appearance-none cursor-pointer outline-none focus:ring-2 focus:ring-blue-500 transition-colors ${setorAtivo !== TODOS_SETORES ? 'bg-blue-50 border-blue-300 text-blue-700 font-bold dark:bg-blue-500/10 dark:border-blue-500/30 dark:text-blue-400' : 'bg-white border-slate-200 hover:border-slate-300 text-slate-700 font-semibold dark:bg-slate-900 dark:border-slate-800 dark:hover:border-slate-700 dark:text-slate-200'}`}>
-                                <option value={TODOS_SETORES}>{tx("Setor: todos")}</option>
-                                {opcoesSetor.map(s => <option key={s.chave} value={s.chave}>{tx(s.rotulo)}</option>)}
-                            </select>
-                            <ChevronDown className="w-4 h-4 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400" />
-                        </div>
+                        <FiltroMultiplo rotulo={tx("Setores")} icone={Briefcase} options={chavesSetor} rotuloDe={rotuloSetor} ocultos={setoresOcultos} setOcultos={setSetoresOcultos} classeCaixa="min-w-[170px]"
+                            dica={tx("O setor é o do cadastro da Equipe de quem vendeu. Marcando alguns, aparecem só as vendas das pessoas deles.")} />
                     )}
                     {temVisaoGlobal && (
-                        <div className="relative">
-                            <Building2 className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${filtroUnidadeIsolada !== 'TODOS' ? 'text-blue-700 dark:text-blue-400' : 'text-slate-400'}`} />
-                            <select value={filtroUnidadeIsolada} onChange={(e) => setFiltroUnidadeIsolada(e.target.value)} aria-label={tx("Isolar Unidade")}
-                                className={`h-[42px] pl-9 pr-8 rounded-xl border text-[13px] appearance-none cursor-pointer outline-none focus:ring-2 focus:ring-blue-500 transition-colors ${filtroUnidadeIsolada !== 'TODOS' ? 'bg-blue-50 border-blue-300 text-blue-700 font-bold dark:bg-blue-500/10 dark:border-blue-500/30 dark:text-blue-400' : 'bg-white border-slate-200 hover:border-slate-300 text-slate-700 font-semibold dark:bg-slate-900 dark:border-slate-800 dark:hover:border-slate-700 dark:text-slate-200'}`}>
-                                {unidadesUnicas.map(u => <option key={u} value={u}>{u === 'TODOS' ? tx("Unidade: todas") : u}</option>)}
-                            </select>
-                            <ChevronDown className="w-4 h-4 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400" />
-                        </div>
+                        <FiltroMultiplo rotulo={tx("Unidades")} icone={Building2} options={unidadesOpcoes} ocultos={unidadesOcultas} setOcultos={setUnidadesOcultas} sempreBusca alinhar="right" classeCaixa="min-w-[190px]" />
                     )}
                     {temFiltroAtivo && (
                         <button type="button" onClick={limparFiltros} className="h-10 px-3 rounded-xl text-[12px] font-bold text-slate-500 hover:text-slate-800 hover:bg-slate-100 flex items-center gap-1.5 transition-colors dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800">
@@ -472,7 +482,8 @@ const FechamentoCaixa = ({ vendas = [], setVendas, usuarioLogado, visitantes = [
                     qtdVendasAprovar={vendasParaAprovar.length}
                     pessoas={comissoesParaAprovar.linhas}
                     resumoSetores={resumoSetores}
-                    onEscolherSetor={setFiltroSetor}
+                    onEscolherSetor={escolherSetor}
+                    variosSetores={variosSetores}
                     podeAprovar={podeAprovarPagamento}
                     podeReabrir={papelReal === 'ADMIN'}
                     onAprovar={pagamentos.aprovar}
@@ -494,8 +505,8 @@ const FechamentoCaixa = ({ vendas = [], setVendas, usuarioLogado, visitantes = [
                     onSalvarEdicao={handleSalvarEdicaoVenda}
                     onExcluirVenda={handleExcluirVenda}
                     estaTravada={vendaEstaTravada}
-                    filtroSetor={setorAtivo}
-                    onMudarSetor={setFiltroSetor}
+                    setoresOcultos={setoresOcultos}
+                    setSetoresOcultos={setSetoresOcultos}
                     opcoesSetor={opcoesSetor}
                     onAbrirTecace={() => setJanelaTecace(true)}
                 />
@@ -505,7 +516,7 @@ const FechamentoCaixa = ({ vendas = [], setVendas, usuarioLogado, visitantes = [
                     onFechar={() => setJanelaTecace(false)}
                     vendas={vendasVisiveis}
                     catalogo={catalogoGeral}
-                    unidadeInicial={temVisaoGlobal ? filtroUnidadeIsolada : usuarioLogado?.unidade}
+                    unidadeInicial={temVisaoGlobal ? (unidadeUnica || '') : usuarioLogado?.unidade}
                     onConferir={conferirPeloTecace}
                     onSalvarEdicao={handleSalvarEdicaoVenda}
                     onExcluirVenda={handleExcluirVenda}
@@ -514,7 +525,7 @@ const FechamentoCaixa = ({ vendas = [], setVendas, usuarioLogado, visitantes = [
             )}
             {abaMostrada === 'comissoes' && <ComissoesTab dadosTabelaComissoes={comissoesDoSetor.linhas} colaboradores={colaboradores} rotuloPeriodo={periodoExato(inicioIso, fimIso)} />}
             {abaMostrada === 'auditoria' && <AuditoriaTab dadosTabelaAuditoria={dadosTabelaAuditoria} totais={totaisAuditoria} rotuloPeriodo={periodo.rotulo} inicioIso={inicioIso} fimIso={fimIso} colaboradores={colaboradores} onAbrirUnidade={abrirConferenciaDaUnidade} />}
-            {abaMostrada === 'geral' && <VisaoGeralTab vendas={vendas} unidadesPermitidas={unidadesPermitidas} filtroUnidade={temVisaoGlobal ? filtroUnidadeIsolada : 'TODOS'} mesReferencia={mesReferencia} temVisaoGlobal={temVisaoGlobal} unidadeUsuario={usuarioLogado?.unidade} passaSetor={passaSetor} />}
+            {abaMostrada === 'geral' && <VisaoGeralTab vendas={vendas} unidadesPermitidas={unidadesPermitidas} passaUnidade={temVisaoGlobal && filtrandoUnidade ? passaUnidadeFiltro : null} mesReferencia={mesReferencia} temVisaoGlobal={temVisaoGlobal} unidadeUsuario={usuarioLogado?.unidade} passaSetor={passaSetor} />}
         </div>
     );
 };

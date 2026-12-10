@@ -9,7 +9,7 @@ import { useI18n } from '../../i18n/I18nContext.jsx';
 import FormAvaliacao from './FormAvaliacao';
 import { avisar } from '../../components/avisar.js';
 import { tx } from '../../i18n/traduzir.js';
-import { SeletorPeriodo } from '../HistoricoVendas/FiltrosCompactos.jsx';
+import { SeletorPeriodo, FiltroMultiplo } from '../HistoricoVendas/FiltrosCompactos.jsx';
 import { pendenciasAvaliacao } from './utils.js';
 import { excluirAvaliacaoComMotivo } from './lixeira.js';
 import { abrirNoWhatsApp } from '../../components/whatsapp.js';
@@ -66,8 +66,12 @@ const PainelAvaliador = ({
     const ITENS_POR_PAGINA = 10;
 
     const [busca, setBusca] = useState('');
-    const [filtroProfTabela, setFiltroProfTabela] = useState('TODOS');
-    const [filtroUnidadeTabela, setFiltroUnidadeTabela] = useState('TODOS'); 
+    // Avaliador e unidade em caixinhas (10/12/2026, decisão do dono): estado = os escondidos (vazio = todos).
+    // setFiltro...('TODOS') limpa; setFiltro...(nome) marca SÓ aquele (ex.: clicar na unidade do ranking).
+    const [profsOcultos, setProfsOcultos] = useState([]);
+    const [unidadesOcultasTab, setUnidadesOcultasTab] = useState([]);
+    const setFiltroProfTabela = (v) => setProfsOcultos(v === 'TODOS' ? [] : opcoesAvaliador.filter(n => n !== v));
+    const setFiltroUnidadeTabela = (v) => setUnidadesOcultasTab(v === 'TODOS' ? [] : opcoesUnidade.filter(u => u !== v));
     const [filtroSexo, setFiltroSexo] = useState('TODOS');
     const [filtroAltura, setFiltroAltura] = useState({ min: '', max: '' });
     const [filtroPeso, setFiltroPeso] = useState({ min: '', max: '' });
@@ -315,8 +319,8 @@ const PainelAvaliador = ({
     const tabelaFiltrada = useMemo(() => {
         let filtrados = dadosFiltrados;
         if (soIncompletas) filtrados = filtrados.filter(a => pendenciasAvaliacao(a).length > 0);
-        if (filtroUnidadeTabela !== 'TODOS') filtrados = filtrados.filter(a => a.unidade === filtroUnidadeTabela);
-        if (filtroProfTabela !== 'TODOS') filtrados = filtrados.filter(a => a.professor === filtroProfTabela);
+        if (unidadesOcultasTab.length) filtrados = filtrados.filter(a => !unidadesOcultasTab.includes(a.unidade));
+        if (profsOcultos.length) filtrados = filtrados.filter(a => !profsOcultos.includes(a.professor));
 
         if (busca) {
             const b = busca.toLowerCase();
@@ -348,7 +352,7 @@ const PainelAvaliador = ({
             }
         }
         return filtrados;
-    }, [dadosFiltrados, busca, filtroUnidadeTabela, filtroProfTabela, filtroSexo, filtroAltura, filtroPeso, filtroSmi, buscaAnamnese, perguntasBase, soIncompletas]);
+    }, [dadosFiltrados, busca, unidadesOcultasTab, profsOcultos, filtroSexo, filtroAltura, filtroPeso, filtroSmi, buscaAnamnese, perguntasBase, soIncompletas]);
 
     const handleSort = (key) => {
         let direction = 'asc';
@@ -379,7 +383,7 @@ const PainelAvaliador = ({
     // Botão "Filtros" (09/11/2026): abre os filtros que já existiam no código mas não apareciam na tela
     const [filtrosAbertos, setFiltrosAbertos] = useState(false);
     const filtrosAtivos = [
-        filtroSexo !== 'TODOS', filtroProfTabela !== 'TODOS', filtroUnidadeTabela !== 'TODOS',
+        filtroSexo !== 'TODOS', profsOcultos.length > 0, unidadesOcultasTab.length > 0,
         Boolean(filtroAltura.min || filtroAltura.max), Boolean(filtroPeso.min || filtroPeso.max), Boolean(filtroSmi.min || filtroSmi.max),
         Boolean(buscaAnamnese.trim()),
     ].filter(Boolean).length;
@@ -702,19 +706,13 @@ const PainelAvaliador = ({
                                     {professorAtivo.id === 'GLOBAL' && (
                                         <label className="flex flex-col gap-1">
                                             <span className="text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">{tx("Unidade")}</span>
-                                            <select value={filtroUnidadeTabela} onChange={(e) => { setFiltroUnidadeTabela(e.target.value); setPaginaAtual(1); }} className="h-10 md:h-9 w-full min-w-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 text-[11px] font-bold text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-blue-500">
-                                                <option value="TODOS">{tx("Todas")}</option>
-                                                {opcoesUnidade.map(u => <option key={u} value={u}>{u}</option>)}
-                                            </select>
+                                            <FiltroMultiplo rotulo={tx("Unidades")} options={opcoesUnidade} ocultos={unidadesOcultasTab} setOcultos={(v) => { setUnidadesOcultasTab(v); setPaginaAtual(1); }} sempreBusca classeCaixa="w-full" />
                                         </label>
                                     )}
                                     {(professorAtivo.id === 'GLOBAL' || professorAtivo.id === 'GERAL') && (
                                         <label className="flex flex-col gap-1">
                                             <span className="text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">{tx("Avaliador")}</span>
-                                            <select value={filtroProfTabela} onChange={(e) => { setFiltroProfTabela(e.target.value); setPaginaAtual(1); }} className="h-10 md:h-9 w-full min-w-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 text-[11px] font-bold text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-blue-500">
-                                                <option value="TODOS">{tx("Todos")}</option>
-                                                {opcoesAvaliador.map(n => <option key={n} value={n}>{n}</option>)}
-                                            </select>
+                                            <FiltroMultiplo rotulo={tx("Avaliadores")} options={opcoesAvaliador} ocultos={profsOcultos} setOcultos={(v) => { setProfsOcultos(v); setPaginaAtual(1); }} classeCaixa="w-full" />
                                         </label>
                                     )}
                                     <label className="flex flex-col gap-1">

@@ -23,15 +23,19 @@ export const ordenarLogins = (usuarios = []) => [...usuarios].sort((a, b) => {
     return String(a.nome || a.email || '').localeCompare(String(b.nome || b.email || ''), 'pt-BR');
 });
 
-export const filtrarLogins = (usuarios = [], { busca = '', papel = '', unidade = '', vinculos = {} } = {}) => {
+// papeis / unidades (10/12/2026, caixinhas): listas do que está MARCADO; null = sem filtro
+export const filtrarLogins = (usuarios = [], { busca = '', papel = '', unidade = '', vinculos = {}, papeis = null, unidades = null } = {}) => {
     const termo = normalizarBusca(busca);
     const unid = normalizarUnidade(unidade);
+    const unidsLista = Array.isArray(unidades) ? new Set(unidades.map(normalizarUnidade)) : null;
     return usuarios.filter(u => {
         if (papel && papelDe(u) !== papel) return false;
-        if (unid) {
+        if (Array.isArray(papeis) && !papeis.includes(papelDe(u))) return false;
+        if (unid || unidsLista) {
             const daPessoa = normalizarUnidade(u.unidade);
             const doMentor = papelDe(u) === 'MENTOR' ? unidadesDoMentorEm(vinculos, u.email).map(normalizarUnidade) : [];
-            if (daPessoa !== unid && !doMentor.includes(unid)) return false;
+            if (unid && daPessoa !== unid && !doMentor.includes(unid)) return false;
+            if (unidsLista && !unidsLista.has(daPessoa) && !doMentor.some(x => unidsLista.has(x))) return false;
         }
         if (!termo) return true;
         return normalizarBusca(u.nome).includes(termo) || emailDe(u).includes(termo);

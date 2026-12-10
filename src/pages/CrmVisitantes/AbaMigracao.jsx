@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { FiltroMultiplo } from '../HistoricoVendas/FiltrosCompactos.jsx';
 import { Repeat, Search, X, MessageCircle, Check, Ban, Loader2, AlertTriangle, ChevronDown, ArrowRightCircle, Undo2, PhoneCall, PhoneOff, Copy, PencilLine, MessagesSquare } from 'lucide-react';
 import { decomporPlano } from '../AnaliseVendas/utils.js';
 import { MENSAGENS_PADRAO, abrirNoWhatsApp, contatoCombinaComBusca, dataLocalISO, diaISO, mesmoNome, normalizarNome, marcaFeitoPor, apenasDigitos, normalizarStatus, FASES_EM_ATENDIMENTO, GRUPO_WELLHUB, LIMITE_CARTEIRA } from './utils';
@@ -104,7 +105,8 @@ const AbaMigracao = ({ unidade, operador, usuarioLogado, colaboradores = [], nao
     const [indisponivel, setIndisponivel] = useState(false);
     const [visao, setVisao] = useState('FILA');
     const [filtroAndamento, setFiltroAndamento] = useState('HOJE');
-    const [filtroPlano, setFiltroPlano] = useState('');
+    // Planos da lista em caixinhas (10/12/2026, decisão do dono): estado = planos escondidos. O "Puxar" continua com UM plano.
+    const [planosOcultosLista, setPlanosOcultosLista] = useState([]);
     const [busca, setBusca] = useState('');
     const [limite, setLimite] = useState(POR_PAGINA);
     const [planoPuxar, setPlanoPuxar] = useState('');
@@ -143,7 +145,7 @@ const AbaMigracao = ({ unidade, operador, usuarioLogado, colaboradores = [], nao
     }, [unidadeChave, conferirAoAbrir]);
 
     useEffect(() => { carregar(); }, [carregar]);
-    useEffect(() => { setLimite(POR_PAGINA); }, [visao, filtroAndamento, filtroPlano, busca]);
+    useEffect(() => { setLimite(POR_PAGINA); }, [visao, filtroAndamento, planosOcultosLista, busca]);
 
     const hoje = diaISO(0);
     const inicioMes = `${hoje.slice(0, 8)}01`;
@@ -239,9 +241,9 @@ const AbaMigracao = ({ unidade, operador, usuarioLogado, colaboradores = [], nao
     const filtradas = useMemo(() => daVisao.filter(l => {
         if (filtroAndamento === 'HOJE' && !l.paraHoje) return false;
         if (!['HOJE', 'TODOS'].includes(filtroAndamento) && l.etapa !== filtroAndamento) return false;
-        if (filtroPlano && l.ultimo_plano !== filtroPlano) return false;
+        if (planosOcultosLista.length && planosOcultosLista.includes(l.ultimo_plano)) return false;
         return contatoCombinaComBusca(l, busca);
-    }).sort((a, b) => ordenarFila(a, b) || String(b.data_compra || '').localeCompare(String(a.data_compra || ''))), [daVisao, filtroAndamento, filtroPlano, busca]);
+    }).sort((a, b) => ordenarFila(a, b) || String(b.data_compra || '').localeCompare(String(a.data_compra || ''))), [daVisao, filtroAndamento, planosOcultosLista, busca]);
 
     // Copia a lista dos sem telefone (nome, CPF, último plano) para procurar os números no TECACE
     const copiarSemTelefone = async () => {
@@ -597,10 +599,7 @@ const AbaMigracao = ({ unidade, operador, usuarioLogado, colaboradores = [], nao
                 <select value={filtroAndamento} onChange={(e) => setFiltroAndamento(e.target.value)} className={`${seletor} max-md:h-11 max-md:basis-full max-md:min-w-0`}>
                     {FILTROS_ANDAMENTO.map(f => <option key={f.val} value={f.val}>{tx(f.label)}</option>)}
                 </select>
-                <select value={filtroPlano} onChange={(e) => setFiltroPlano(e.target.value)} className={`${seletor} max-md:h-11 max-md:basis-full max-md:min-w-0`}>
-                    <option value="">{tx("Todos os planos")}</option>
-                    {planosDaVisao.map(p => <option key={p} value={p}>{p}</option>)}
-                </select>
+                <FiltroMultiplo rotulo={tx("Planos")} options={planosDaVisao} ocultos={planosOcultosLista} setOcultos={setPlanosOcultosLista} classeCaixa="min-w-[170px] max-md:basis-full" />
                 <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">{filtradas.length}{' '}{tx("aluno(s)")}</span>
                 {visao === 'SEM_TELEFONE' && filtradas.length > 0 && (
                     <button type="button" onClick={copiarSemTelefone} className="max-md:h-11 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5" title={tx("Copia nome, CPF e último plano para procurar os telefones no TECACE")}>

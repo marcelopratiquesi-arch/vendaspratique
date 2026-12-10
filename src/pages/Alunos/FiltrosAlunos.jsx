@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Search, X, RefreshCw, Building2, Bookmark, UserPlus, ClipboardPaste, ChevronDown, Users, BadgeCheck, AlertTriangle } from 'lucide-react';
+import { Search, X, RefreshCw, Building2, Bookmark, UserPlus, ClipboardPaste, Users, BadgeCheck, AlertTriangle } from 'lucide-react';
 import { OPCOES_SITUACAO } from './utils.js';
 
 // Texto de cada opção do filtro de situação (o valor é o que vai para o banco)
@@ -7,7 +7,7 @@ const ROTULO_SITUACAO = {
     TODAS: 'Todas as situações', ATIVOS: 'Ativos', NAO_ATIVOS: 'Não ativos (todos)', INATIVO: 'Inativo', FINALIZADO: 'Finalizado',
     CANCELADO: 'Cancelado', VISITANTE: 'Visitante', SUSPENSO: 'Suspenso', TRANCADO: 'Trancado', BLOQUEADO: 'Bloqueado', SEM: 'Sem situação',
 };
-import { SeletorPeriodo, isoLocal } from '../HistoricoVendas/FiltrosCompactos.jsx';
+import { SeletorPeriodo, isoLocal, FiltroUnico } from '../HistoricoVendas/FiltrosCompactos.jsx';
 import { MESES_FILTRO, faixaDoFiltro, rotuloDoFiltro } from '../../components/periodoPadrao.js';
 import { tx, localeAtual } from '../../i18n/traduzir.js';
 
@@ -105,32 +105,16 @@ const FiltrosAlunos = ({
                 </div>
 
                 <div className="flex flex-wrap lg:flex-nowrap gap-3 w-full lg:w-auto">
-                    <div className="relative min-w-[160px] flex-1 lg:flex-none">
-                        <Bookmark className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        <select
-                            value={filtroPlano}
-                            onChange={(e) => setFiltroPlano(e.target.value)}
-                            className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl pl-9 pr-8 py-2.5 md:py-3.5 text-xs font-bold text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer appearance-none shadow-sm"
-                        >
-                            <option value="TODOS">{tx("Todos os Planos")}</option>
-                            <option value="SEM_PLANO">{tx("Sem Plano (—)")}</option>
-                            {planos.map(p => <option key={p.id} value={p.nome}>{p.nome}</option>)}
-                        </select>
-                        <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    </div>
+                    {/* Visual padrão das caixinhas (10/12/2026), mas UMA escolha: o banco (listar_alunos_360) aceita um valor só */}
+                    <FiltroUnico rotulo={tx("Planos")} icone={Bookmark} classeCaixa="min-w-[160px] flex-1 lg:flex-none lg:w-[200px]"
+                        fixos={[{ valor: 'TODOS', rotulo: tx("Todos os Planos") }, { valor: 'SEM_PLANO', rotulo: tx("Sem Plano (—)") }]}
+                        options={planos.map(p => p.nome)} valor={filtroPlano} valorTodos="TODOS" onEscolher={setFiltroPlano} />
 
-                    {/* SITUAÇÃO (07/11/2026): vem da importação do Cadastro → Alunos */}
-                    <div className="relative basis-full sm:basis-auto min-w-[170px] flex-1 lg:flex-none" title={tx("Situação do aluno, vinda da importação em Alunos → Smart Paste")}>
-                        <BadgeCheck className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${filtroSituacao !== 'TODAS' ? 'text-blue-500' : 'text-slate-400'}`} />
-                        <select
-                            value={filtroSituacao}
-                            onChange={(e) => setFiltroSituacao?.(e.target.value)}
-                            className={`w-full border rounded-xl pl-9 pr-8 py-2.5 md:py-3.5 text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer appearance-none shadow-sm ${filtroSituacao !== 'TODAS' ? 'bg-blue-50 border-blue-200 text-blue-700 dark:bg-blue-500/10 dark:border-blue-500/30 dark:text-blue-300' : 'bg-white border-slate-200 text-slate-700 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-200'}`}
-                        >
-                            {OPCOES_SITUACAO.map(op => <option key={op} value={op}>{tx(ROTULO_SITUACAO[op] || op)}</option>)}
-                        </select>
-                        <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    </div>
+                    {/* SITUAÇÃO (07/11/2026): vem da importação do Cadastro → Alunos (ordem fixa: Todas, Ativos, Não ativos...) */}
+                    <FiltroUnico rotulo={tx("Situação")} icone={BadgeCheck} classeCaixa="basis-full sm:basis-auto min-w-[170px] flex-1 lg:flex-none lg:w-[200px]"
+                        dica={tx("Situação do aluno, vinda da importação em Alunos → Smart Paste")}
+                        fixos={OPCOES_SITUACAO.map(op => ({ valor: op, rotulo: tx(ROTULO_SITUACAO[op] || op) }))}
+                        valor={filtroSituacao} valorTodos="TODAS" onEscolher={(v) => setFiltroSituacao?.(v)} />
 
                     <SeletorPeriodo
                         rotulo={rotuloDoFiltro(filtroAtual)}
@@ -147,18 +131,9 @@ const FiltrosAlunos = ({
                     />
 
                     {temVisaoGlobal && (
-                        <div className="relative min-w-[160px] flex-1 lg:flex-none">
-                            <Building2 className="w-4 h-4 text-emerald-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                            <select
-                                value={filtroUnidade}
-                                onChange={(e) => setFiltroUnidade(e.target.value)}
-                                className="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl pl-9 pr-8 py-2.5 md:py-3.5 text-xs font-bold text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer uppercase appearance-none shadow-sm"
-                            >
-                                <option value="TODAS">{tx("Todas Unidades")}</option>
-                                {unidades.map(u => <option key={u.id} value={u.nome}>{u.nome}</option>)}
-                            </select>
-                            <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        </div>
+                        <FiltroUnico rotulo={tx("Unidades")} icone={Building2} classeCaixa="min-w-[160px] flex-1 lg:flex-none lg:w-[200px]" sempreBusca alinhar="right"
+                            fixos={[{ valor: 'TODAS', rotulo: tx("Todas Unidades") }]}
+                            options={unidades.map(u => u.nome)} valor={filtroUnidade} valorTodos="TODAS" onEscolher={setFiltroUnidade} />
                     )}
                 </div>
             </div>

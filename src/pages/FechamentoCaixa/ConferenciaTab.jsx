@@ -8,6 +8,7 @@ import { tx } from '../../i18n/traduzir.js';
 import { podeFazer } from '../../permissoes/catalogoPermissoes.js';
 import { useEhCelular } from '../../components/celular/ehCelular.js';
 import { CartaoCelular, OrdenarCelular } from '../../components/celular/Cartao.jsx';
+import { FiltroMultiplo } from '../HistoricoVendas/FiltrosCompactos.jsx';
 
 const CARTOES_POR_VEZ = 30; // celular: os cartões entram aos poucos para a tela não travar
 
@@ -91,8 +92,9 @@ const ConferenciaTab = ({
     estaTravada = () => false, // venda de mês com pagamento aprovado (11/11/2026): não altera, não apaga, não desconfere
     // Filtro de setor (16/11/2026): a escolha fica no Fechamento (vale também em Comissões e Visão Geral) e a lista
     // de vendas já chega filtrada por ele; aqui é só o seletor, antes do Vendedor
-    filtroSetor = 'TODOS',
-    onMudarSetor = () => {},
+    // Caixinhas (10/12/2026, decisão do dono): marca vários setores; o estado (escondidos) fica no Fechamento
+    setoresOcultos = [],
+    setSetoresOcultos = () => {},
     opcoesSetor = [],
     onAbrirTecace = null // Conferir com o Tecace (04/12/2026, permissão 409)
 }) => {
@@ -108,11 +110,13 @@ const ConferenciaTab = ({
     const [planosOcultos, setPlanosOcultos] = useState([]);
     const [produtosOcultos, setProdutosOcultos] = useState([]);
     const [servicosOcultos, setServicosOcultos] = useState([]);
-    
-    const [filtroVendedor, setFiltroVendedor] = useState('TODOS');
-    const [filtroPlano, setFiltroPlano] = useState('TODOS');
-    const [filtroProduto, setFiltroProduto] = useState('TODOS');
-    const [filtroServico, setFiltroServico] = useState('TODOS');
+    // Desde 10/12/2026 (decisão do dono) os 4 filtros são caixinhas, iguais ao Dashboard e ao Histórico:
+    // cada caixinha só esconde o que é dela (desmarcar planos não esconde produtos).
+    const rotuloSetor = useMemo(() => {
+        const mapa = new Map(opcoesSetor.map(s => [s.chave, tx(s.rotulo)]));
+        return (chave) => mapa.get(chave) || chave;
+    }, [opcoesSetor]);
+    const chavesSetor = useMemo(() => opcoesSetor.map(s => s.chave), [opcoesSetor]);
 
     // ESTADOS DO MODAL POP-UP
     const [vendaEmEdicao, setVendaEmEdicao] = useState(null);
@@ -165,22 +169,9 @@ const ConferenciaTab = ({
             if (v.categoriaReal === 'produto' && produtosOcultos.includes(prodUpper)) return false;
             if ((v.categoriaReal === 'servico' || v.categoriaReal === 'serviço') && servicosOcultos.includes(prodUpper)) return false;
 
-            // Filtros Ativos (Dropdowns)
-            const passVendedor = filtroVendedor === 'TODOS' || v.vendedor === filtroVendedor;
-            const passPlano = filtroPlano === 'TODOS' || (v.categoriaReal === 'plano' && v.produto === filtroPlano);
-            const passProduto = filtroProduto === 'TODOS' || (v.categoriaReal === 'produto' && v.produto === filtroProduto);
-            const passServico = filtroServico === 'TODOS' || ((v.categoriaReal === 'servico' || v.categoriaReal === 'serviço') && v.produto === filtroServico);
-
-            if (filtroPlano !== 'TODOS' || filtroProduto !== 'TODOS' || filtroServico !== 'TODOS') {
-                return passVendedor && (
-                    (filtroPlano !== 'TODOS' && passPlano) ||
-                    (filtroProduto !== 'TODOS' && passProduto) ||
-                    (filtroServico !== 'TODOS' && passServico)
-                );
-            }
-            return passVendedor;
+            return true;
         });
-    }, [vendasCategorizadas, vendedoresOcultos, planosOcultos, produtosOcultos, servicosOcultos, filtroVendedor, filtroPlano, filtroProduto, filtroServico]);
+    }, [vendasCategorizadas, vendedoresOcultos, planosOcultos, produtosOcultos, servicosOcultos]);
 
     const valorTotalFiltrado = vendasFiltradas.reduce((acc, v) => acc + (Number(v.valor) || 0), 0);
 
@@ -642,42 +633,25 @@ const ConferenciaTab = ({
                     
                     <div className="grid grid-cols-2 lg:grid-cols-5 gap-2 md:gap-4 w-full xl:w-auto flex-1 [&>div]:min-w-0">
                         <div>
-                            <label className="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5 ml-1 dark:text-slate-400">{tx("Setor")}</label>
-                            {/* Trocar de setor volta o Vendedor para "todos" (o vendedor escolhido pode não ser do setor novo) */}
-                            <select value={filtroSetor} onChange={(e) => { onMudarSetor(e.target.value); setFiltroVendedor('TODOS'); }}
-                                title={tx("O setor é o do cadastro da Equipe de quem vendeu. Escolhendo um, aparecem só as vendas das pessoas daquele setor.")}
-                                className={`w-full rounded-xl px-4 py-3 text-xs font-bold focus:ring-2 focus:ring-blue-500 outline-none cursor-pointer uppercase border ${filtroSetor !== 'TODOS' ? 'bg-blue-50 border-blue-300 text-blue-700 dark:bg-blue-500/10 dark:border-blue-500/30 dark:text-blue-400' : 'bg-slate-50 border-slate-200 text-slate-700 dark:bg-slate-800/60 dark:border-slate-800 dark:text-slate-200'}`}>
-                                <option value="TODOS">{tx("TODOS OS SETORES")}</option>
-                                {opcoesSetor.map(s => <option key={s.chave} value={s.chave}>{tx(s.rotulo)}</option>)}
-                            </select>
+                            <label className="block text-[10px] font-black uppercase tracking-widest mb-1.5 ml-1 text-slate-500 dark:text-slate-400">{tx("Setor")}</label>
+                            <FiltroMultiplo rotulo={tx("Setores")} options={chavesSetor} rotuloDe={rotuloSetor} ocultos={setoresOcultos} setOcultos={setSetoresOcultos} classeCaixa="w-full"
+                                dica={tx("O setor é o do cadastro da Equipe de quem vendeu. Marcando alguns, aparecem só as vendas das pessoas deles.")} />
                         </div>
                         <div>
-                            <label className="block text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1.5 ml-1 dark:text-slate-400">{tx("Vendedor")}</label>
-                            <select value={filtroVendedor} onChange={(e) => setFiltroVendedor(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-xs font-bold text-slate-700 focus:ring-2 focus:ring-blue-500 outline-none cursor-pointer uppercase dark:bg-slate-800/60 dark:border-slate-800 dark:text-slate-200">
-                                <option value="TODOS">{tx("TODOS OS VENDEDORES")}</option>
-                                {listasUnicas.vendedores.map(v => <option key={v} value={v}>{v}</option>)}
-                            </select>
+                            <label className="block text-[10px] font-black uppercase tracking-widest mb-1.5 ml-1 text-slate-500 dark:text-slate-400">{tx("Vendedor")}</label>
+                            <FiltroMultiplo rotulo={tx("Vendedores")} options={listasUnicas.vendedores} ocultos={vendedoresOcultos} setOcultos={setVendedoresOcultos} classeCaixa="w-full" />
                         </div>
                         <div>
-                            <label className="block text-[10px] font-black text-blue-500 uppercase tracking-widest mb-1.5 ml-1">{tx("Planos de Assinatura")}</label>
-                            <select value={filtroPlano} onChange={(e) => { setFiltroPlano(e.target.value); setFiltroProduto('TODOS'); setFiltroServico('TODOS'); }} className="w-full bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 text-xs font-bold text-blue-700 focus:ring-2 focus:ring-blue-500 outline-none cursor-pointer uppercase dark:bg-blue-500/10 dark:border-blue-500/30 dark:text-blue-400">
-                                <option value="TODOS">{tx("TODOS OS PLANOS")}</option>
-                                {listasUnicas.planos.map(p => <option key={p} value={p}>{p}</option>)}
-                            </select>
+                            <label className="block text-[10px] font-black uppercase tracking-widest mb-1.5 ml-1 text-blue-500">{tx("Planos de Assinatura")}</label>
+                            <FiltroMultiplo rotulo={tx("Planos")} options={listasUnicas.planos} ocultos={planosOcultos} setOcultos={setPlanosOcultos} classeCaixa="w-full" />
                         </div>
                         <div>
-                            <label className="block text-[10px] font-black text-emerald-500 uppercase tracking-widest mb-1.5 ml-1">{tx("Produtos Físicos")}</label>
-                            <select value={filtroProduto} onChange={(e) => { setFiltroProduto(e.target.value); setFiltroPlano('TODOS'); setFiltroServico('TODOS'); }} className="w-full bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 text-xs font-bold text-emerald-700 focus:ring-2 focus:ring-emerald-500 outline-none cursor-pointer uppercase dark:bg-emerald-500/10 dark:border-emerald-500/30 dark:text-emerald-400">
-                                <option value="TODOS">{tx("TODOS OS PRODUTOS")}</option>
-                                {listasUnicas.produtos.map(p => <option key={p} value={p}>{p}</option>)}
-                            </select>
+                            <label className="block text-[10px] font-black uppercase tracking-widest mb-1.5 ml-1 text-emerald-500">{tx("Produtos Físicos")}</label>
+                            <FiltroMultiplo rotulo={tx("Produtos")} options={listasUnicas.produtos} ocultos={produtosOcultos} setOcultos={setProdutosOcultos} classeCaixa="w-full" alinhar="right" />
                         </div>
                         <div>
-                            <label className="block text-[10px] font-black text-violet-500 uppercase tracking-widest mb-1.5 ml-1">{tx("Serviços Avulsos")}</label>
-                            <select value={filtroServico} onChange={(e) => { setFiltroServico(e.target.value); setFiltroPlano('TODOS'); setFiltroProduto('TODOS'); }} className="w-full bg-violet-50 border border-violet-200 rounded-xl px-4 py-3 text-xs font-bold text-violet-700 focus:ring-2 focus:ring-violet-500 outline-none cursor-pointer uppercase dark:bg-violet-500/10 dark:border-violet-500/30 dark:text-violet-400">
-                                <option value="TODOS">{tx("TODOS OS SERVIÇOS")}</option>
-                                {listasUnicas.servicos.map(s => <option key={s} value={s}>{s}</option>)}
-                            </select>
+                            <label className="block text-[10px] font-black uppercase tracking-widest mb-1.5 ml-1 text-violet-500">{tx("Serviços Avulsos")}</label>
+                            <FiltroMultiplo rotulo={tx("Serviços")} options={listasUnicas.servicos} ocultos={servicosOcultos} setOcultos={setServicosOcultos} classeCaixa="w-full" alinhar="right" />
                         </div>
                     </div>
 

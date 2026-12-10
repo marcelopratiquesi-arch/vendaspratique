@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { FiltroMultiplo } from '../HistoricoVendas/FiltrosCompactos.jsx';
+import { marcadosDe } from '../../components/caixinhas.js';
 import { supabase } from '../../supabaseClient.js';
 import { FileText, Loader2, Download, ChevronDown, AlertTriangle } from 'lucide-react';
 import { normalizarNome, formatarDataHora, ehCanceladoOuInativo, dataLocalISO } from './utils';
@@ -138,7 +140,31 @@ const RelatorioConsultor = ({ recepcionistas = [], leads = [], usuarioLogado, un
             .sort((a, b) => new Date(b.quando) - new Date(a.quando));
     }, [feitos, historico, leadPorId, nomesEscopo, unidadeEscopo]);
 
-    const daPessoa = useMemo(() => (pessoa ? linhas.filter(l => normalizarNome(l.consultor) === pessoa) : linhas), [linhas, pessoa]);
+    // Recepcionistas em caixinhas (10/12/2026, decisão do dono): marca várias. Com UMA marcada, avisa o Painel (pessoa),
+    // e clicar numa recepcionista lá fora marca só ela aqui.
+    const nomesRecep = useMemo(() => recepcionistas.map(r => normalizarNome(r.nome)), [recepcionistas]);
+    const rotuloRecep = useMemo(() => { const m = new Map(recepcionistas.map(r => [normalizarNome(r.nome), r.nome])); return (n) => m.get(n) || n; }, [recepcionistas]);
+    const [recepOcultas, setRecepOcultas] = useState([]);
+    const marcadasRecep = marcadosDe(nomesRecep, recepOcultas);
+    const filtrandoRecep = recepOcultas.some(n => nomesRecep.includes(n));
+    const unicaRecep = filtrandoRecep && marcadasRecep.length === 1 ? marcadasRecep[0] : '';
+    useEffect(() => {
+        if (pessoa && pessoa !== unicaRecep) setRecepOcultas(nomesRecep.filter(n => n !== pessoa));
+        else if (!pessoa && unicaRecep) setRecepOcultas([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [pessoa]);
+    const mudarRecepOcultas = (valor) => {
+        const novo = typeof valor === 'function' ? valor(recepOcultas) : valor;
+        setRecepOcultas(novo);
+        const marc = marcadosDe(nomesRecep, novo);
+        onPessoa?.(marc.length === 1 && marc.length < nomesRecep.length ? marc[0] : '');
+    };
+    const daPessoa = useMemo(() => {
+        if (!filtrandoRecep) return linhas;
+        const ok = new Set(marcadasRecep);
+        return linhas.filter(l => ok.has(normalizarNome(l.consultor)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [linhas, filtrandoRecep, recepOcultas, nomesRecep]);
     const filtradas = useMemo(() => (tipoFiltro ? daPessoa.filter(l => l.tipo === tipoFiltro) : daPessoa), [daPessoa, tipoFiltro]);
 
     const totais = useMemo(() => {
@@ -165,7 +191,6 @@ const RelatorioConsultor = ({ recepcionistas = [], leads = [], usuarioLogado, un
     };
 
     const th = 'px-4 py-3 text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest whitespace-nowrap';
-    const seletor = 'bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-[10px] font-black uppercase tracking-widest max-md:tracking-normal text-slate-600 dark:text-slate-300 outline-none cursor-pointer';
 
     return (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
@@ -175,10 +200,7 @@ const RelatorioConsultor = ({ recepcionistas = [], leads = [], usuarioLogado, un
                     {carregando && <Loader2 className="w-4 h-4 animate-spin text-slate-400" />}
                 </h4>
                 <div className="flex flex-wrap items-center gap-2 max-md:w-full">
-                    <select value={pessoa} onChange={(e) => onPessoa(e.target.value)} className={`${seletor} max-md:h-10 max-md:flex-1 max-md:min-w-0`}>
-                        <option value="">{tx("Todas as recepcionistas")}</option>
-                        {recepcionistas.map(r => <option key={r.id} value={normalizarNome(r.nome)}>{r.nome}</option>)}
-                    </select>
+                    <FiltroMultiplo rotulo={tx("Recepcionistas")} options={nomesRecep} rotuloDe={rotuloRecep} ocultos={recepOcultas} setOcultos={mudarRecepOcultas} alinhar="right" classeCaixa="min-w-[200px] max-md:flex-1" />
                     <button type="button" onClick={exportarCSV} disabled={filtradas.length === 0} className="max-md:h-10 max-md:justify-center px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5">
                         <Download className="w-3.5 h-3.5" />{' '}{tx("Exportar")}
                     </button>

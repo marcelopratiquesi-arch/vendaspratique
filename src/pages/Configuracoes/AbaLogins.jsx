@@ -6,6 +6,8 @@ import { ORDEM_PAPEIS, ordenarLogins, filtrarLogins, resumoLogins, conferirLogin
 import { ORDEM_NORMAL, proximaOrdem, ordenarLinhas } from '../../components/ordenacao.js';
 import TituloOrdenavel from '../../components/TituloOrdenavel.jsx';
 import CopyButton from '../HistoricoVendas/CopyButton.jsx';
+import { FiltroMultiplo } from '../HistoricoVendas/FiltrosCompactos.jsx';
+import { marcadosDe } from '../../components/caixinhas.js';
 
 // ==========================================
 // CONFIGURAÇÕES → LOGINS (visual novo, 09/11/2026, decisão do dono)
@@ -52,16 +54,28 @@ const textoAviso = (a) => {
 
 const AbaLogins = ({ usuarios = [], unidades = [], vinculos = {}, excecoesPorEmail = {}, carregando = false, onEditar, onUnidadesMentor, onPermissoes, onRevogar }) => {
     const [busca, setBusca] = useState('');
-    const [papel, setPapel] = useState('');
-    const [unidade, setUnidade] = useState('');
+    // Nível e unidade em caixinhas (10/12/2026, decisão do dono): estado = os escondidos (vazio = todos)
+    const [papeisOcultos, setPapeisOcultos] = useState([]);
+    const [unidadesOcultas, setUnidadesOcultas] = useState([]);
+    const papeisMarcados = marcadosDe(ORDEM_PAPEIS, papeisOcultos);
+    const filtrandoPapel = papeisMarcados.length < ORDEM_PAPEIS.length;
+    // papel = o nível quando só UM está marcado (a faixa de cima marca o botão dele); setPapel(p) marca só ele
+    const papel = filtrandoPapel && papeisMarcados.length === 1 ? papeisMarcados[0] : '';
+    const setPapel = (p) => setPapeisOcultos(p ? ORDEM_PAPEIS.filter(x => x !== p) : []);
     const [conferirAberto, setConferirAberto] = useState(false);
     const [ordem, setOrdem] = useState(ORDEM_NORMAL);
     const ordenar = (coluna, texto) => setOrdem(atual => proximaOrdem(atual, coluna, texto));
 
     const resumo = useMemo(() => resumoLogins(usuarios), [usuarios]);
+    // Opções de unidade: 'TODAS' = logins ligados a "Todas" (global) + as unidades cadastradas
+    const unidadesOpcoes = useMemo(() => ['TODAS', ...new Set(unidades.filter(u => u?.nome).map(u => u.nome))], [unidades]);
+    const desativadas = useMemo(() => new Set(unidades.filter(u => u?.ativa === false).map(u => u.nome)), [unidades]);
+    const rotuloUnidade = (n) => (n === 'TODAS' ? tx('Ligados a "Todas" (global)') : `${n}${desativadas.has(n) ? ` (${tx('desativada')})` : ''}`);
+    const unidadesMarcadas = marcadosDe(unidadesOpcoes, unidadesOcultas);
+    const filtrandoUnidade = unidadesMarcadas.length < unidadesOpcoes.length;
     const avisos = useMemo(() => conferirLogins({ usuarios, unidades, vinculos }), [usuarios, unidades, vinculos]);
     const lista = useMemo(() => {
-        const normal = ordenarLogins(filtrarLogins(usuarios, { busca, papel, unidade, vinculos }));
+        const normal = ordenarLogins(filtrarLogins(usuarios, { busca, vinculos, papeis: filtrandoPapel ? papeisMarcados : null, unidades: filtrandoUnidade ? unidadesMarcadas : null }));
         const valores = {
             nome: u => u.nome || null,
             email: u => emailDe(u) || null,
@@ -70,11 +84,10 @@ const AbaLogins = ({ usuarios = [], unidades = [], vinculos = {}, excecoesPorEma
             excecoes: u => excecoesPorEmail[emailDe(u)] || null,
         };
         return ordenarLinhas(normal, ordem, valores, u => u.nome || u.email);
-    }, [usuarios, busca, papel, unidade, vinculos, ordem, excecoesPorEmail]);
-    const temFiltro = !!(busca.trim() || papel || unidade);
-    const limpar = () => { setBusca(''); setPapel(''); setUnidade(''); };
-    const unidadesOrdenadas = useMemo(() => [...unidades].filter(u => u?.nome)
-        .sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR', { numeric: true })), [unidades]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [usuarios, busca, papeisOcultos, unidadesOcultas, vinculos, ordem, excecoesPorEmail]);
+    const temFiltro = !!(busca.trim() || filtrandoPapel || filtrandoUnidade);
+    const limpar = () => { setBusca(''); setPapeisOcultos([]); setUnidadesOcultas([]); };
     const loginPorEmail = (email) => usuarios.find(u => String(u.email || '').toLowerCase().trim() === email);
 
     const colunaUnidade = (u) => {
@@ -164,20 +177,8 @@ const AbaLogins = ({ usuarios = [], unidades = [], vinculos = {}, excecoesPorEma
                     <input type="text" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder={tx('Buscar por nome ou e-mail...')} aria-label={tx('Buscar por nome ou e-mail...')}
                         className="flex-1 min-w-0 bg-transparent outline-none text-[13px] font-bold text-slate-800 placeholder-slate-400 dark:text-white" />
                 </label>
-                <select value={papel} onChange={(e) => setPapel(e.target.value)} aria-label={tx('Nível')}
-                    className="flex-1 min-w-[150px] h-10 px-3 rounded-xl border border-slate-200 bg-white text-[12px] font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-500 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-200">
-                    <option value="">{tx('Todos os níveis')}</option>
-                    {ORDEM_PAPEIS.map(p => <option key={p} value={p}>{tx(NOME_PAPEL[p])}</option>)}
-                </select>
-                <label className="flex-1 min-w-[170px] h-10 pl-3 rounded-xl border border-slate-200 bg-white flex items-center gap-1.5 focus-within:ring-2 focus-within:ring-blue-500 dark:bg-slate-900 dark:border-slate-800">
-                    <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <select value={unidade} onChange={(e) => setUnidade(e.target.value)} aria-label={tx('Unidade')}
-                        className="flex-1 min-w-0 h-full pr-2 bg-transparent text-[12px] font-bold text-slate-700 outline-none uppercase dark:text-slate-200 dark:bg-slate-900">
-                        <option value="">{tx('Todas as unidades')}</option>
-                        <option value="TODAS">{tx('Ligados a "Todas" (global)')}</option>
-                        {unidadesOrdenadas.map(u => <option key={u.id} value={u.nome}>{u.nome}{u.ativa === false ? ` (${tx('desativada')})` : ''}</option>)}
-                    </select>
-                </label>
+                <FiltroMultiplo rotulo={tx('Níveis')} icone={Users} options={ORDEM_PAPEIS} rotuloDe={(p) => tx(NOME_PAPEL[p])} ocultos={papeisOcultos} setOcultos={setPapeisOcultos} classeCaixa="flex-1 min-w-[150px]" />
+                <FiltroMultiplo rotulo={tx('Unidades')} icone={MapPin} options={unidadesOpcoes} rotuloDe={rotuloUnidade} ocultos={unidadesOcultas} setOcultos={setUnidadesOcultas} sempreBusca alinhar="right" classeCaixa="flex-1 min-w-[170px]" />
                 {temFiltro && (
                     <button type="button" onClick={limpar} className="h-10 px-3 rounded-xl text-[12px] font-bold text-slate-500 hover:text-slate-800 hover:bg-slate-100 inline-flex items-center gap-1.5 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800">
                         <RefreshCw className="w-3.5 h-3.5" />{tx('Limpar filtros')}

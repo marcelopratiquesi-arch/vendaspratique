@@ -4,6 +4,8 @@ import { tx } from '../../i18n/traduzir.js';
 import { ORDEM_NORMAL, proximaOrdem, ordenarLinhas } from '../../components/ordenacao.js';
 import TituloOrdenavel from '../../components/TituloOrdenavel.jsx';
 import CopyButton from '../HistoricoVendas/CopyButton.jsx';
+import { FiltroMultiplo } from '../HistoricoVendas/FiltrosCompactos.jsx';
+import { marcadosDe } from '../../components/caixinhas.js';
 import { setorDoColaborador } from '../Lancamentos/seletores/setoresEquipe.js';
 import { abrirCentralColaborador } from '../../components/centralColaborador.js';
 import { problemasDoColaborador, conjuntoDeSetores, PROBLEMAS_CADASTRO, consumirFiltroEquipe, EVENTO_FILTRO_EQUIPE } from './cadastroColaborador.js';
@@ -34,8 +36,9 @@ const VALORES = {
 
 const TabEquipe = ({ colaboradores = [], onEdit, onToggleStatus, temVisaoGlobal, unidades = [], onOpenModal, podeEditarEquipe = true, ehAdmin = false, listaSetores = [], onSetores }) => {
     const [termoBusca, setTermoBusca] = useState('');
-    const [filtroUnidade, setFiltroUnidade] = useState('TODOS');
-    const [filtroSetor, setFiltroSetor] = useState('TODOS');
+    // Unidades e setores em caixinhas (10/12/2026, decisão do dono): estado = os escondidos (vazio = todos)
+    const [unidadesOcultas, setUnidadesOcultas] = useState([]);
+    const [setoresOcultos, setSetoresOcultos] = useState([]);
     const [filtroStatus, setFiltroStatus] = useState('ATIVOS');
     // '' | 'sem_turno' | 'sem_telefone' | 'pix' | 'incompleto' (os dois últimos podem vir pedidos pela janela do Líder/Mentor)
     const [filtroAlerta, setFiltroAlerta] = useState(() => consumirFiltroEquipe() || '');
@@ -51,7 +54,18 @@ const TabEquipe = ({ colaboradores = [], onEdit, onToggleStatus, temVisaoGlobal,
     const setoresUnicos = useMemo(() => [...new Set(colaboradores.map(c => c.role).filter(Boolean))].sort(), [colaboradores]);
 
     // Base da faixa: respeita a unidade escolhida no filtro (as contas mudam junto)
-    const daUnidade = useMemo(() => colaboradores.filter(c => filtroUnidade === 'TODOS' || String(c.unidade || '').toUpperCase() === filtroUnidade.toUpperCase()), [colaboradores, filtroUnidade]);
+    const unidadesOpcoes = useMemo(() => [...new Set(unidades.map(u => u.nome).filter(Boolean))], [unidades]);
+    const ocultasMaiusc = useMemo(() => new Set(unidadesOcultas.map(u => String(u).toUpperCase())), [unidadesOcultas]);
+    const daUnidade = useMemo(() => colaboradores.filter(c => !ocultasMaiusc.size || !ocultasMaiusc.has(String(c.unidade || '').toUpperCase())), [colaboradores, ocultasMaiusc]);
+    const filtrandoUnidade = unidadesOcultas.some(u => unidadesOpcoes.includes(u));
+    const filtrandoSetor = setoresOcultos.some(s => setoresUnicos.includes(s));
+    const setoresMarcados = marcadosDe(setoresUnicos, setoresOcultos);
+    // Clicar no setor da faixa: marca só ele (clicar de novo volta para todos)
+    const setorSozinho = (setor) => setoresUnicos.includes(setor) && filtrandoSetor && setoresMarcados.length === 1 && setoresMarcados[0] === setor;
+    const clicarSetor = (setor) => {
+        if (!setoresUnicos.includes(setor)) return;
+        setSetoresOcultos(setorSozinho(setor) ? [] : setoresUnicos.filter(s => s !== setor));
+    };
     const ativos = daUnidade.filter(c => c.ativo !== false);
     const resumo = {
         ativos: ativos.length,
@@ -70,7 +84,7 @@ const TabEquipe = ({ colaboradores = [], onEdit, onToggleStatus, temVisaoGlobal,
             const isAtivo = c.ativo !== false;
             if (filtroStatus === 'ATIVOS' && !isAtivo) return false;
             if (filtroStatus === 'INATIVOS' && isAtivo) return false;
-            if (filtroSetor !== 'TODOS' && String(c.role || '').toUpperCase() !== filtroSetor.toUpperCase()) return false;
+            if (filtrandoSetor && setoresOcultos.includes(c.role)) return false;
             if (filtroAlerta === 'sem_turno' && !(ehRecepcao(c) && !c.turno)) return false;
             if (filtroAlerta === 'sem_telefone' && !semTelefone(c)) return false;
             if (filtroAlerta === 'pix' && c.tipo_conta !== 'PIX_CPF') return false;
@@ -81,7 +95,7 @@ const TabEquipe = ({ colaboradores = [], onEdit, onToggleStatus, temVisaoGlobal,
         });
         const normal = [...filtrados].sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
         return ordenarLinhas(normal, ordem, VALORES, c => c.nome);
-    }, [daUnidade, filtroSetor, filtroStatus, filtroAlerta, termoBusca, ordem, setoresValidos]);
+    }, [daUnidade, filtrandoSetor, setoresOcultos, filtroStatus, filtroAlerta, termoBusca, ordem, setoresValidos]);
 
     // Planilha da Equipe (revisão de 10/11/2026, só o Admin: tem dados bancários). Exporta a lista que está na tela
     // (o padrão é "Ativos"); abre no Excel (separador ";" e acentos certos).
@@ -102,8 +116,8 @@ const TabEquipe = ({ colaboradores = [], onEdit, onToggleStatus, temVisaoGlobal,
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
 
-    const temFiltro = !!(termoBusca.trim() || filtroUnidade !== 'TODOS' || filtroSetor !== 'TODOS' || filtroStatus !== 'ATIVOS' || filtroAlerta);
-    const limpar = () => { setTermoBusca(''); setFiltroUnidade('TODOS'); setFiltroSetor('TODOS'); setFiltroStatus('ATIVOS'); setFiltroAlerta(''); };
+    const temFiltro = !!(termoBusca.trim() || filtrandoUnidade || filtrandoSetor || filtroStatus !== 'ATIVOS' || filtroAlerta);
+    const limpar = () => { setTermoBusca(''); setUnidadesOcultas([]); setSetoresOcultos([]); setFiltroStatus('ATIVOS'); setFiltroAlerta(''); };
     const alternarAlerta = (id) => { setFiltroAlerta(a => (a === id ? '' : id)); setFiltroStatus('ATIVOS'); };
 
     const th = 'px-4 py-2.5 text-left text-[10px] font-black text-slate-500 uppercase tracking-widest whitespace-nowrap dark:text-slate-400';
@@ -124,10 +138,10 @@ const TabEquipe = ({ colaboradores = [], onEdit, onToggleStatus, temVisaoGlobal,
                 )}
                 <span className="hidden sm:block w-px h-4 bg-slate-200 dark:bg-slate-700" />
                 {resumo.porSetor.map(([setor, qtd]) => {
-                    const ativo = filtroSetor.toUpperCase() === String(setor).toUpperCase();
+                    const ativo = setorSozinho(setor);
                     const cor = setorDoColaborador({ role: setor }).cor;
                     return (
-                        <button key={setor} type="button" onClick={() => setFiltroSetor(ativo ? 'TODOS' : setor)} aria-pressed={ativo}
+                        <button key={setor} type="button" onClick={() => clicarSetor(setor)} aria-pressed={ativo}
                             className={`h-10 md:h-7 px-2 rounded-lg text-[10px] font-black uppercase tracking-wide inline-flex items-center gap-1.5 transition-colors ${ativo ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'}`}>
                             <span className="w-2 h-2 rounded-full" style={{ background: cor }} />{setor} <span className="opacity-70">{qtd}</span>
                         </button>
@@ -172,18 +186,9 @@ const TabEquipe = ({ colaboradores = [], onEdit, onToggleStatus, temVisaoGlobal,
                     <option value="INATIVOS">{tx('Desligados')}</option>
                     <option value="TODOS">{tx('Todos')}</option>
                 </select>
-                <select value={filtroSetor} onChange={(e) => setFiltroSetor(e.target.value)} aria-label={tx('Setor')} className={`${select} flex-1 min-w-[150px] uppercase`}>
-                    <option value="TODOS">{tx('Todos os setores')}</option>
-                    {setoresUnicos.map(s => <option key={s} value={s}>{s}</option>)}
-                </select>
+                <FiltroMultiplo rotulo={tx('Setores')} icone={Building} options={setoresUnicos} ocultos={setoresOcultos} setOcultos={setSetoresOcultos} classeCaixa="flex-1 min-w-[150px]" />
                 {temVisaoGlobal && (
-                    <label className="flex-1 min-w-[170px] h-10 pl-3 rounded-xl border border-slate-200 bg-white flex items-center gap-1.5 focus-within:ring-2 focus-within:ring-blue-500 dark:bg-slate-900 dark:border-slate-800">
-                        <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        <select value={filtroUnidade} onChange={(e) => setFiltroUnidade(e.target.value)} aria-label={tx('Unidade')} className="flex-1 min-w-0 h-full pr-2 bg-transparent text-[12px] font-bold text-slate-700 outline-none uppercase dark:text-slate-200 dark:bg-slate-900">
-                            <option value="TODOS">{tx('Todas as unidades')}</option>
-                            {unidades.map(u => <option key={u.id || u.nome} value={u.nome}>{u.nome}</option>)}
-                        </select>
-                    </label>
+                    <FiltroMultiplo rotulo={tx('Unidades')} icone={MapPin} options={unidadesOpcoes} ocultos={unidadesOcultas} setOcultos={setUnidadesOcultas} sempreBusca alinhar="right" classeCaixa="flex-1 min-w-[170px]" />
                 )}
                 {temFiltro && (
                     <button type="button" onClick={limpar} className="h-10 px-3 rounded-xl text-[12px] font-bold text-slate-500 hover:text-slate-800 hover:bg-slate-100 inline-flex items-center gap-1.5 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800">

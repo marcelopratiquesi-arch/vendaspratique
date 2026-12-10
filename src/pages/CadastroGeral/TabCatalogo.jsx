@@ -9,6 +9,12 @@ import { ORDEM_NORMAL, proximaOrdem, ordenarLinhas } from '../../components/orde
 import TituloOrdenavel from '../../components/TituloOrdenavel.jsx';
 import GruposCatalogo from './GruposCatalogo.jsx';
 import { infoContaComo } from '../AnaliseVendas/regrasGrupos.js';
+import { FiltroMultiplo } from '../HistoricoVendas/FiltrosCompactos.jsx';
+import { marcadosDe } from '../../components/caixinhas.js';
+
+// Categorias em caixinhas (10/12/2026, decisão do dono)
+const CATEGORIAS = ['plano', 'produto', 'servico'];
+const ROTULO_CATEGORIA = { plano: 'Planos', produto: 'Produtos', servico: 'Serviços' };
 
 // ==========================================
 // CADASTROS → CATÁLOGO — revisão 360 de 09/11/2026 (decisão do dono)
@@ -51,7 +57,11 @@ const TabCatalogo = ({ catalogoCompleto = [], onEdit, onToggleStatus, onOpenModa
     const [visao, setVisao] = useState('ITENS'); // ITENS | GRUPOS
     const listaGrupos = grupos || [];
     const [termoBusca, setTermoBusca] = useState('');
-    const [filtroTipo, setFiltroTipo] = useState('TODOS');
+    // Categorias escondidas (vazio = todas). filtroTipo = a categoria quando só UMA está marcada (para a faixa)
+    const [tiposOcultos, setTiposOcultos] = useState([]);
+    const tiposMarcados = marcadosDe(CATEGORIAS, tiposOcultos);
+    const filtroTipo = tiposMarcados.length === CATEGORIAS.length ? 'TODOS' : (tiposMarcados.length === 1 ? tiposMarcados[0] : 'VARIOS');
+    const setFiltroTipo = (id) => setTiposOcultos(id === 'TODOS' ? [] : CATEGORIAS.filter(c => c !== id));
     const [filtroStatus, setFiltroStatus] = useState('ATIVOS');
     const [ordem, setOrdem] = useState(ORDEM_NORMAL);
     const ordenar = (coluna, texto) => setOrdem(atual => proximaOrdem(atual, coluna, texto));
@@ -72,7 +82,7 @@ const TabCatalogo = ({ catalogoCompleto = [], onEdit, onToggleStatus, onOpenModa
             const isAtivo = item.ativo !== false;
             if (filtroStatus === 'ATIVOS' && !isAtivo) return false;
             if (filtroStatus === 'DESCONTINUADOS' && isAtivo) return false;
-            if (filtroTipo !== 'TODOS' && item.tipo !== filtroTipo) return false;
+            if (tiposOcultos.length && CATEGORIAS.includes(item.tipo) && tiposOcultos.includes(item.tipo)) return false;
             return !termo || normalizeString(item.nome).includes(termo);
         });
         const normal = [...filtrados].sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
@@ -85,7 +95,7 @@ const TabCatalogo = ({ catalogoCompleto = [], onEdit, onToggleStatus, onOpenModa
         };
         return ordenarLinhas(normal, ordem, valores, i => i.nome);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- usoDe depende só de "uso"
-    }, [catalogoCompleto, termoBusca, filtroTipo, filtroStatus, ordem, uso, grupos]);
+    }, [catalogoCompleto, termoBusca, tiposOcultos, filtroStatus, ordem, uso, grupos]);
 
     const temFiltro = !!(termoBusca.trim() || filtroTipo !== 'TODOS' || filtroStatus !== 'ATIVOS');
     const limpar = () => { setTermoBusca(''); setFiltroTipo('TODOS'); setFiltroStatus('ATIVOS'); };
@@ -136,13 +146,7 @@ const TabCatalogo = ({ catalogoCompleto = [], onEdit, onToggleStatus, onOpenModa
                     <input type="text" value={termoBusca} onChange={(e) => setTermoBusca(e.target.value)} placeholder={tx('Buscar item...')} aria-label={tx('Buscar item...')}
                         className="flex-1 min-w-0 bg-transparent outline-none text-[13px] font-bold text-slate-800 placeholder-slate-400 uppercase dark:text-white" />
                 </label>
-                <select value={filtroTipo} onChange={(e) => setFiltroTipo(e.target.value)} aria-label={tx('Categoria')}
-                    className="flex-1 min-w-[140px] h-10 px-3 rounded-xl border border-slate-200 bg-white text-[12px] font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-500 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-200">
-                    <option value="TODOS">{tx('Todas as categorias')}</option>
-                    <option value="plano">{tx('Planos')}</option>
-                    <option value="produto">{tx('Produtos')}</option>
-                    <option value="servico">{tx('Serviços')}</option>
-                </select>
+                <FiltroMultiplo rotulo={tx('Categorias')} icone={Layers} options={CATEGORIAS} rotuloDe={(c) => tx(ROTULO_CATEGORIA[c])} ocultos={tiposOcultos} setOcultos={setTiposOcultos} classeCaixa="flex-1 min-w-[140px]" />
                 <select value={filtroStatus} onChange={(e) => setFiltroStatus(e.target.value)} aria-label={tx('Situação')}
                     className="flex-1 min-w-[140px] h-10 px-3 rounded-xl border border-slate-200 bg-white text-[12px] font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-500 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-200">
                     <option value="ATIVOS">{tx('Ativos (ofertas)')}</option>

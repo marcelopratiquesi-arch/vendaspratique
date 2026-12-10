@@ -4691,4 +4691,14 @@ export default {
     "Corrigir CPF e salvar": "Corregir CPF y guardar",
     "Você está trocando o CPF de {nome}: {antes} → {depois}.\n\nATENÇÃO: o banco ainda não leva as vendas junto (falta rodar o SQL de 10/12/2026). As vendas antigas vão continuar com o CPF antigo.\n\nSalvar mesmo assim?": "Estás cambiando el CPF de {nome}: {antes} → {depois}.\n\nATENCIÓN: la base todavía no lleva las ventas (falta ejecutar el SQL del 10/12/2026). Las ventas viejas van a seguir con el CPF viejo.\n\n¿Guardar igual?",
     "Você está trocando o CPF de {nome}: {antes} → {depois}.\n\nEste colaborador tem {qtd} venda(s) com o CPF antigo. Elas vão passar para o CPF novo, junto com os pagamentos de comissão já aprovados. Valor e comissão não mudam.\n\nSalvar?": "Estás cambiando el CPF de {nome}: {antes} → {depois}.\n\nEste colaborador tiene {qtd} venta(s) con el CPF viejo. Van a pasar al CPF nuevo, junto con los pagos de comisión ya aprobados. El valor y la comisión no cambian.\n\n¿Guardar?",
+    // Filtros em caixinhas (10/12/2026)
+    "Vendedores": "Vendedores",
+    "Categorias": "Categorías",
+    "Níveis": "Niveles",
+    "Fases": "Etapas",
+    "Unidades: {unidade}": "Sedes: {unidade}",
+    "O setor é o do cadastro da Equipe de quem vendeu. Marcando alguns, aparecem só as vendas das pessoas deles.": "El sector es el del registro del Equipo de quien vendió. Marcando algunos, aparecen solo las ventas de sus personas.",
+    "Para aprovar o pagamento, marque UM setor ou todos os setores no filtro.": "Para aprobar el pago, marcá UN sector o todos los sectores en el filtro.",
+    "Para aprovar o pagamento, marque UMA unidade no filtro.": "Para aprobar el pago, marcá UNA sede en el filtro.",
+    "Marque as unidades que quer ver. A mensagem para o grupo também vai só com elas.": "Marcá las sedes que querés ver. El mensaje para el grupo también va solo con ellas.",
 };

@@ -43,6 +43,7 @@ const PainelPagamento = ({
     qtdVendasAprovar = 0,    // quantas vendas entram na aprovação do setor (o banco confere)
     resumoSetores = [],      // [{ chave, rotulo, total, pagamento }] para a linha "Por setor"
     onEscolherSetor,         // (chave | 'TODOS') => troca o filtro de setor
+    variosSetores = false,   // alguns setores marcados (10/12/2026): a tabela filtra, mas não existe pagamento de vários juntos
 }) => {
     const [confirmando, setConfirmando] = useState(false);
     const [gravando, setGravando] = useState(false);
@@ -85,9 +86,11 @@ const PainelPagamento = ({
     if (semTabela) {
         conteudo = <Caixa cor="amarelo" icone={AlertTriangle}>{tx('Para aprovar pagamentos e travar a conferência, rode no Supabase os passos 0, 1 e 2 de sql/2026-11-11-equipe-cpf-pagamento.')}</Caixa>;
     } else if (!unidade) {
-        conteudo = <Caixa cor="cinza" icone={Info}>{tx('Para aprovar o pagamento, escolha UMA unidade no filtro.')}</Caixa>;
+        conteudo = <Caixa cor="cinza" icone={Info}>{tx('Para aprovar o pagamento, marque UMA unidade no filtro.')}</Caixa>;
     } else if (!mes) {
         conteudo = <Caixa cor="cinza" icone={Info}>{tx('Para aprovar o pagamento, escolha um mês inteiro no período (Mês passado ou Escolher um mês).')}</Caixa>;
+    } else if (variosSetores && !(pagamento && !ehPagamentoDeSetor(pagamento))) {
+        conteudo = <Caixa cor="cinza" icone={Info}>{tx('Para aprovar o pagamento, marque UM setor ou todos os setores no filtro.')}</Caixa>;
     } else if (pagamento && !ehPagamentoDeSetor(pagamento)) {
         // Unidade inteira aprovada: vale para todos os setores
         conteudo = (

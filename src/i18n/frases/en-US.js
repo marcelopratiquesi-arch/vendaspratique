@@ -4691,4 +4691,14 @@ export default {
     "Corrigir CPF e salvar": "Correct CPF and save",
     "Você está trocando o CPF de {nome}: {antes} → {depois}.\n\nATENÇÃO: o banco ainda não leva as vendas junto (falta rodar o SQL de 10/12/2026). As vendas antigas vão continuar com o CPF antigo.\n\nSalvar mesmo assim?": "You are changing the CPF of {nome}: {antes} → {depois}.\n\nWARNING: the database does not move the sales yet (the SQL of 12/10/2026 still has to be run). Old sales will keep the old CPF.\n\nSave anyway?",
     "Você está trocando o CPF de {nome}: {antes} → {depois}.\n\nEste colaborador tem {qtd} venda(s) com o CPF antigo. Elas vão passar para o CPF novo, junto com os pagamentos de comissão já aprovados. Valor e comissão não mudam.\n\nSalvar?": "You are changing the CPF of {nome}: {antes} → {depois}.\n\nThis employee has {qtd} sale(s) with the old CPF. They will move to the new CPF, together with commission payments already approved. Value and commission do not change.\n\nSave?",
+    // Filtros em caixinhas (10/12/2026)
+    "Vendedores": "Sellers",
+    "Categorias": "Categories",
+    "Níveis": "Levels",
+    "Fases": "Stages",
+    "Unidades: {unidade}": "Units: {unidade}",
+    "O setor é o do cadastro da Equipe de quem vendeu. Marcando alguns, aparecem só as vendas das pessoas deles.": "The sector is the one in the Team record of who sold. Checking some shows only the sales of their people.",
+    "Para aprovar o pagamento, marque UM setor ou todos os setores no filtro.": "To approve the payment, check ONE sector or all sectors in the filter.",
+    "Para aprovar o pagamento, marque UMA unidade no filtro.": "To approve the payment, check ONE unit in the filter.",
+    "Marque as unidades que quer ver. A mensagem para o grupo também vai só com elas.": "Check the units you want to see. The group message also goes only with them.",
 };

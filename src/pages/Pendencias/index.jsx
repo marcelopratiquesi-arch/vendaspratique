@@ -13,7 +13,9 @@
 // Respeita a unidade escolhida no topo. Só leitura. Regras em pendencias.js.
 // ==========================================
 import React, { useState } from 'react';
-import { AlertTriangle, CheckCircle2, MessageCircle, RefreshCw, Send, Loader2, ClipboardCheck, BarChart3, Target, HelpCircle, Users } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, MessageCircle, RefreshCw, Send, Loader2, ClipboardCheck, BarChart3, Target, HelpCircle, Users, Building2 } from 'lucide-react';
+import { FiltroMultiplo } from '../HistoricoVendas/FiltrosCompactos.jsx';
+import { marcadosDe } from '../../components/caixinhas.js';
 import { CartaoCelular } from '../../components/celular/Cartao.jsx';
 import Dica from '../../components/celular/Dica.jsx';
 import { tx, localeAtual } from '../../i18n/traduzir.js';
@@ -104,7 +106,15 @@ export const RelatorioCompacto = ({ lista, comDetalhe = false }) => {
 
 const PaginaPendencias = ({ pendencias, colaboradores = [], unidadeGlobal = 'TODAS', ehMentor, lideresAcesso = null }) => {
     const { lista = [], carregando, carregado, recarregar } = pendencias || {};
-    const filtrada = unidadeGlobal && unidadeGlobal !== 'TODAS' ? lista.filter(u => normalizeString(u.unidade) === normalizeString(unidadeGlobal)) : lista;
+    const daVisao = unidadeGlobal && unidadeGlobal !== 'TODAS' ? lista.filter(u => normalizeString(u.unidade) === normalizeString(unidadeGlobal)) : lista;
+    // Filtro de unidades (10/12/2026, decisão do dono): na visão de todas, marca as unidades que quer ver.
+    // A tela E as mensagens de WhatsApp (grupo geral) seguem as unidades marcadas.
+    const [unidadesOcultas, setUnidadesOcultas] = useState([]);
+    const unidadesOpcoes = [...new Set(daVisao.map(u => u.unidade).filter(Boolean))];
+    const mostrarFiltroUnidade = unidadesOpcoes.length > 1;
+    const unidadesMarcadas = marcadosDe(unidadesOpcoes, unidadesOcultas);
+    const filtrandoUnidade = mostrarFiltroUnidade && unidadesMarcadas.length < unidadesOpcoes.length;
+    const filtrada = filtrandoUnidade ? daVisao.filter(u => !unidadesOcultas.includes(u.unidade)) : daVisao;
     const comPendencia = filtrada.filter(u => u.totalDia > 0);
     const totalPendencias = comPendencia.reduce((t, u) => t + u.totalDia, 0);
 
@@ -250,12 +260,16 @@ const PaginaPendencias = ({ pendencias, colaboradores = [], unidadeGlobal = 'TOD
                         <p className="text-[12px] font-semibold text-slate-500 dark:text-slate-400">
                             {totalPendencias === 1 ? tx('1 pendência') : tx('{qtd} pendências', { qtd: totalPendencias })}
                             {' · '}{tx('{unidades} de {total} unidades', { unidades: comPendencia.length, total: filtrada.length })}
-                            {' · '}{unidadeGlobal && unidadeGlobal !== 'TODAS' ? unidadeGlobal : (ehMentor ? tx('Todas as minhas unidades') : tx('Todas as unidades'))}
+                            {' · '}{unidadeGlobal && unidadeGlobal !== 'TODAS' ? unidadeGlobal : filtrandoUnidade ? (unidadesMarcadas.length === 1 ? unidadesMarcadas[0] : tx('{qtd} unidades', { qtd: unidadesMarcadas.length })) : (ehMentor ? tx('Todas as minhas unidades') : tx('Todas as unidades'))}
                             {carregando && <Loader2 className="inline w-3 h-3 ml-1 animate-spin" />}
                         </p>
                     </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 max-md:w-full">
+                    {mostrarFiltroUnidade && (
+                        <FiltroMultiplo rotulo={tx('Unidades')} icone={Building2} options={unidadesOpcoes} ocultos={unidadesOcultas} setOcultos={setUnidadesOcultas} sempreBusca alinhar="right" classeCaixa="min-w-[190px] max-md:flex-1"
+                            dica={tx('Marque as unidades que quer ver. A mensagem para o grupo também vai só com elas.')} />
+                    )}
                     <button type="button" onClick={() => recarregar?.()} className="h-9 max-md:h-10 px-3 rounded-xl text-[12px] font-bold text-slate-500 hover:text-slate-800 hover:bg-slate-100 flex items-center gap-1.5 transition-colors dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800">
                         <RefreshCw className="w-3.5 h-3.5" />{tx('Atualizar')}
                     </button>
