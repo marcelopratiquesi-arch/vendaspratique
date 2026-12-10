@@ -18,6 +18,7 @@ import { podeVer, podeFazer } from '../../permissoes/catalogoPermissoes.js';
 import PainelPagamento from './PainelPagamento.jsx';
 import { usePagamentosComissao, mesDaFaixa, pagamentoDe, mensagemDaTrava, pagamentosDeSetor, idsPagosPorSetor, ehPagamentoDeSetor } from './pagamentosComissao.js';
 import { consumirSubaba, avisarSubabaAtual, EVENTO_PEDIR_SUBABA } from '../../components/subAbas.js';
+import { criarPessoaDaVenda, AMBIGUO, normalizarNome } from './pessoaDaVenda.js';
 
 const FechamentoCaixa = ({ vendas = [], setVendas, usuarioLogado, visitantes = [], avaliacoes = [], colaboradores = [] }) => {
     const [subAba, setSubAba] = useState(() => consumirSubaba('fechamento') || 'conferencia');
@@ -239,6 +240,7 @@ const FechamentoCaixa = ({ vendas = [], setVendas, usuarioLogado, visitantes = [
 
     // Monta a tabela de comissões de uma lista de vendas conferidas. É chamada para a unidade inteira (quadro do
     // pagamento, que NUNCA obedece ao filtro de setor) e, com um setor escolhido, de novo só com as vendas dele (tabela).
+    const pessoaDaVenda = criarPessoaDaVenda(colaboradores);
     const montarComissoes = (listaVendas) => {
     let comissaoTotalGeral = 0;
     const relatorioVendedores = {};
@@ -249,12 +251,16 @@ const FechamentoCaixa = ({ vendas = [], setVendas, usuarioLogado, visitantes = [
 
         comissaoTotalGeral += valorComissao;
 
-        // Agrupa pelo CPF do vendedor quando a venda tem (passo 1 do SQL de 11/11/2026); senão pelo nome escrito.
-        // Assim a mesma pessoa com o nome escrito de dois jeitos vira UMA linha. O total geral não muda.
+        // Agrupa pela PESSOA da Equipe (pessoaDaVenda.js, 10/12/2026): pelo CPF da venda e, se o CPF não é de
+        // ninguém (ex.: CPF corrigido na Equipe depois), pelo nome exato. A mesma pessoa vira UMA linha mesmo com
+        // vendas com CPF antigo, sem CPF ou com o nome escrito de dois jeitos. O total geral não muda.
+        const pessoa = pessoaDaVenda(venda);
         const cpfVenda = String(venda.vendedor_cpf || '').replace(/\D/g, '');
-        const chave = cpfVenda.length === 11 ? `cpf:${cpfVenda}` : venda.vendedor;
+        const chave = pessoa && pessoa !== AMBIGUO ? `pessoa:${pessoa.id}`
+            : pessoa === AMBIGUO ? `ambiguo:${normalizarNome(venda.vendedor)}`
+            : cpfVenda.length === 11 ? `cpf:${cpfVenda}` : venda.vendedor;
         if (!relatorioVendedores[chave]) {
-            relatorioVendedores[chave] = { chave, vendedor: venda.vendedor, cpfVenda: cpfVenda.length === 11 ? cpfVenda : '', totalComissao: 0, itens: {}, detalhe: {} };
+            relatorioVendedores[chave] = { chave, vendedor: venda.vendedor, cpfVenda: cpfVenda.length === 11 ? cpfVenda : '', pessoa, totalComissao: 0, itens: {}, detalhe: {} };
         }
 
         relatorioVendedores[chave].totalComissao += valorComissao;
@@ -266,55 +272,23 @@ const FechamentoCaixa = ({ vendas = [], setVendas, usuarioLogado, visitantes = [
         det.qtd += qty; det.total += valorComissao;
     });
 
-    const normalizarTexto = (texto) => String(texto || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
-
-    // Conta bancária de quem vendeu (corrigido em 11/11/2026, decisão do dono): SÓ o nome exato da Equipe.
-    // Antes, sem o nome exato, aceitava um nome PARECIDO ("ANA SILVA" pegava a conta da "ANA SILVA SANTOS").
-    // Com mais de uma pessoa com o mesmo nome: a ativa da unidade das vendas; se ainda empatar, não chuta
-    // ("conferir cadastro"). Só muda os dados bancários mostrados: os totais de comissão continuam iguais.
+    // Conta bancária de quem vendeu (11/11/2026, decisão do dono): SÓ a pessoa certa da Equipe (CPF ou nome EXATO,
+    // nunca nome parecido). Empate de homônimos com CPFs diferentes = "conferir cadastro" (não chuta a conta).
+    // Só muda os dados bancários mostrados: os totais de comissão continuam iguais.
     const dadosTabelaComissoes = Object.values(relatorioVendedores).map(r => {
-        // Venda com CPF do vendedor: a pessoa da Equipe é achada pelo CPF (certeiro)
-        if (r.cpfVenda) {
-            const doCpf = colaboradores.filter(c => String(c.cpf || '').replace(/\D/g, '') === r.cpfVenda);
-            const pessoa = doCpf.find(c => c.ativo !== false) || doCpf[0] || null;
-            const { unidades, ...restoCpf } = r;
-            return {
-                ...restoCpf,
-                vendedor: pessoa?.nome || r.vendedor,
-                unidadeRecibo: unidades ? [...unidades][0] : '',
-                totalItens: Object.values(r.itens).reduce((acc, q) => acc + q, 0),
-                cpf: pessoa?.cpf || r.cpfVenda,
-                tipo_conta: pessoa?.tipo_conta || '',
-                conta_inter: pessoa?.conta_inter || '',
-                colaborador: pessoa || { nome: r.vendedor, unidade: unidades ? [...unidades][0] : '' },
-                situacaoCadastro: pessoa ? 'ok' : 'sem_cadastro',
-            };
-        }
-        const nomeVenda = normalizarTexto(r.vendedor);
-        let candidatos = colaboradores.filter(c => normalizarTexto(c.nome) === nomeVenda);
-        if (candidatos.length > 1) {
-            const ativos = candidatos.filter(c => c.ativo !== false);
-            if (ativos.length) candidatos = ativos;
-        }
-        if (candidatos.length > 1 && r.unidades) {
-            const daUnidade = candidatos.filter(c => r.unidades.has(String(c.unidade || '').toUpperCase()));
-            if (daUnidade.length) candidatos = daUnidade;
-        }
-        const cpfsDiferentes = new Set(candidatos.map(c => String(c.cpf || '').replace(/\D/g, ''))).size;
-        const ambiguo = candidatos.length > 1 && cpfsDiferentes > 1;
-        const infoColaborador = (!ambiguo && candidatos[0]) || {};
-        const { unidades, ...resto } = r;
-
+        const { unidades, pessoa: p, ...resto } = r;
+        const pessoa = p && p !== AMBIGUO ? p : null;
         return {
             ...resto,
+            vendedor: pessoa?.nome || r.vendedor,
             unidadeRecibo: unidades ? [...unidades][0] : '',
             totalItens: Object.values(r.itens).reduce((acc, q) => acc + q, 0),
-            cpf: infoColaborador.cpf || '',
-            tipo_conta: infoColaborador.tipo_conta || '',
-            conta_inter: infoColaborador.conta_inter || '',
+            cpf: pessoa?.cpf || (p === AMBIGUO ? '' : r.cpfVenda),
+            tipo_conta: pessoa?.tipo_conta || '',
+            conta_inter: pessoa?.conta_inter || '',
             // Para a Central do Colaborador e o aviso "conferir cadastro"
-            colaborador: infoColaborador.id != null ? infoColaborador : { nome: r.vendedor, unidade: unidades ? [...unidades][0] : '' },
-            situacaoCadastro: ambiguo ? 'ambiguo' : infoColaborador.id != null ? 'ok' : 'sem_cadastro',
+            colaborador: pessoa || { nome: r.vendedor, unidade: unidades ? [...unidades][0] : '' },
+            situacaoCadastro: p === AMBIGUO ? 'ambiguo' : pessoa ? 'ok' : 'sem_cadastro',
         };
     }).sort((a, b) => b.totalComissao - a.totalComissao);
 

@@ -100,6 +100,20 @@ const CadastroGeral = ({ usuarioLogado, usuarioVirtual, unidades = [], todasUnid
                     return;
                 }
             }
+            // Troca de CPF (10/12/2026, decisão do dono: "onde tem CPF, tudo acompanha"): o banco leva as vendas e os
+            // pagamentos aprovados do CPF antigo para o novo (gatilho equipe_cpf_acompanha). Antes de salvar, mostra
+            // quantas vendas vão junto. Sem o SQL de sql/2026-12-10-cpf-colaborador, avisa que NÃO vão junto.
+            const antigo = payload.id ? colaboradores.find(c => c.id === payload.id) : null;
+            const cpfAntigo = String(antigo?.cpf || '').replace(/\D/g, '');
+            if (antigo && cpfAntigo.length === 11 && cpfNumeros.length === 11 && cpfAntigo !== cpfNumeros) {
+                const mascara = (c) => c.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+                const { data: qtd, error: erroQtd } = await supabase.rpc('equipe_vendas_do_cpf', { p_cpf: cpfAntigo });
+                const pergunta = erroQtd
+                    ? tx('Você está trocando o CPF de {nome}: {antes} → {depois}.\n\nATENÇÃO: o banco ainda não leva as vendas junto (falta rodar o SQL de 10/12/2026). As vendas antigas vão continuar com o CPF antigo.\n\nSalvar mesmo assim?', { nome: antigo.nome, antes: mascara(cpfAntigo), depois: mascara(cpfNumeros) })
+                    : tx('Você está trocando o CPF de {nome}: {antes} → {depois}.\n\nEste colaborador tem {qtd} venda(s) com o CPF antigo. Elas vão passar para o CPF novo, junto com os pagamentos de comissão já aprovados. Valor e comissão não mudam.\n\nSalvar?', { nome: antigo.nome, antes: mascara(cpfAntigo), depois: mascara(cpfNumeros), qtd: Number(qtd) || 0 });
+                if (erroQtd) console.warn('Equipe: consulta equipe_vendas_do_cpf não existe — rode sql/2026-12-10-cpf-colaborador/1_cpf_acompanha.sql', erroQtd);
+                if (!window.confirm(pergunta)) { setIsSubmitting(false); return; }
+            }
             const unidadeFinal = temVisaoGlobal ? payload.unidade : (usuarioVirtual?.unidade || usuarioLogado?.unidade);
             const finalPayload = { ...payload, unidade: unidadeFinal };
             // Sem o campo "turno" no banco (falta rodar sql/2026-11-05-relatorio-fechamento), grava o resto e avisa

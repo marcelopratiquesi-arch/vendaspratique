@@ -4689,4 +4689,6 @@ export default {
     "Ex.: digitaram o CPF errado no cadastro": "Ej.: escribieron mal el CPF en el registro",
     "Fica registrado com o seu nome, a data e o motivo.": "Queda registrado con tu nombre, la fecha y el motivo.",
     "Corrigir CPF e salvar": "Corregir CPF y guardar",
+    "Você está trocando o CPF de {nome}: {antes} → {depois}.\n\nATENÇÃO: o banco ainda não leva as vendas junto (falta rodar o SQL de 10/12/2026). As vendas antigas vão continuar com o CPF antigo.\n\nSalvar mesmo assim?": "Estás cambiando el CPF de {nome}: {antes} → {depois}.\n\nATENCIÓN: la base todavía no lleva las ventas (falta ejecutar el SQL del 10/12/2026). Las ventas viejas van a seguir con el CPF viejo.\n\n¿Guardar igual?",
+    "Você está trocando o CPF de {nome}: {antes} → {depois}.\n\nEste colaborador tem {qtd} venda(s) com o CPF antigo. Elas vão passar para o CPF novo, junto com os pagamentos de comissão já aprovados. Valor e comissão não mudam.\n\nSalvar?": "Estás cambiando el CPF de {nome}: {antes} → {depois}.\n\nEste colaborador tiene {qtd} venta(s) con el CPF viejo. Van a pasar al CPF nuevo, junto con los pagos de comisión ya aprobados. El valor y la comisión no cambian.\n\n¿Guardar?",
 };
