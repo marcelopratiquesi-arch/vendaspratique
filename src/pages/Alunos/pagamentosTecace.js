@@ -5,7 +5,7 @@
 // ==========================================
 import { supabase } from '../../supabaseClient.js';
 import { chaveDocumento } from '../../components/documento.js';
-import { resumoPlanoTecace } from './faturamentoTecace.js';
+import { resumoPlanoTecace, inicioNutriTecace } from './faturamentoTecace.js';
 
 const TABELA = 'alunos_pagamentos_tecace';
 const COLUNAS = 'cpf, nome, matricula, unidade, data, hora, status, plano, parcela, parcelas, valor_pago, forma';
@@ -44,10 +44,32 @@ export const gravarPagamentosTecace = async (linhas = []) => {
     return { gravados, faltaSql: false, erro: null };
 };
 
+/**
+ * Estorno (decisão 2-A do dono, 10/12/2026): pagamento que já estava guardado e voltou na planilha nova com
+ * outra situação (ESTORNADO, CANCELADO...) tem a situação trocada e deixa de contar. Só manda as linhas que
+ * não estão como PAGO (as PAGO já entraram pelo upsert). Função do banco: SQL 2026-12-10-plano-tecace passo 2.
+ * Devolve { trocados, faltaSql, erro }.
+ */
+export const atualizarStatusTecace = async (linhas = []) => {
+    const comMudanca = linhas.filter(l => String(l.status || 'PAGO').trim().toUpperCase() !== 'PAGO')
+        .map(({ cpf, data, plano, parcela, parcelas, valor_pago, status }) => ({ cpf, data, plano, parcela, parcelas, valor_pago, status }));
+    let trocados = 0;
+    for (let i = 0; i < comMudanca.length; i += 500) {
+        const { data, error } = await supabase.rpc('pag_tecace_atualizar_status', { p_linhas: comMudanca.slice(i, i + 500) });
+        if (error) {
+            const falta = error.code === 'PGRST202' || error.code === '42883' || /pag_tecace_atualizar_status/i.test(error.message || '');
+            return { trocados, faltaSql: falta, erro: falta ? null : (error.message || String(error)), comMudanca: comMudanca.length };
+        }
+        trocados += Number(data) || 0;
+    }
+    return { trocados, faltaSql: false, erro: null, comMudanca: comMudanca.length };
+};
+
 // Formas de CPF para consultar (o cadastro pode ter o CPF com ou sem pontos)
 const formasDoCpf = (cpf) => {
     const chave = chaveDocumento(cpf);
-    return [...new Set([chave, String(cpf || '').trim()].filter(Boolean))];
+    const mascara = /^\d{11}$/.test(chave) ? chave.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : '';
+    return [...new Set([chave, mascara, String(cpf || '').trim()].filter(Boolean))];
 };
 
 /**
@@ -121,7 +143,22 @@ export const buscarResumosDaUnidade = async (unidade, onProgresso, unidadesPermi
     const alunos = [];
     brutos.forEach((lista, chave) => {
         const resumo = resumoPlanoTecace(lista, hoje);
-        if (resumo) alunos.push({ ...nomes.get(chave), chave, resumo });
+        if (resumo) alunos.push({ ...nomes.get(chave), chave, resumo, inicioNutri: inicioNutriTecace(lista) });
     });
     return { alunos, faltaSql: false };
+};
+
+/**
+ * Cadastro dos alunos pelo CPF (aba Migração do CRM: aluno que só aparece no Tecace).
+ * Devolve Map(chave do CPF → { aluno_id, nome, cpf, telefone }). Erro = Map vazio (a aba continua como antes).
+ */
+export const buscarAlunosPorCpf = async (chaves = []) => {
+    const mapa = new Map();
+    const formas = [...new Set(chaves.flatMap(formasDoCpf))];
+    for (let i = 0; i < formas.length; i += 200) {
+        const { data, error } = await supabase.from('alunos').select('id, nome, cpf, telefone').in('cpf', formas.slice(i, i + 200));
+        if (error) { console.warn('Migração: cadastro dos alunos do Tecace indisponível:', error.message || error); return mapa; }
+        (data || []).forEach(a => mapa.set(chaveDocumento(a.cpf), { aluno_id: a.id, nome: a.nome, cpf: a.cpf, telefone: a.telefone }));
+    }
+    return mapa;
 };

@@ -3,6 +3,11 @@
 // Nomes de planos, unidades e alunos não são traduzidos. Na Argentina: aluno = socio, unidade = sede.
 export default {
     'en-US': {
+        "não é plano": "not a plan",
+        "Produto, diária, taxa ou convênio: fica guardado, mas não conta como plano nem deixa o aluno ativo.": "Product, day pass, fee or corporate partnership: it is kept, but it does not count as a plan and does not make the student active.",
+        "{qtd} pagamentos mudaram de situação (estorno/cancelamento) e deixaram de contar.": "{qtd} payments changed status (refund/cancellation) and no longer count.",
+        "A planilha tem {qtd} pagamentos estornados/cancelados: para eles deixarem de contar, falta rodar o passo 2 do SQL 2026-12-10-plano-tecace.": "The spreadsheet has {qtd} refunded/cancelled payments: for them to stop counting, step 2 of the SQL 2026-12-10-plano-tecace still needs to be run.",
+        "Não deu para atualizar os estornos: {erro}": "Could not update the refunds: {erro}",
         "parcela {p} de {n}": "installment {p} of {n}",
         "parcela única": "single payment",
         "renova {mes}": "renews {mes}",
@@ -53,6 +58,11 @@ export default {
         "Sem pagamento há mais de 35 dias": "No payment for more than 35 days",
     },
     'es-AR': {
+        "não é plano": "no es plan",
+        "Produto, diária, taxa ou convênio: fica guardado, mas não conta como plano nem deixa o aluno ativo.": "Producto, pase diario, tasa o convenio: queda guardado, pero no cuenta como plan ni deja al socio activo.",
+        "{qtd} pagamentos mudaram de situação (estorno/cancelamento) e deixaram de contar.": "{qtd} pagos cambiaron de estado (reintegro/cancelación) y dejaron de contar.",
+        "A planilha tem {qtd} pagamentos estornados/cancelados: para eles deixarem de contar, falta rodar o passo 2 do SQL 2026-12-10-plano-tecace.": "La planilla tiene {qtd} pagos reintegrados/cancelados: para que dejen de contar, falta ejecutar el paso 2 del SQL 2026-12-10-plano-tecace.",
+        "Não deu para atualizar os estornos: {erro}": "No se pudieron actualizar los reintegros: {erro}",
         "parcela {p} de {n}": "cuota {p} de {n}",
         "parcela única": "pago único",
         "renova {mes}": "renueva {mes}",

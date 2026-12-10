@@ -2,7 +2,7 @@
 // Dados inventados (nunca CPF ou nome de aluno real em teste).
 import {
     ehPlanilhaFaturamento, lerFaturamento, grupoPlanoTecace, ehSoNutriTecace, dataRenovacao,
-    resumoPlanoTecace, nomePlanoResumo, alunosDoFaturamento, linhaPagamentoParaGravar,
+    resumoPlanoTecace, nomePlanoResumo, alunosDoFaturamento, linhaPagamentoParaGravar, ehPlanoTecace, ehPago,
 } from '../src/pages/Alunos/faturamentoTecace.js';
 import { parseSmartPaste } from '../src/pages/CadastroGeral/utilsAlunos.js';
 
@@ -90,6 +90,18 @@ const serial = lerFaturamento([CAB, lin('46366.55', CPF_A, 'FULANA DE TESTE', 5,
 igual('data do Excel como número: dia e hora', [serial.data, serial.hora], ['2026-12-10', '13:12']);
 const ssn = lerFaturamento([CAB, lin('10/12/2026 10:00', '123-45-6789', 'JOHN TEST', 1, '100', 'PLUS SLIM')].join('\n')).pagamentos[0];
 igual('SSN dos EUA não vira CPF', ssn.cpf, 'US123456789');
+
+// ---------- só plano conta (decisão 1 do dono, 10/12/2026) ----------
+igual('plano é plano', [ehPlanoTecace('PLUS SLIM', 12), ehPlanoTecace('SSP SLIN', 1), ehPlanoTecace('NUTRI', 12), ehPlanoTecace('# PROMO/CAMPANHA', 1)], [true, true, true, true]);
+igual('produto, diária, taxa e convênio não são plano', [ehPlanoTecace('WHEY 40G CHOCOLATE', 1), ehPlanoTecace('DIARIA', 1), ehPlanoTecace('TAXA DE ADESAO', 1), ehPlanoTecace('WELLHUB', 1), ehPlanoTecace('DAY USE', 1)], [false, false, false, false, false]);
+igual('nome desconhecido parcelado conta', [ehPlanoTecace('XYZ', 12), ehPlanoTecace('XYZ', 1)], [true, false]);
+igual('só comprou Whey = sem plano (não fica ativo)', resumoPlanoTecace([pg('2026-12-09', 'WHEY 40G', 1, 15, 1)], '2026-12-10'), null);
+igual('Whey depois do plano não vira o plano', nomePlanoResumo(resumoPlanoTecace([pg('2026-12-09', 'WHEY 40G', 1, 15, 1), pg('2026-12-01', 'PLUS SLIM', 5, 138.22)], '2026-12-10')), 'PLUS SLIM');
+const soWhey = alunosDoFaturamento([{ ...pagamentos[0], plano: 'WHEY 40G', parcela: 1, parcelas: 1 }], '2026-12-10');
+igual('só Whey na planilha = status vazio', parseSmartPaste(soWhey.texto).map(l => l.status_tecace), ['']);
+igual('estorno não é pago', [ehPago('ESTORNADO'), ehPago('PAGO'), ehPago('')], [false, true, true]);
+const comNutri = resumoPlanoTecace([pg('2026-12-03', 'NUTRI', 1, 19.9), pg('2026-12-01', 'PLUS SLIM', 5, 138.22)], '2026-12-10');
+igual('data e parcela do Nutri no resumo', [comNutri.dataNutri, comNutri.parcelaNutri], ['2026-12-03', 1]);
 
 // ---------- planilha → linhas da importação ----------
 const { texto: lista, alunos } = alunosDoFaturamento(pagamentos, '2026-12-10');

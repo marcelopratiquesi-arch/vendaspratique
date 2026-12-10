@@ -6,7 +6,7 @@
 import React, { useEffect, useState } from 'react';
 import { Receipt, Loader2 } from 'lucide-react';
 import { buscarPagamentosDoAluno } from '../pagamentosTecace.js';
-import { resumoPlanoTecace, nomePlanoResumo, GRUPOS_TECACE } from '../faturamentoTecace.js';
+import { resumoPlanoTecace, nomePlanoResumo, GRUPOS_TECACE, ehPlanoTecace, ehPago } from '../faturamentoTecace.js';
 import { dinheiro, dataCurta, textoAvisoSemSql } from '../planoTecaceTela.js';
 import { tx } from '../../../i18n/traduzir.js';
 
@@ -83,11 +83,11 @@ const QuadroPlanoTecace = ({ cpf }) => {
                         {lista.map((p, i) => (
                             <tr key={i} className="font-bold text-slate-600 dark:text-slate-300">
                                 <td className="px-3 py-2">{dataCurta(p.data)}{p.hora ? ` ${p.hora}` : ''}</td>
-                                <td className="px-3 py-2 uppercase text-slate-800 dark:text-white">{p.plano}</td>
+                                <td className="px-3 py-2 uppercase text-slate-800 dark:text-white">{p.plano}{!ehPlanoTecace(p.plano, p.parcelas) && <span title={tx("Produto, diária, taxa ou convênio: fica guardado, mas não conta como plano nem deixa o aluno ativo.")} className="ml-1.5 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-black normal-case text-slate-500 dark:bg-slate-800 dark:text-slate-400">{tx("não é plano")}</span>}</td>
                                 <td className="px-3 py-2">{p.parcelas > 1 ? `${p.parcela}/${p.parcelas}` : '1/1'}</td>
                                 <td className="px-3 py-2 text-right">{dinheiro(p.valor)}</td>
                                 <td className="px-3 py-2 uppercase">{p.forma || '—'}</td>
-                                <td className={`px-3 py-2 uppercase ${p.status === 'PAGO' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>{p.status}</td>
+                                <td className={`px-3 py-2 uppercase ${ehPago(p.status) ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>{p.status}</td>
                                 <td className="px-3 py-2 uppercase">{p.unidade}</td>
                             </tr>
                         ))}

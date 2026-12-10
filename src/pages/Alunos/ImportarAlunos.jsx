@@ -6,7 +6,7 @@ import { SITUACAO, SITUACOES_COM_CONFIRMACAO, SITUACOES_ERRO, SITUACOES_CORRIGIV
 import { avisar } from '../../components/avisar.js';
 import { xlsxParaTexto } from '../FechamentoCaixa/tecace/lerXlsx.js';
 import { ehPlanilhaFaturamento, lerFaturamento, alunosDoFaturamento, linhaPagamentoParaGravar, nomePlanoResumo, mesCurto, GRUPOS_TECACE, DIAS_ATIVO_PAGAMENTO } from './faturamentoTecace.js';
-import { gravarPagamentosTecace } from './pagamentosTecace.js';
+import { gravarPagamentosTecace, atualizarStatusTecace } from './pagamentosTecace.js';
 import { tx, localeAtual } from '../../i18n/traduzir.js';
 
 // Plano do Tecace numa linha da prévia: "PLUS SLIM + NUTRI · 5/12 · R$ 158,12 · renova ago/27"
@@ -202,10 +202,17 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou, po
                 const r = await gravarPagamentosTecace(linhasPagamento);
                 if (r.faltaSql) avisar(tx('O cadastro foi atualizado, mas o plano do Tecace NÃO foi guardado: falta rodar o SQL 2026-12-10-plano-tecace no banco.'), 'atencao');
                 else if (r.erro) avisar(tx('O cadastro foi atualizado, mas os pagamentos do Tecace não foram guardados: {erro}', { erro: r.erro }), 'erro');
-                else avisar([
+                else {
+                // Estorno: troca a situação do que já estava guardado (passo 2 do SQL)
+                const est = await atualizarStatusTecace(linhasPagamento);
+                avisar([
                     tx('Plano do Tecace: {novos} pagamentos novos guardados, {repetidos} já estavam no sistema.', { novos: r.gravados, repetidos: linhasPagamento.length - r.gravados }),
+                    est?.trocados ? tx('{qtd} pagamentos mudaram de situação (estorno/cancelamento) e deixaram de contar.', { qtd: est.trocados }) : '',
+                    est?.faltaSql && est.comMudanca ? tx('A planilha tem {qtd} pagamentos estornados/cancelados: para eles deixarem de contar, falta rodar o passo 2 do SQL 2026-12-10-plano-tecace.', { qtd: est.comMudanca }) : '',
+                    est?.erro ? tx('Não deu para atualizar os estornos: {erro}', { erro: est.erro }) : '',
                     deFora ? tx('{qtd} pagamentos ficaram de fora porque o aluno não foi importado (outra unidade, transferência não confirmada ou erro).', { qtd: deFora }) : '',
-                ].filter(Boolean).join(' '), deFora ? 'atencao' : 'sucesso');
+                ].filter(Boolean).join(' '), (deFora || est.faltaSql || est.erro) ? 'atencao' : 'sucesso');
+                }
             }
             onImportou?.();
             if (falhas.length > 0) {

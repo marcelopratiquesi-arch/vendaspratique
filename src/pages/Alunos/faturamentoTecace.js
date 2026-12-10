@@ -139,6 +139,24 @@ export const grupoPlanoTecace = (nome) => {
     return 'OUTROS';
 };
 
+// ---------- é plano? (decisão 1-A do dono, 10/12/2026) ----------
+// A coluna é "Plano/Produto". Só PLANO conta como "pagou = ativo" e como plano do aluno. Produto (Whey, Energy),
+// diária, taxa, avaliação e convênio (Wellhub, Gympass...) ficam guardados no histórico, mas não contam:
+// quem só compra um Whey pode ser do Wellhub, de convênio ou de outra unidade.
+// NUTRI conta (é contrato mensal do aluno, de 12 parcelas). Nome desconhecido: conta só se for parcelado (2+).
+const NAO_E_PLANO = /\b(WHEY|ENERGY|DIARIA|DIARIAS|DAY USE|TAXA|TAXAS|AVALIACAO|REAVALIACAO|BIOIMPEDANCIA|PRODUTO|PRODUTOS|SUPLEMENTO|GARRAFA|SQUEEZE|CAMISA|CAMISETA|TOALHA|ARMARIO|CADEADO|WELLHUB|GYMPASS|TOTALPASS|TOTAL PASS|CONVENIO|MULTA|SEGUNDA VIA|CARTEIRINHA)\b/;
+const PALAVRAS_PLANO = /\b(PLUS|FIT|PERSONAL|SLIM|SLIN|SSP|IDADE|MENSALIDADE|PROMO|CAMPANHA|PLANO|NUTRI|ANUAL|SEMESTRAL|TRIMESTRAL|BIMESTRAL|RECORRENTE|AFILIADOS?)\b/;
+export const ehPlanoTecace = (nome, parcelas = 1) => {
+    const n = normalizar(nome);
+    if (!n || NAO_E_PLANO.test(n)) return false;
+    if (PALAVRAS_PLANO.test(n)) return true;
+    return Number(parcelas) > 1;
+};
+
+// ---------- situação do pagamento (decisão 2-A: estorno deixa de contar) ----------
+// Só "PAGO" conta. Estorno/cancelamento que chega numa planilha nova troca a situação guardada (SQL passo 2).
+export const ehPago = (status) => normalizar(status || 'PAGO') === 'PAGO';
+
 // ---------- renovação ----------
 const somarMeses = (iso, meses) => {
     const [a, m, d] = iso.split('-').map(Number);
@@ -161,7 +179,7 @@ export const dataRenovacao = (data, parcela, parcelas) => {
  * Devolve null sem pagamento pago. hoje = "AAAA-MM-DD".
  */
 export const resumoPlanoTecace = (pagamentos = [], hoje = new Date().toISOString().slice(0, 10)) => {
-    const pagos = pagamentos.filter(p => normalizar(p.status || 'PAGO') === 'PAGO' && p.data)
+    const pagos = pagamentos.filter(p => ehPago(p.status) && p.data && ehPlanoTecace(p.plano, p.parcelas))
         .sort((a, b) => `${b.data} ${b.hora || ''}`.localeCompare(`${a.data} ${a.hora || ''}`));
     if (pagos.length === 0) return null;
     const ultimaData = pagos[0].data;
@@ -176,6 +194,9 @@ export const resumoPlanoTecace = (pagamentos = [], hoje = new Date().toISOString
         plano: principal.plano,
         grupo: grupoPlanoTecace(principal.plano),
         nutri: Boolean(nutri) || ehSoNutriTecace(principal.plano),
+        // Data e parcela do Nutri (aba Migração: "Migrou" = Nutri começou, parcela 1, depois de entrar no andamento)
+        dataNutri: nutri ? nutri.data : (ehSoNutriTecace(principal.plano) ? principal.data : null),
+        parcelaNutri: nutri ? nutri.parcela : (ehSoNutriTecace(principal.plano) ? principal.parcela : null),
         parcela: principal.parcela,
         parcelas: principal.parcelas,
         valorPlano: principal.valor,
@@ -196,6 +217,15 @@ export const resumoPlanoTecace = (pagamentos = [], hoje = new Date().toISOString
 
 // "PLUS SLIM + NUTRI"
 export const nomePlanoResumo = (r) => (!r ? '' : (r.nutri && !ehSoNutriTecace(r.plano) ? `${r.plano} + NUTRI` : r.plano));
+
+// Quando o Nutri COMEÇOU (aba Migração do CRM): o pagamento PAGO de Nutri com parcela 1 mais recente.
+// Sem parcela 1 entre os pagamentos lidos = o Nutri já vinha de antes (null).
+export const inicioNutriTecace = (pagamentos = []) => {
+    const inicios = pagamentos
+        .filter(p => ehPago(p.status) && p.data && normalizar(p.plano).includes('NUTRI') && Number(p.parcela || 1) === 1)
+        .map(p => p.data).sort();
+    return inicios.length ? inicios[inicios.length - 1] : null;
+};
 
 // "ago/27"
 export const mesCurto = (iso, locale = 'pt-BR') => {

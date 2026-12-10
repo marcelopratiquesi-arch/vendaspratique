@@ -2,6 +2,8 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { FiltroMultiplo } from '../HistoricoVendas/FiltrosCompactos.jsx';
 import { Repeat, Search, X, MessageCircle, Check, Ban, Loader2, AlertTriangle, ChevronDown, ArrowRightCircle, Undo2, PhoneCall, PhoneOff, Copy, PencilLine, MessagesSquare } from 'lucide-react';
 import { decomporPlano } from '../AnaliseVendas/utils.js';
+import { buscarResumosDaUnidade, buscarAlunosPorCpf } from '../Alunos/pagamentosTecace.js';
+import { mesclarMigracaoTecace, cpfsSoNoTecace } from './migracaoTecace.js';
 import { MENSAGENS_PADRAO, abrirNoWhatsApp, contatoCombinaComBusca, dataLocalISO, diaISO, mesmoNome, normalizarNome, marcaFeitoPor, chaveCpf, cpfCompleto, normalizarStatus, FASES_EM_ATENDIMENTO, GRUPO_WELLHUB, LIMITE_CARTEIRA } from './utils';
 import { indexarLeadsDeFila, situacaoNoFunil, leadsWellhubDisponiveis } from './filaNoFunil.js';
 import { montarMensagem } from './embaralhador.js';
@@ -25,9 +27,22 @@ import {
 import { avisar } from '../../components/avisar.js';
 import { tx } from '../../i18n/traduzir.js';
 
+// Plano do Tecace na aba (só leitura; sem o SQL ou com erro, a aba fica como antes)
+const carregarTecaceDaUnidade = async (unidade) => {
+    try {
+        if (!unidade) return [];
+        const { alunos } = await buscarResumosDaUnidade(String(unidade).toUpperCase().trim());
+        return alunos || [];
+    } catch (e) {
+        console.warn('Migração: plano do Tecace indisponível:', e?.message || e);
+        return [];
+    }
+};
+
 // ==========================================
 // ABA MIGRAÇÃO
 // Alunos da unidade cujo ÚLTIMO PLANO comprado no sistema NÃO tem nutricionista.
+// 10/12/2026 (decisão do dono): o plano pago no TECACE (planilha de Faturamento) também conta; regras em migracaoTecace.js.
 // Regra do NUTRI: decomporPlano(nome).nutri (função única de AnaliseVendas/utils.js; Nutri é adicional, decisão do dono 30/10/2026).
 // REAVALIAÇÃO e FÉRIAS não contam como "último plano" (a consulta do banco já ignora).
 // 04/12/2026 (decisão do dono): quem cancelou ou ficou inativo (situação do cadastro) NÃO aparece aqui, fica no Resgate.
@@ -129,7 +144,13 @@ const AbaMigracao = ({ unidade, operador, usuarioLogado, colaboradores = [], nao
     const carregar = useCallback(async () => {
         if (!unidadeChave) return;
         setCarregando(true);
-        const [lista, mapa, msgs, hoje, situacoes] = await Promise.all([carregarUltimoPlanoAlunos(unidadeChave), carregarAndamentoMigracao(), carregarMensagensProntas(), carregarMigracaoContatadosHoje(), carregarIdsCanceladosOuInativos(unidadeChave)]);
+        const [listaSistema, mapa, msgs, hoje, situacoes, tecace] = await Promise.all([carregarUltimoPlanoAlunos(unidadeChave), carregarAndamentoMigracao(), carregarMensagensProntas(), carregarMigracaoContatadosHoje(), carregarIdsCanceladosOuInativos(unidadeChave), carregarTecaceDaUnidade(unidadeChave)]);
+        // Plano do Tecace (10/12/2026): quem paga plano sem Nutri no Tecace também é alvo (migracaoTecace.js)
+        let lista = listaSistema;
+        if (listaSistema && tecace.length) {
+            const cadastro = await buscarAlunosPorCpf(cpfsSoNoTecace(listaSistema, tecace));
+            lista = mesclarMigracaoTecace(listaSistema, tecace, cadastro);
+        }
         setSairam(situacoes.ids || new Set());
         setSemSituacao(!!situacoes.erro);
         setContatadosHoje(hoje);
