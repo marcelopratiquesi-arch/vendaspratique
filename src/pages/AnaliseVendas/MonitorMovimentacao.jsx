@@ -11,6 +11,8 @@ import { tx, localeAtual } from '../../i18n/traduzir.js';
 import { contarPlanosDoCard } from './utils.js';
 import { useMovimentoDiario, somarMovimentoNoPeriodo, hojeIso, ontemIso, ehDomingo, diaDeLancamentoAtual, diaDeLancamentoAnterior, diasDeLancamentoEntre } from './movimentoDiario.js';
 import { nutriDaUnidade, INICIO_COBRANCA_NUTRI } from './nutriTecace.js';
+import { unidadeComAvisoTecace } from './movimentoTecace.js';
+import { conferirLancamentoNoBanco } from './movimentoTecaceBanco.js';
 import BotaoCentralUnidade from '../../components/BotaoCentralUnidade.jsx';
 import { podeVer } from '../../permissoes/catalogoPermissoes.js';
 import { CODIGO_PERMISSAO_CENTRAL } from '../../components/centralUnidade.js';
@@ -50,6 +52,22 @@ const CORES = {
     emerald: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30',
     amber: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/30',
     rose: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/30',
+};
+
+// Coluna "Bate com o Tecace?" (último lançamento × planilha do Tecace; regras em movimentoTecace.js)
+const CelulaTecace = ({ conf }) => {
+    if (!conf || conf.situacao === 'FORA') return <span className="text-slate-400">—</span>;
+    if (conf.situacao === 'SEM_IMPORTACAO') {
+        return <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">{conf.importadoAte ? tx('Tecace importado até {dia}', { dia: ddmm(conf.importadoAte) }) : tx('Tecace não importado')}</span>;
+    }
+    if (conf.situacao === 'OK') return <span className={`inline-flex px-2 py-0.5 rounded-md border text-[10px] font-black uppercase tracking-wider ${CORES.emerald}`}>{tx('Bate')}</span>;
+    return (
+        <>
+            <span className={`inline-flex px-2 py-0.5 rounded-md border text-[10px] font-black uppercase tracking-wider ${CORES.amber}`}>⚠️ {tx('Não bate')}</span>
+            {conf.faturamento && <span className="block mt-1 text-[10px] font-bold text-amber-700 whitespace-nowrap dark:text-amber-400">{tx('Faturamento {digitado} · Tecace {tecace}', { digitado: dinheiro(conf.faturamento.digitado), tecace: dinheiro(conf.faturamento.tecace) })}</span>}
+            {conf.nutri && <span className="block mt-1 text-[10px] font-bold text-amber-700 whitespace-nowrap dark:text-amber-400">{tx('Nutri {digitado} · Tecace {tecace}', { digitado: conf.nutri.digitado, tecace: conf.nutri.tecace })}</span>}
+        </>
+    );
 };
 
 const MonitorMovimentacao = ({ unidades = [], faixa, vendasFiltradas = [], planos = [], produtos = [], abrirModalWhatsapp, usuario = null, nutriTecace = null }) => {
@@ -93,6 +111,17 @@ const MonitorMovimentacao = ({ unidades = [], faixa, vendasFiltradas = [], plano
         return () => { ativo = false; };
     }, [derivados]);
 
+    // Movimentação × Tecace (regra 35, item 4): o último lançamento de cada unidade da lista (hoje só a Santa Inês 2)
+    const [tecace, setTecace] = useState({});
+    useEffect(() => {
+        let vivo = true;
+        const alvos = Object.entries(ultimos).filter(([u]) => unidadeComAvisoTecace(u));
+        if (!alvos.length) { setTecace({}); return undefined; }
+        Promise.all(alvos.map(async ([u, l]) => [u, await conferirLancamentoNoBanco({ unidade: u, data: l.data, faturamento: l.faturamento, nutri: l.nutri_tecace ?? null })]))
+            .then(res => { if (vivo) setTecace(Object.fromEntries(res)); });
+        return () => { vivo = false; };
+    }, [ultimos]);
+
     const linhas = useMemo(() => unidades.map(nome => {
         const u = String(nome).toUpperCase();
         const contagemU = contarPlanosDoCard(vendasFiltradas.filter(v => String(v.unidade || '').toUpperCase() === u), planos, produtos);
@@ -102,15 +131,16 @@ const MonitorMovimentacao = ({ unidades = [], faixa, vendasFiltradas = [], plano
         const mov = somarMovimentoNoPeriodo(derivados.filter(l => String(l.unidade).toUpperCase() === u), faixa);
         const ultimo = ultimos[u] || null;
         const atv = ativosPorUnidade[u] || null;
-        return { nome: u, nutri, ativos: atv ? atv.valor : null, ativosVar: atv && atv.anterior !== null ? atv.valor - atv.anterior : null, entradas, saidas: mov.lancamentos || mov.cancelamentos ? mov.cancelamentos : null, faturamento: mov.lancamentos ? mov.faturamento : null, ultimo, situacao: situacaoDe(ultimo, temCampoAtivos, temCampoNutri) };
+        return { nome: u, nutri, ativos: atv ? atv.valor : null, ativosVar: atv && atv.anterior !== null ? atv.valor - atv.anterior : null, entradas, saidas: mov.lancamentos || mov.cancelamentos ? mov.cancelamentos : null, faturamento: mov.lancamentos ? mov.faturamento : null, ultimo, situacao: situacaoDe(ultimo, temCampoAtivos, temCampoNutri), tecace: tecace[u] || null };
     }).sort((a, b) => b.situacao.nivel - a.situacao.nivel || (a.ultimo?.data || '').localeCompare(b.ultimo?.data || '') || a.nome.localeCompare(b.nome)),
-    [unidades, vendasFiltradas, planos, produtos, derivados, faixa, ultimos, ativosPorUnidade, temCampoAtivos, temCampoNutri, nutriTecace]);
+    [unidades, vendasFiltradas, planos, produtos, derivados, faixa, ultimos, ativosPorUnidade, temCampoAtivos, temCampoNutri, nutriTecace, tecace]);
 
     // Ordenar clicando no título (27/11/2026). Ordem normal = mais atrasadas primeiro (a mensagem do WhatsApp não muda)
     const [ordem, setOrdem] = useState(ORDEM_NORMAL);
     const linhasNaTela = ordenarLinhas(linhas, ordem, {
         unidade: (l) => l.nome, situacao: (l) => l.situacao.nivel, ativos: (l) => l.ativos, nutri: (l) => l.nutri.total, entradas: (l) => l.entradas,
         saidas: (l) => l.saidas, saldo: (l) => (l.saidas === null ? null : l.entradas - l.saidas), faturamento: (l) => l.faturamento, ultimo: (l) => l.ultimo?.data,
+        tecace: (l) => ({ DIFERENTE: 3, SEM_IMPORTACAO: 2, OK: 1 }[l.tecace?.situacao] ?? null),
     }, (l) => l.nome);
     const total = linhas.reduce((t, l) => ({ nutri: t.nutri + l.nutri.total, ativos: t.ativos + (l.ativos || 0), entradas: t.entradas + l.entradas, saidas: t.saidas + (l.saidas || 0), faturamento: t.faturamento + (l.faturamento || 0) }), { nutri: 0, ativos: 0, entradas: 0, saidas: 0, faturamento: 0 });
     const emDia = linhas.filter(l => l.situacao.nivel === 0).length;
@@ -207,11 +237,11 @@ const MonitorMovimentacao = ({ unidades = [], faixa, vendasFiltradas = [], plano
                 <p className="px-5 py-6 text-[12px] font-semibold text-amber-700 dark:text-amber-400">{tx('Falta criar a tabela no banco: rode o arquivo sql/2026-10-31-movimento-diario/1_tabela_movimento_diario.sql no SQL Editor do Supabase.')}</p>
             ) : (
                 <div className="tc-rolar overflow-x-auto custom-scrollbar">
-                    <table className="tc-tabela w-full min-w-[920px] text-left border-collapse">
+                    <table className="tc-tabela w-full min-w-[1060px] text-left border-collapse">
                         <thead className="bg-slate-50 dark:bg-slate-800/60">
                             <tr>
                                 {[['unidade', 'Unidade', true, false], ['situacao', 'Situação', false, false], ['ativos', 'Ativos', false, true], ['nutri', 'Nutri', false, true], ['entradas', 'Entradas', false, true],
-                                    ['saidas', 'Saídas', false, true], ['saldo', 'Saldo', false, true], ['faturamento', 'Faturamento', false, true], ['ultimo', 'Último lançamento', false, false]].map(([id, rotulo, texto, direita]) => (
+                                    ['saidas', 'Saídas', false, true], ['saldo', 'Saldo', false, true], ['faturamento', 'Faturamento', false, true], ['ultimo', 'Último lançamento', false, false], ['tecace', 'Bate com o Tecace?', false, false]].map(([id, rotulo, texto, direita]) => (
                                     <TituloOrdenavel key={id} coluna={id} texto={texto} ordem={ordem} onOrdenar={(col, t) => setOrdem(o => proximaOrdem(o, col, t))}
                                         alinhar={direita ? 'right' : 'left'} className={direita ? `${th} text-right` : th}>
                                         {tx(rotulo)}
@@ -260,6 +290,7 @@ const MonitorMovimentacao = ({ unidades = [], faixa, vendasFiltradas = [], plano
                                                 </>
                                             ) : <span className="text-[12px] font-bold text-rose-600 dark:text-rose-400">{tx('nunca lançou')}</span>}
                                         </td>
+                                        <td className="px-3 py-3"><CelulaTecace conf={l.tecace} /></td>
                                         {verCentral && <td className="md:hidden px-3 text-center"><BotaoCentralUnidade unidade={l.nome} usuario={usuario} className="!w-10 !h-8" /></td>}
                                     </tr>
                                 );
@@ -275,6 +306,7 @@ const MonitorMovimentacao = ({ unidades = [], faixa, vendasFiltradas = [], plano
                                 <td className="px-3 py-3 text-[13px] font-black text-right tabular-nums text-rose-700 dark:text-rose-300">{total.saidas}</td>
                                 <td className="px-3 py-3 text-[13px] font-black text-right tabular-nums text-slate-800 dark:text-white">{total.entradas - total.saidas > 0 ? '+' : ''}{total.entradas - total.saidas}</td>
                                 <td className="px-3 py-3 text-[13px] font-black text-right tabular-nums text-slate-800 whitespace-nowrap dark:text-white">{dinheiro(total.faturamento)}</td>
+                                <td />
                                 <td />
                                 {verCentral && <td className="md:hidden" />}
                             </tr>

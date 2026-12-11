@@ -21,9 +21,10 @@ import planoTecace from './frases/planoTecace.js'; // Plano do Tecace no Smart P
 import historicoTecace from './frases/historicoTecace.js'; // Histórico × Tecace (10/12/2026)
 import tecaceCatalogo from './frases/tecaceCatalogo.js'; // Tecace × Catálogo (10/12/2026)
 import renovacaoCrm from './frases/renovacaoCrm.js'; // aba Renovação do CRM (10/12/2026)
+import movimentoTecace from './frases/movimentoTecace.js'; // Movimentação × Tecace (10/12/2026)
 import fichaVendas from './frases/fichaVendas.js'; // Ficha do aluno: Tecace nas abas, editar/apagar venda (10/12/2026)
 
-const CELULAR = [celA, celB, celC, celD, celE, tecace, planoTecace, fichaVendas, historicoTecace, renovacaoCrm, tecaceCatalogo];
+const CELULAR = [celA, celB, celC, celD, celE, tecace, planoTecace, fichaVendas, historicoTecace, renovacaoCrm, tecaceCatalogo, movimentoTecace];
 const juntar = (base, locale) => Object.assign({}, base, ...CELULAR.map(g => g[locale] || {}));
 const FRASES = { 'en-US': juntar(frasesEn, 'en-US'), 'es-AR': juntar(frasesEs, 'es-AR') };
 let idiomaAtual = 'pt-BR';

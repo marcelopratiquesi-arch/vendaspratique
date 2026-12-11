@@ -9,6 +9,8 @@ import { tx, localeAtual } from '../../i18n/traduzir.js';
 import { avisar } from '../../components/avisar.js';
 import { useMovimentoDiario, salvarMovimentoDia, podeGravarMovimento, entradasAcumuladasAte, lerNumeroBR, numeroParaCampo, useHojeIso, ativosAntesDe } from './movimentoDiario.js';
 import { INICIO_COBRANCA_NUTRI } from './nutriTecace.js';
+import { unidadeComAvisoTecace, diaAnterior } from './movimentoTecace.js';
+import { conferirLancamentoNoBanco, buscarImportadoAte, buscarPreenchimentoTecace } from './movimentoTecaceBanco.js';
 
 const dinheiro = (v) => new Intl.NumberFormat(localeAtual(), { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
 const diaCurto = (iso) => new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)))
@@ -166,17 +168,52 @@ export const MovimentacaoForm = ({ unidade, diaPedido, entradas, usuarioLogado, 
     // Ativos mudou mais de 5% desde o último lançamento: pede conferência antes de gravar (decisão do dono, 05/11/2026)
     const pulouAtivos = !semAtivos && ativosNum !== null && !Number.isNaN(ativosNum) && ativosAnterior !== null && ativosAnterior > 0
         && Math.abs(ativosNum - ativosAnterior) / ativosAnterior > LIMITE_PULO_ATIVOS;
-    const [janela, setJanela] = useState(null); // 'falta' | 'ativos' | null
+    const [janela, setJanela] = useState(null); // 'falta' | 'ativos' | { tipo: 'tecace', conf, ok } | null
 
-    const salvar = async (e, ativosConferidos = false) => {
+    // Movimentação × Tecace (regra 35, item 4): só a Santa Inês 2 por enquanto. Sem a planilha importada até ontem,
+    // não compara e mostra a linha cinza (decisão 5-A do dono).
+    const comTecace = unidadeComAvisoTecace(unidade);
+    const [importadoAte, setImportadoAte] = useState(undefined);
+    useEffect(() => {
+        if (!comTecace) { setImportadoAte(undefined); return undefined; }
+        let vivo = true;
+        buscarImportadoAte(unidade).then(d => { if (vivo) setImportadoAte(d); });
+        return () => { vivo = false; };
+    }, [comTecace, unidade]);
+    const tecaceAtrasado = comTecace && importadoAte !== undefined && (!importadoAte || importadoAte < diaAnterior(ate));
+
+    // Preenchimento pelo Tecace (decisão do dono, 11/12/2026; experimento só na Santa Inês 2): Faturamento e Nutri
+    // vêm preenchidos com o Tecace até ontem e o Líder confere e grava. Só preenche campo VAZIO de dia ainda não gravado.
+    const [tec, setTec] = useState(null); // { dia, faturamento, nutri, entradas, ate }
+    useEffect(() => {
+        if (!comTecace) { setTec(null); return undefined; }
+        let vivo = true;
+        buscarPreenchimentoTecace(unidade, ate).then(r => { if (vivo) setTec(r ? { ...r, dia: ate } : null); });
+        return () => { vivo = false; };
+    }, [comTecace, unidade, ate, importadoAte]);
+    const tecDoDia = tec && tec.dia === ate ? tec : null;
+    useEffect(() => {
+        if (!tecDoDia) return;
+        if (gravadoFat === null) setFaturamento(v => (v === '' ? numeroParaCampo(tecDoDia.faturamento) : v));
+        if (!semNutri && gravadoNutri === null) setNutri(v => (v === '' ? String(tecDoDia.nutri) : v));
+    }, [tecDoDia, gravadoFat, gravadoNutri, semNutri]);
+    const preenchidoPeloTecace = !!tecDoDia && (gravadoFat === null || (!semNutri && gravadoNutri === null));
+
+    // ok = o que a pessoa já conferiu nas janelas ({ ativos, tecace })
+    const salvar = async (e, ok = {}) => {
         e?.preventDefault?.();
         if (!podeGravar || salvando || !mudou) return;
         if (invalido) return avisar(tx('Digite um número válido.'), 'erro');
         // Os 3 campos são obrigatórios: sem eles, NÃO grava (decisão do dono, 05/11/2026)
         if (faltando.length > 0) { setJanela('falta'); return; }
-        if (pulouAtivos && !ativosConferidos) { setJanela('ativos'); return; }
+        if (pulouAtivos && !ok.ativos) { setJanela('ativos'); return; }
         setJanela(null);
         setSalvando(true);
+        // Não bate com o Tecace: avisa antes de gravar (não trava; o Líder corrige ou confirma)
+        if (comTecace && !ok.tecace) {
+            const conf = await conferirLancamentoNoBanco({ unidade, data: ate, faturamento: fatNum, nutri: semNutri ? null : nutriNum });
+            if (conf.situacao === 'DIFERENTE') { setSalvando(false); setJanela({ tipo: 'tecace', conf, ok }); return; }
+        }
         const erro = await salvarMovimentoDia({ unidade, data: ate, faturamento: fatNum, cancelamentos: cancNum, ativos: semAtivos ? undefined : ativosNum, nutriTecace: semNutri ? undefined : nutriNum, usuario: usuarioLogado });
         setSalvando(false);
         if (erro) {
@@ -199,13 +236,13 @@ export const MovimentacaoForm = ({ unidade, diaPedido, entradas, usuarioLogado, 
         <form id="movimentacao-form" onSubmit={salvar} className="space-y-3">
             {janela && (
                 <JanelaMovimento
-                    titulo={janela === 'falta' ? tx('Falta preencher') : tx('Confira os ativos')}
+                    titulo={janela === 'falta' ? tx('Falta preencher') : janela.tipo === 'tecace' ? tx('Confira com o Tecace') : tx('Confira os ativos')}
                     fechar={() => setJanela(null)}
                     botoes={janela === 'falta'
                         ? [{ texto: tx('Entendi, vou preencher'), principal: true, acao: () => setJanela(null) }]
                         : [
                             { texto: tx('Corrigir'), acao: () => setJanela(null) },
-                            { texto: tx('Está certo, gravar'), principal: true, acao: () => salvar(null, true) },
+                            { texto: tx('Está certo, gravar'), principal: true, acao: () => salvar(null, janela.tipo === 'tecace' ? { ...janela.ok, tecace: true } : { ativos: true }) },
                         ]}>
                     {janela === 'falta' ? (
                         <>
@@ -217,6 +254,14 @@ export const MovimentacaoForm = ({ unidade, diaPedido, entradas, usuarioLogado, 
                                 {fatNum === null && <li>👉 {tx('Você precisa colocar o faturamento até este dia ({dia}).', { dia: ddmmDe(ate) })}</li>}
                             </ul>
                             <p className="mt-4 text-[14px] text-slate-500 dark:text-slate-400">{tx('A movimentação só é gravada com todos os campos preenchidos corretamente.')}</p>
+                        </>
+                    ) : janela.tipo === 'tecace' ? (
+                        <>
+                            <ul className="space-y-2">
+                                {janela.conf.faturamento && <li>👉 {tx('Faturamento: você digitou {digitado}, o Tecace mostra {tecace} até ontem ({dia}).', { digitado: dinheiro(janela.conf.faturamento.digitado), tecace: dinheiro(janela.conf.faturamento.tecace), dia: ddmmDe(diaAnterior(ate)) })}</li>}
+                                {janela.conf.nutri && <li>👉 {tx('Nutri: você digitou {digitado}, o Tecace mostra {tecace} Nutri novos (parcela 1) até ontem ({dia}).', { digitado: janela.conf.nutri.digitado, tecace: janela.conf.nutri.tecace, dia: ddmmDe(diaAnterior(ate)) })}</li>}
+                            </ul>
+                            <p className="mt-4 text-[14px] text-slate-500 dark:text-slate-400">{tx('Pode ter sido erro de digitação ou um dia a mais/a menos. Confira no Tecace antes de gravar.')}</p>
                         </>
                     ) : (
                         <>
@@ -263,13 +308,23 @@ export const MovimentacaoForm = ({ unidade, diaPedido, entradas, usuarioLogado, 
                 </div>
             </LinhaMov>
             {semNutri && <p className="text-[11px] font-bold text-amber-700 dark:text-amber-400">{tx('Para lançar o Nutri do Tecace, rode o arquivo sql/2026-11-17-nutri-tecace/1_campo_nutri_tecace.sql no Supabase.')}</p>}
-            <LinhaMov icone={UserPlus} corIcone="text-emerald-600 dark:text-emerald-400" rotulo={tx('Entradas')} etiqueta={tx('automático')}
-                dica={tx('Planos vendidos (igual ao Dashboard; o PRATIQUE NUTRI é adicional e não entra).')}>
-                <div className="flex items-center gap-2">
-                    <Mais valor={maisEntradas} cor="text-emerald-600 dark:text-emerald-400" />
-                    <span className={`${caixaNumero} inline-flex items-center justify-center w-[72px] !text-emerald-700 dark:!text-emerald-400`}>{entradasMes}</span>
-                </div>
-            </LinhaMov>
+            {tecDoDia ? (
+                <LinhaMov icone={UserPlus} corIcone="text-emerald-600 dark:text-emerald-400" rotulo={tx('Entradas')} etiqueta={tx('automático · Tecace')}
+                    dica={tx('Número grande = contratos que começaram no mês no Tecace (parcela 1), até ontem: planos, Spinning, Pilates e Single Body. Diária, Nutri sozinho e produto não entram. "Lançadas" = planos vendidos no sistema (os que geram comissão).')}>
+                    <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-black text-slate-600 tabular-nums whitespace-nowrap dark:text-slate-300">{tx('{n} lançadas', { n: entradasMes })}</span>
+                        <span className={`${caixaNumero} inline-flex items-center justify-center w-[72px] !text-emerald-700 dark:!text-emerald-400`}>{tecDoDia.entradas}</span>
+                    </div>
+                </LinhaMov>
+            ) : (
+                <LinhaMov icone={UserPlus} corIcone="text-emerald-600 dark:text-emerald-400" rotulo={tx('Entradas')} etiqueta={tx('automático')}
+                    dica={tx('Planos vendidos (igual ao Dashboard; o PRATIQUE NUTRI é adicional e não entra).')}>
+                    <div className="flex items-center gap-2">
+                        <Mais valor={maisEntradas} cor="text-emerald-600 dark:text-emerald-400" />
+                        <span className={`${caixaNumero} inline-flex items-center justify-center w-[72px] !text-emerald-700 dark:!text-emerald-400`}>{entradasMes}</span>
+                    </div>
+                </LinhaMov>
+            )}
             <LinhaMov icone={UserMinus} corIcone="text-rose-600 dark:text-rose-400" rotulo={tx('Cancelamentos')}>
                 <div className="flex items-center gap-2">
                     <Mais valor={maisCanc} cor="text-rose-600 dark:text-rose-400" />
@@ -283,6 +338,17 @@ export const MovimentacaoForm = ({ unidade, diaPedido, entradas, usuarioLogado, 
                 </div>
             </LinhaMov>
 
+            {preenchidoPeloTecace && podeGravar && (
+                <p role="status" className="flex items-start gap-2 bg-blue-50 border border-blue-200 text-blue-800 rounded-xl px-3 py-2.5 text-[12px] font-semibold dark:bg-blue-500/10 dark:border-blue-500/30 dark:text-blue-300">
+                    <Check className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{tx('Faturamento e Nutri preenchidos pelo Tecace até {dia}. Confira e clique em Gravar.', { dia: ddmmDe(tecDoDia.ate) })}</span>
+                </p>
+            )}
+            {tecaceAtrasado && (
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    {importadoAte ? tx('Tecace importado até {dia}: sem conferência do faturamento e do Nutri.', { dia: ddmmDe(importadoAte) }) : tx('Tecace ainda não importado: sem conferência do faturamento e do Nutri.')}
+                </p>
+            )}
             {podeGravar && algoPreenchido && faltando.length > 0 && (
                 <p role="status" className="flex items-start gap-2 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl px-3 py-2.5 text-[12px] font-semibold dark:bg-amber-500/10 dark:border-amber-500/30 dark:text-amber-300">
                     <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
