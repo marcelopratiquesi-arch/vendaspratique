@@ -30,11 +30,18 @@ const vendas = [
     venda(4, C, '2026-12-01', 'FIT'),                               // nada perto
     venda(5, C, '2026-12-19', 'FIT'),                               // a planilha só vai até 20/12 → aguardando
     venda(6, C, '2026-10-01', 'FIT'),                               // antes da 1ª importação → sem etiqueta
-    { ...venda(7, A, '2026-12-05', 'WHEY 40G'), tipoCatalogo: 'produto' }, // produto: fora
+    { ...venda(7, A, '2026-12-05', 'WHEY 40G'), tipoCatalogo: 'produto' }, // produto sem pagamento no dia (dia não importado) → sem etiqueta
+    { ...venda(8, C, '2026-12-19', 'WHEY BRIGADEIRO DOSE ÚNICA 40G'), tipoCatalogo: 'produto' }, // Tecace 20/12 (1 dia) → confirmado
+    { ...venda(10, A, '2026-12-03', 'GARRAFA SLIM'), tipoCatalogo: 'produto' }, // dia importado, nada → não achado
 ];
 const r = conferirVendas(vendas, pagamentos);
 igual('estados', Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v.estado])),
-    { 1: 'CONFIRMADA', 2: 'CONFIRMADA', 3: 'MENSALIDADE', 4: 'NAO_ACHADA', 5: 'AGUARDANDO' });
+    { 1: 'CONFIRMADA', 2: 'CONFIRMADA', 3: 'MENSALIDADE', 4: 'NAO_ACHADA', 5: 'AGUARDANDO', 8: 'CONFIRMADA', 10: 'NAO_ACHADA' });
+igual('produto marca item', [r[8].item, r[8].pagamento.plano], [true, 'WHEY 40G']);
+igual('produto com 2 dias de diferença não confirma', conferirVendas([{ id: 1, cpf: C, data: '2026-12-18', produto: 'WHEY 40G', unidade: U, tipoCatalogo: 'produto' }],
+    [...pagamentos, pg(C, '2026-12-18', 'TOALHA', 1, 1)])[1]?.estado, 'NAO_ACHADA');
+igual('reavaliação = SUPER BIO no Tecace', conferirVendas([{ id: 1, cpf: C, data: '2026-12-20', produto: 'REAVALIAÇÃO', unidade: U, tipoCatalogo: 'servico' }],
+    [...pagamentos, pg(C, '2026-12-20', 'SUPER BIO - AVULSA', 1, 1)])[1]?.estado, 'CONFIRMADA');
 igual('Nutri da venda só de Nutri', r[2].pagamento.plano, 'NUTRI');
 const cob = coberturaPorUnidade(pagamentos)[U];
 igual('cobertura', [cob.de, cob.ate, cob.dias.size], ['2026-11-01', '2026-12-20', 7]);
@@ -52,10 +59,29 @@ const periodo = [
     pg(B, '2026-12-04', 'PLUS SLIM', 6),            // parcela 6 → não é contrato novo
 ];
 const lista = pagosSemVenda(periodo, vendas, {
-    historico: new Map([[E, [pg(E, '2026-11-09', 'MENSALIDADE FIT', 12)]]]),
+    historico: new Map([[E, [pg(E, '2026-11-09', 'MENSALIDADE FIT', 5)]]]), // parcela 5: trocou no meio (não é renovação)
     cadastro: new Map([[D, '2026-12-01'], [E, '2025-01-10']]),
 });
 igual('pagos sem venda: grupos e ordem', lista.map(p => [p.cpf, p.tipoAluno]), [[D, 'NOVO'], [C, 'SEM_CADASTRO'], [E, 'JA_ERA']]);
+// ---------- renovação (decisões 1-A e 2-A) ----------
+const R = '28625587887', N = '40442820135', V = '87748248800';
+const renov = pagosSemVenda([
+    pg(R, '2026-12-10', 'PLUS SLIM', 1),           // 12/12 em 10/11 → renovação
+    pg(N, '2026-12-10', 'PLUS SLIM', 1),           // só Nutri 12/12 antes → virou plano: NÃO é renovação
+    pg(V, '2026-12-10', 'PLUS SLIM', 1),           // 12/12 há 4 meses → voltou: aparece
+], [], {
+    historico: new Map([
+        [R, [pg(R, '2026-11-10', 'PLUS SLIM', 12)]],
+        [N, [pg(N, '2026-11-10', 'NUTRI', 12)]],
+        [V, [pg(V, '2026-08-10', 'PLUS SLIM', 12)]],
+    ]),
+    cadastro: new Map([[R, '2024-01-01'], [N, '2024-01-01'], [V, '2024-01-01']]),
+});
+igual('renovação x volta x Nutri que vira plano', renov.map(p => [p.cpf, p.tipoAluno]), [[N, 'JA_ERA'], [V, 'JA_ERA'], [R, 'RENOVACAO']]);
+igual('Nutri 12/12 → Nutri 1/12 é renovação', pagosSemVenda([pg(N, '2026-12-10', 'NUTRI', 1)], [], {
+    historico: new Map([[N, [pg(N, '2026-11-10', 'NUTRI', 12)]]]), cadastro: new Map([[N, '2024-01-01']]) })[0].tipoAluno, 'RENOVACAO');
+igual('parcela única antes não é renovação', pagosSemVenda([pg(R, '2026-12-10', 'PLUS SLIM', 1)], [], {
+    historico: new Map([[R, [pg(R, '2026-11-20', 'PLUS SLIM', 1, 1)]]]), cadastro: new Map([[R, '2024-01-01']]) })[0].tipoAluno, 'JA_ERA');
 igual('venda de plano em outra data não serve', pagosSemVenda([pg(D, '2026-12-20', 'PLUS SLIM', 1)], [venda(9, D, '2026-12-01', 'PLUS SLIM')]).length, 1);
 igual('faixa de leitura com folga', faixaDeLeitura(['2026-12-10', '2026-12-01']), { de: '2026-11-26', ate: '2026-12-15' });
 

@@ -5,7 +5,7 @@ import { chaveDocumento, documentoCompleto } from '../../../components/documento
 import { ehFaltaTabela, formasDoCpf } from '../../Alunos/pagamentosTecace.js';
 import { buscarPlanosDosCpfs } from '../../Lancamentos/comprasDePlanoDoAluno.js';
 import { normalizeString } from '../utils.js';
-import { conferirVendas, pagosSemVenda, coberturaPorUnidade, faixaDeLeitura, diaDaVenda, tipoPagamentoPlano } from './conferenciaTecace.js';
+import { conferirVendas, pagosSemVenda, coberturaPorUnidade, faixaDeLeitura, diaDaVenda, tipoPagamentoPlano, diasEntre, DIAS_RENOVACAO } from './conferenciaTecace.js';
 
 const TABELA = 'alunos_pagamentos_tecace';
 const COLUNAS = 'cpf, nome, matricula, unidade, data, status, plano, parcela, parcelas, valor_pago, forma';
@@ -51,6 +51,16 @@ const lerHistoricoECadastro = async (cpfs, antesDe) => {
     return { historico, cadastro };
 };
 
+// Primeiro dia importado de cada unidade (para avisar "histórico curto": sem o mês anterior, a renovação não é reconhecida)
+const lerPrimeiraImportacao = async (unidades) => {
+    const r = {};
+    await Promise.all(unidades.map(async u => {
+        const { data } = await supabase.from(TABELA).select('data').eq('unidade', u).order('data', { ascending: true }).limit(1);
+        if (data?.[0]?.data) r[u] = data[0].data;
+    }));
+    return r;
+};
+
 /**
  * vendasPeriodo = vendas da tela no período (unidades da pessoa); todasVendas = as 90 dias carregadas;
  * noPeriodo(dia) = o pagamento cai no período escolhido? ativo = a pessoa tem a permissão 208.
@@ -87,7 +97,7 @@ export const useConferenciaTecace = ({ vendasPeriodo, todasVendas, mapCatalogo, 
     }, [pagamentos, vendasPeriodo, cobertura, mapCatalogo]);
 
     // Pagos sem venda: primeiro com as vendas que a tela já tem; os CPFs que sobram são conferidos na rede inteira
-    const [semVenda, setSemVenda] = useState({ chave: '', lista: [] });
+    const [semVenda, setSemVenda] = useState({ chave: '', lista: [], renovacoes: 0, inicioImportacao: {} });
     const chaveSemVenda = `${chaveLeitura}|${chavePeriodo}|${pagamentos.length}|${todasVendas.length}`;
     useEffect(() => {
         if (!pagamentos.length) return undefined;
@@ -112,8 +122,14 @@ export const useConferenciaTecace = ({ vendasPeriodo, todasVendas, mapCatalogo, 
                 if (!historico.has(c)) historico.set(c, []);
                 historico.get(c).push(p);
             });
-            const lista = pagosSemVenda(primeira, [...locais, ...rede], { historico, cadastro });
-            if (vivo) setSemVenda({ chave: chaveSemVenda, lista });
+            const inicioImportacao = await lerPrimeiraImportacao(unidades);
+            const todos = pagosSemVenda(primeira, [...locais, ...rede], { historico, cadastro });
+            // Renovação não precisa de venda (decisão do dono 1-A): sai da lista, a tela só mostra quantas foram
+            const lista = todos.filter(p => p.tipoAluno !== 'RENOVACAO').map(p => {
+                const inicio = inicioImportacao[String(p.unidade || '').trim().toUpperCase()];
+                return { ...p, historicoCurto: Boolean(inicio) && diasEntre(p.data, inicio) < DIAS_RENOVACAO };
+            });
+            if (vivo) setSemVenda({ chave: chaveSemVenda, lista, renovacoes: todos.length - lista.length, inicioImportacao });
         })().catch(e => { console.warn('Histórico × Tecace: não deu para conferir os pagos sem venda', e?.message || e); });
         return () => { vivo = false; };
         // a chave resume o que muda
@@ -133,6 +149,8 @@ export const useConferenciaTecace = ({ vendasPeriodo, todasVendas, mapCatalogo, 
         etiquetas,
         resumo,
         semVenda: semVenda.chave === chaveSemVenda ? semVenda.lista : null,
+        renovacoes: semVenda.chave === chaveSemVenda ? semVenda.renovacoes : 0,
+        inicioImportacao: semVenda.chave === chaveSemVenda ? semVenda.inicioImportacao : {},
         cobertura,
     };
 };

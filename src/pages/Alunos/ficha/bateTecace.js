@@ -13,9 +13,16 @@ export const DIAS_TOLERANCIA_TECACE = 1;
 // Palavras que não ajudam a dizer qual é o item (SLIM aparece em plano e em produto: "PLUS SLIM", "GARRAFA SLIM")
 const PALAVRAS_GENERICAS = new Set(['DE', 'DA', 'DO', 'DAS', 'DOS', 'E', 'COM', 'PRATIQUE', 'PLANO', 'SLIM', 'SLIN', 'MENSAL', 'UN', 'UND']);
 
-export const palavrasDoItem = (nome) => normalizar(nome)
-    .split(/[^A-Z0-9]+/)
-    .filter(p => p.length > 1 && !PALAVRAS_GENERICAS.has(p) && !/^\d+$/.test(p));
+// Mesmo item com nomes diferentes nos dois sistemas (dono, 10/12/2026: a reavaliação é a "SUPER BIO" no Tecace)
+const SINONIMOS = [[/SUPER ?BIO|BIOIMPED|REAVALIA/, 'REAVALIACAO']];
+
+export const palavrasDoItem = (nome) => {
+    const n = normalizar(nome);
+    const palavras = n.split(/[^A-Z0-9]+/)
+        .filter(p => p.length > 1 && !PALAVRAS_GENERICAS.has(p) && !/^\d+$/.test(p));
+    SINONIMOS.forEach(([re, palavra]) => { if (re.test(n)) palavras.push(palavra); });
+    return palavras;
+};
 
 // Os dois nomes falam do mesmo item? Basta uma palavra importante em comum (PLUS + NUTRI x NUTRI = sim).
 export const mesmoItem = (nomeVenda, nomeTecace) => {

@@ -9,21 +9,29 @@
 //    - NAO_ACHADA: nenhum pagamento de plano desse CPF perto da data.
 //    - AGUARDANDO: não achou, mas a planilha importada ainda não chega até 5 dias depois da venda.
 //    - sem etiqueta: unidade sem importação nesse período (não dá para saber).
+//    PRODUTO e SERVIÇO (decisão do dono 5-A, 10/12/2026): mesmo CPF, mesmo item pelo nome (bateTecace.js, a regra da ficha
+//    do aluno) até 1 dia antes/depois → CONFIRMADA, NAO_ACHADA ou AGUARDANDO (info.item = true).
 // 2) PAGO SEM VENDA: pagamento de plano na parcela 1 no Tecace sem venda de plano lançada (rede inteira) para o
 //    mesmo CPF até 5 dias antes/depois. Separado em:
 //    - NOVO: cadastro no Tecace até 60 dias antes do pagamento (venda esquecida, provável comissão perdida);
-//    - JA_ERA: cadastro mais antigo ou pagou outro contrato antes (renovação ou volta);
+//    - RENOVACAO (decisões do dono 1-A e 2-A, 10/12/2026): pagou a ÚLTIMA parcela (12 de 12, X de X) de um contrato do MESMO
+//      tipo (plano → plano, Nutri → Nutri) até 45 dias antes. Não precisa de venda: sai da lista (a tela só conta quantas).
+//      Nutri que vira plano (ou plano que vira Nutri) NÃO é renovação: aparece para conferir (tem comissão).
+//    - JA_ERA: cadastro mais antigo ou pagou outro contrato antes, sem ser renovação (voltou, trocou de plano no meio);
 //    - SEM_CADASTRO: CPF sem cadastro no nosso sistema.
 // Teste: node scripts/teste-historico-tecace.mjs
 // ==========================================
 import { chaveDocumento, documentoCompleto } from '../../../components/documento.js';
 import { ehPago, ehPlanoTecace, ehSoNutriTecace } from '../../Alunos/faturamentoTecace.js';
 import { classificar } from '../../Lancamentos/planoRepetido.js';
+import { mesmoItem, DIAS_TOLERANCIA_TECACE } from '../../Alunos/ficha/bateTecace.js';
 
 export const DIAS_JANELA_TECACE = 5;
 export const DIAS_ALUNO_NOVO = 60;
 // Pagou plano mais de 7 dias antes deste contrato = já era aluno (ex.: a parcela 12 de 12 do contrato anterior)
 const DIAS_CONTRATO_ANTERIOR = 7;
+// Última parcela do contrato anterior até 45 dias antes da parcela 1 nova = renovação
+export const DIAS_RENOVACAO = 45;
 
 const normalizar = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim();
 const temNutriNoNome = (nome) => /\bNUTRI\b/.test(normalizar(nome));
@@ -85,8 +93,20 @@ const indexarPorCpf = (pagamentos) => {
     return m;
 };
 
+// Produto ou serviço: o mesmo item pago no mesmo CPF até 1 dia antes/depois (a regra da ficha do aluno)
+const conferirItem = (v, pagamentosDoCpf, dia, cob) => {
+    if (diasEntre(dia, cob.de) < DIAS_TOLERANCIA_TECACE) return null;
+    const achou = pagamentosDoCpf
+        .filter(p => ehPago(p.status) && p.data && Math.abs(diasEntre(p.data, dia)) <= DIAS_TOLERANCIA_TECACE && mesmoItem(v.produto, p.plano))
+        .sort((a, b) => Math.abs(diasEntre(a.data, dia)) - Math.abs(diasEntre(b.data, dia)))[0];
+    if (achou) return { estado: 'CONFIRMADA', pagamento: achou, item: true };
+    if (diasEntre(cob.ate, dia) < DIAS_TOLERANCIA_TECACE) return { estado: 'AGUARDANDO', pagamento: null, item: true };
+    if (!cob.dias?.has(dia)) return null; // o dia da venda não foi importado: não dá para saber
+    return { estado: 'NAO_ACHADA', pagamento: null, item: true };
+};
+
 /**
- * Etiqueta de cada venda de plano. vendas = [{ id, cpf, data, produto, unidade, tipoCatalogo }].
+ * Etiqueta de cada venda (plano, produto ou serviço). vendas = [{ id, cpf, data, produto, unidade, tipoCatalogo }].
  * Devolve { [id]: { estado, pagamento } } (vendas sem etiqueta não aparecem).
  */
 export const conferirVendas = (vendas = [], pagamentos = [], cobertura = coberturaPorUnidade(pagamentos)) => {
@@ -97,7 +117,8 @@ export const conferirVendas = (vendas = [], pagamentos = [], cobertura = cobertu
         const cpf = chaveDocumento(v.cpf);
         const dia = diaDaVenda(v);
         const cob = cobertura[normalizar(v.unidade)];
-        if (!tipoVenda || !documentoCompleto(cpf) || !dia || !cob) return;
+        if (!documentoCompleto(cpf) || !dia || !cob) return;
+        if (!tipoVenda) { const r = conferirItem(v, porCpf.get(cpf) || [], dia, cob); if (r) resultado[v.id] = r; return; }
         // Antes da primeira importação da unidade, ou poucos dias importados em volta: não dá para saber
         if (diasEntre(dia, cob.de) < DIAS_JANELA_TECACE) return;
         let importados = 0;
@@ -142,16 +163,25 @@ export const pagosSemVenda = (pagamentosDoPeriodo = [], vendasRede = [], { histo
         const temVenda = (vendasPorCpf.get(cpf) || []).some(v => Math.abs(diasEntre(v.dia, p.data)) <= DIAS_JANELA_TECACE && servePara(v.tipo, t));
         if (temVenda) return;
         const dataCadastro = cadastro.has(cpf) ? cadastro.get(cpf) : undefined;
-        const pagouAntes = (historico.get(cpf) || []).some(h => tipoPagamentoPlano(h) && diasEntre(p.data, h.data) > DIAS_CONTRATO_ANTERIOR);
+        const anteriores = historico.get(cpf) || [];
+        const ehBase = Boolean(t.base);
+        const renovacao = anteriores.some(h => {
+            const th = tipoPagamentoPlano(h);
+            const n = Number(h.parcelas || 1);
+            const dias = diasEntre(p.data, h.data);
+            return th && n > 1 && Number(h.parcela) === n && Boolean(th.base) === ehBase && dias > 0 && dias <= DIAS_RENOVACAO;
+        });
+        const pagouAntes = anteriores.some(h => tipoPagamentoPlano(h) && diasEntre(p.data, h.data) > DIAS_CONTRATO_ANTERIOR);
         let tipoAluno;
-        if (pagouAntes) tipoAluno = 'JA_ERA';
+        if (renovacao) tipoAluno = 'RENOVACAO';
+        else if (pagouAntes) tipoAluno = 'JA_ERA';
         else if (dataCadastro === undefined) tipoAluno = 'SEM_CADASTRO';
         else if (dataCadastro && diasEntre(p.data, String(dataCadastro).slice(0, 10)) <= DIAS_ALUNO_NOVO) tipoAluno = 'NOVO';
         else if (dataCadastro) tipoAluno = 'JA_ERA';
         else tipoAluno = 'NOVO'; // cadastrado no sistema sem a data do Tecace: trata como novo (conferir)
         lista.push({ ...p, cpfChave: cpf, nutri: t.nutri && !t.base, tipoAluno, dataCadastro: dataCadastro || null });
     });
-    const ordem = { NOVO: 0, SEM_CADASTRO: 1, JA_ERA: 2 };
+    const ordem = { NOVO: 0, SEM_CADASTRO: 1, JA_ERA: 2, RENOVACAO: 3 };
     return lista.sort((a, b) => (ordem[a.tipoAluno] - ordem[b.tipoAluno]) || String(b.data).localeCompare(String(a.data)));
 };
 

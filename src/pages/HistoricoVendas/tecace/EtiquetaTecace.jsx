@@ -12,8 +12,17 @@ const MODELOS = {
     AGUARDANDO: { Icone: Clock, cor: 'text-slate-500 dark:text-slate-400', explica: 'Ainda não achei no Tecace, mas a planilha importada ainda não chega até 5 dias depois desta venda.' },
 };
 
+// Produto e serviço (5-A): o mesmo item pago no Tecace até 1 dia antes ou depois
+const EXPLICA_ITEM = {
+    CONFIRMADA: 'O mesmo item foi pago no Tecace (mesmo CPF) até 1 dia antes ou depois desta venda.',
+    NAO_ACHADA: 'Nenhum pagamento deste item no Tecace (mesmo CPF) até 1 dia antes ou depois: confira a venda (CPF, data ou se foi paga). O nome pode estar escrito diferente nos dois sistemas.',
+    AGUARDANDO: 'Ainda não achei no Tecace, mas a planilha importada ainda não chega ao dia seguinte a esta venda.',
+};
+
 const textoDe = (info) => {
     const p = info.pagamento;
+    if (info.item && info.estado === 'CONFIRMADA') return tx('Tecace: confirmado · {plano} pago em {dia}', { plano: p.plano, dia: dia(p.data) });
+    if (info.item && info.estado === 'NAO_ACHADA') return tx('Tecace: não achado');
     if (info.estado === 'CONFIRMADA') return tx('Tecace: confirmada · {plano} pago em {dia}', { plano: p.plano, dia: dia(p.data) });
     if (info.estado === 'MENSALIDADE') return tx('Tecace: só mensalidade (parcela {p} de {n}, {dia})', { p: p.parcela || 1, n: p.parcelas || 1, dia: dia(p.data) });
     if (info.estado === 'NAO_ACHADA') return tx('Tecace: não achada');
@@ -26,7 +35,7 @@ const EtiquetaTecace = ({ info }) => {
     if (!m) return null;
     const { Icone } = m;
     return (
-        <p className={`mt-1 flex items-start gap-1 text-[10px] font-bold whitespace-normal max-w-[320px] ${m.cor}`} title={tx(m.explica)}>
+        <p className={`mt-1 flex items-start gap-1 text-[10px] font-bold whitespace-normal max-w-[320px] ${m.cor}`} title={tx((info.item && EXPLICA_ITEM[info.estado]) || m.explica)}>
             <Icone className="w-3 h-3 shrink-0 mt-0.5" />
             <span>{textoDe(info)}</span>
         </p>

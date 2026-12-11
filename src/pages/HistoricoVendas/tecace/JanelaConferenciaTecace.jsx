@@ -1,13 +1,15 @@
 // Janela "Conferência com o Tecace" do Histórico (10/12/2026): pagos no Tecace sem venda lançada e vendas não achadas.
 // Só consulta (regras em conferenciaTecace.js). Nunca lança nem apaga venda.
 import React, { useMemo, useState } from 'react';
-import { ShieldCheck, Loader2, Copy } from 'lucide-react';
+import { ShieldCheck, Loader2, Copy, RefreshCw, AlertTriangle } from 'lucide-react';
 import Janela from '../../../components/celular/Janela.jsx';
 import CopyButton from '../CopyButton.jsx';
 import { formatarCPF, copiarTextoSeguro } from '../../Alunos/utils.js';
 import { avisar } from '../../../components/avisar.js';
 import { tx, localeAtual } from '../../../i18n/traduzir.js';
-import { DIAS_JANELA_TECACE, DIAS_ALUNO_NOVO, diaDaVenda } from './conferenciaTecace.js';
+import { DIAS_JANELA_TECACE, DIAS_ALUNO_NOVO, DIAS_RENOVACAO, diaDaVenda } from './conferenciaTecace.js';
+
+const somarDiasIso = (iso, n) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 
 const dataBR = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—');
 const dinheiro = (v) => Number(v || 0).toLocaleString(localeAtual(), { style: 'currency', currency: 'BRL' });
@@ -15,7 +17,7 @@ const dinheiro = (v) => Number(v || 0).toLocaleString(localeAtual(), { style: 'c
 const GRUPOS = [
     { id: 'NOVO', rotulo: 'Aluno novo: venda não lançada?', cor: 'text-rose-600 dark:text-rose-400', explica: 'Cadastro no Tecace até {dias} dias antes do pagamento. É o caso mais provável de venda esquecida (comissão que ninguém recebeu).' },
     { id: 'SEM_CADASTRO', rotulo: 'Sem cadastro no sistema', cor: 'text-amber-700 dark:text-amber-400', explica: 'O CPF não está no nosso cadastro de alunos: importe a planilha de alunos ou confira o CPF.' },
-    { id: 'JA_ERA', rotulo: 'Já era aluno (renovação ou volta)', cor: 'text-slate-600 dark:text-slate-300', explica: 'Cadastro antigo ou já pagava outro contrato antes. Pode ser renovação automática: confira se era para ter venda.' },
+    { id: 'JA_ERA', rotulo: 'Voltou ou trocou de plano: confira se teve venda', cor: 'text-slate-600 dark:text-slate-300', explica: 'Cadastro antigo ou já pagou outro contrato antes, mas não é renovação (o contrato anterior não terminou logo antes, ou passou de Nutri para plano). Quem volta depois de parar é venda nova.' },
 ];
 
 const JanelaConferenciaTecace = ({ tecace, vendas = [], onFechar, onAbrirAluno }) => {
@@ -50,7 +52,7 @@ const JanelaConferenciaTecace = ({ tecace, vendas = [], onFechar, onAbrirAluno }
                 </div>
             )}>
             <p className="mb-3 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                {tx('Cruza as vendas de plano lançadas com os pagamentos importados da planilha de Faturamento do Tecace (Alunos → Smart Paste), pelo CPF, até {dias} dias antes ou depois. Só avisa: nada é lançado, alterado ou apagado, e a comissão não muda.', { dias: DIAS_JANELA_TECACE })}
+                {tx('Cruza as vendas de plano lançadas com os pagamentos importados da planilha de Faturamento do Tecace (Alunos → Smart Paste), pelo CPF, até {dias} dias antes ou depois. Renovação (última parcela do contrato anterior até {renova} dias antes) não precisa de venda e não aparece. Só avisa: nada é lançado, alterado ou apagado, e a comissão não muda.', { dias: DIAS_JANELA_TECACE, renova: DIAS_RENOVACAO })}
             </p>
             <div className="flex flex-wrap gap-1.5 mb-3">
                 {abas.map(a => (
@@ -60,6 +62,18 @@ const JanelaConferenciaTecace = ({ tecace, vendas = [], onFechar, onAbrirAluno }
                     </button>
                 ))}
             </div>
+
+            {aba === 'SEM_VENDA' && tecace.semVenda !== null && (() => {
+                const curtas = Object.entries(tecace.inicioImportacao || {})
+                    .filter(([u]) => semVenda.some(p => p.historicoCurto && String(p.unidade || '').trim().toUpperCase() === u));
+                if (!curtas.length) return null;
+                return (
+                    <div className="mb-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                        <span>{curtas.map(([u, inicio]) => tx('Histórico curto em {unidade}: a planilha começa em {inicio}. Até {ate} uma renovação pode aparecer aqui como sem venda. Importe também a planilha do mês anterior.', { unidade: u, inicio: dataBR(inicio), ate: dataBR(somarDiasIso(inicio, DIAS_RENOVACAO - 1)) })).join(' ')}</span>
+                    </div>
+                );
+            })()}
 
             {aba === 'SEM_VENDA' && tecace.semVenda === null ? (
                 <div className="py-12 flex flex-col items-center gap-2 text-[11px] font-bold text-slate-400">
@@ -105,6 +119,7 @@ const JanelaConferenciaTecace = ({ tecace, vendas = [], onFechar, onAbrirAluno }
                                                     <td className="px-3 py-2 font-black uppercase text-slate-700 dark:text-slate-200">
                                                         {p.plano}
                                                         <span className="block text-[10px] font-bold normal-case text-slate-400">{tx('parcela {p} de {n}', { p: p.parcela || 1, n: p.parcelas || 1 })}{p.forma ? ` · ${p.forma}` : ''}</span>
+                                                        {p.historicoCurto && <span className="block text-[10px] font-bold normal-case text-amber-700 dark:text-amber-400">{tx('histórico curto: pode ser renovação')}</span>}
                                                     </td>
                                                     <td className="px-3 py-2 text-right font-black text-slate-700 dark:text-slate-200 whitespace-nowrap">{dinheiro(p.valor)}</td>
                                                     <td className="px-3 py-2 text-[10px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">{p.dataCadastro ? dataBR(p.dataCadastro) : '—'}</td>
@@ -149,6 +164,12 @@ const JanelaConferenciaTecace = ({ tecace, vendas = [], onFechar, onAbrirAluno }
                         </tbody>
                     </table>
                 </div>
+            )}
+            {aba === 'SEM_VENDA' && tecace.semVenda !== null && tecace.renovacoes > 0 && (
+                <p className="mt-3 flex items-center gap-1.5 text-[11px] font-bold text-slate-400">
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    {tx(tecace.renovacoes === 1 ? '1 renovação não aparece (não precisa de venda).' : '{qtd} renovações não aparecem (não precisam de venda).', { qtd: tecace.renovacoes })}
+                </p>
             )}
         </Janela>
     );
