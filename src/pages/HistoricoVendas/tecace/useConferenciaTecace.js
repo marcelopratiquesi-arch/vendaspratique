@@ -65,7 +65,8 @@ const lerPrimeiraImportacao = async (unidades) => {
  * vendasPeriodo = vendas da tela no período (unidades da pessoa); todasVendas = as 90 dias carregadas;
  * noPeriodo(dia) = o pagamento cai no período escolhido? ativo = a pessoa tem a permissão 208.
  */
-export const useConferenciaTecace = ({ vendasPeriodo, todasVendas, mapCatalogo, noPeriodo, chavePeriodo, ativo }) => {
+// comSemVenda = false: só as etiquetas (Fechamento → Conferência), sem a lista "pago no Tecace sem venda" (Etapa 2)
+export const useConferenciaTecace = ({ vendasPeriodo, todasVendas, mapCatalogo, noPeriodo, chavePeriodo, ativo, comSemVenda = true }) => {
     const tipoDe = (v) => mapCatalogo.get(normalizeString(v.produto || ''))?.tipo || 'outro';
 
     const { unidades, faixa } = useMemo(() => {
@@ -100,7 +101,7 @@ export const useConferenciaTecace = ({ vendasPeriodo, todasVendas, mapCatalogo, 
     const [semVenda, setSemVenda] = useState({ chave: '', lista: [], renovacoes: 0, inicioImportacao: {} });
     const chaveSemVenda = `${chaveLeitura}|${chavePeriodo}|${pagamentos.length}|${todasVendas.length}`;
     useEffect(() => {
-        if (!pagamentos.length) return undefined;
+        if (!pagamentos.length || !comSemVenda) return undefined;
         let vivo = true;
         (async () => {
             const doPeriodo = pagamentos.filter(p => noPeriodo(p.data));

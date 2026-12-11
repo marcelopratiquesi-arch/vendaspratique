@@ -24,11 +24,12 @@ igual('importação com buracos não acusa', Object.keys(conferirVendas([{ id: 1
     [pg(C, '2026-11-01', 'FIT', 3), pg(A, '2026-12-30', 'FIT', 3)])).length, 0);
 const venda = (id, cpf, data, produto) => ({ id, cpf, data, produto, unidade: U, tipoCatalogo: 'plano' });
 const vendas = [
-    venda(1, '529.982.247-25', '2026-12-05', 'PLUS SLIM'),           // parcela 1 dois dias antes → confirmada
-    venda(2, A, '2026-12-05', 'PRATIQUE NUTRI'),                    // só Nutri → procura o Nutri
+    venda(1, '529.982.247-25', '2026-12-04', 'PLUS SLIM'),           // parcela 1 um dia antes → confirmada
+    venda(11, A, '2026-12-05', 'PLUS SLIM'),                        // 2 dias depois e dia não importado → sem etiqueta
+    venda(2, A, '2026-12-04', 'PRATIQUE NUTRI'),                    // só Nutri → procura o Nutri
     venda(3, B, '2026-12-04', 'PLUS SLIM'),                         // só mensalidade
-    venda(4, C, '2026-12-01', 'FIT'),                               // nada perto
-    venda(5, C, '2026-12-19', 'FIT'),                               // a planilha só vai até 20/12 → aguardando
+    venda(4, C, '2026-12-02', 'FIT'),                               // dia importado, nada perto
+    venda(5, C, '2026-12-20', 'FIT'),                               // a planilha só vai até 20/12 → aguardando
     venda(6, C, '2026-10-01', 'FIT'),                               // antes da 1ª importação → sem etiqueta
     { ...venda(7, A, '2026-12-05', 'WHEY 40G'), tipoCatalogo: 'produto' }, // produto sem pagamento no dia (dia não importado) → sem etiqueta
     { ...venda(8, C, '2026-12-19', 'WHEY BRIGADEIRO DOSE ÚNICA 40G'), tipoCatalogo: 'produto' }, // Tecace 20/12 (1 dia) → confirmado
@@ -38,6 +39,8 @@ const r = conferirVendas(vendas, pagamentos);
 igual('estados', Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v.estado])),
     { 1: 'CONFIRMADA', 2: 'CONFIRMADA', 3: 'MENSALIDADE', 4: 'NAO_ACHADA', 5: 'AGUARDANDO', 8: 'CONFIRMADA', 10: 'NAO_ACHADA' });
 igual('produto marca item', [r[8].item, r[8].pagamento.plano], [true, 'WHEY 40G']);
+igual('plano com parcela 1 dois dias antes não confirma (1 dia de folga)', conferirVendas([venda(1, A, '2026-12-05', 'PLUS SLIM')],
+    [...pagamentos, pg(B, '2026-12-05', 'TOALHA', 1, 1)])[1]?.estado, 'NAO_ACHADA');
 igual('produto com 2 dias de diferença não confirma', conferirVendas([{ id: 1, cpf: C, data: '2026-12-18', produto: 'WHEY 40G', unidade: U, tipoCatalogo: 'produto' }],
     [...pagamentos, pg(C, '2026-12-18', 'TOALHA', 1, 1)])[1]?.estado, 'NAO_ACHADA');
 igual('reavaliação = SUPER BIO no Tecace', conferirVendas([{ id: 1, cpf: C, data: '2026-12-20', produto: 'REAVALIAÇÃO', unidade: U, tipoCatalogo: 'servico' }],
@@ -83,7 +86,7 @@ igual('Nutri 12/12 → Nutri 1/12 é renovação', pagosSemVenda([pg(N, '2026-12
 igual('parcela única antes não é renovação', pagosSemVenda([pg(R, '2026-12-10', 'PLUS SLIM', 1)], [], {
     historico: new Map([[R, [pg(R, '2026-11-20', 'PLUS SLIM', 1, 1)]]]), cadastro: new Map([[R, '2024-01-01']]) })[0].tipoAluno, 'JA_ERA');
 igual('venda de plano em outra data não serve', pagosSemVenda([pg(D, '2026-12-20', 'PLUS SLIM', 1)], [venda(9, D, '2026-12-01', 'PLUS SLIM')]).length, 1);
-igual('faixa de leitura com folga', faixaDeLeitura(['2026-12-10', '2026-12-01']), { de: '2026-11-26', ate: '2026-12-15' });
+igual('faixa de leitura com folga', faixaDeLeitura(['2026-12-10', '2026-12-01']), { de: '2026-11-30', ate: '2026-12-11' });
 
 console.log(falhas ? `\n❌ ${falhas} falha(s)` : '\n✅ Tudo certo');
 process.exit(falhas ? 1 : 0);

@@ -17,7 +17,7 @@ const formatMoney = (val) => {
 const TabPlanos = ({ planos, temVisaoGlobal, tecace: estadoTecace, acoes }) => {
     // Plano no Tecace (10/12/2026): em cima das compras do sistema, só os planos (Ver tudo mostra os produtos também)
     const tecace = <QuadroPlanoTecace estado={estadoTecace} aba="planos" />;
-    const pagamentosTecace = estadoTecace?.pagamentos || [];
+    const etiquetasTecace = estadoTecace?.etiquetas; // regra única (Histórico, Fechamento e ficha)
     const comAcoes = temAlgumaAcao(acoes);
     if (!planos || planos.length === 0) {
         return (
@@ -44,7 +44,7 @@ const TabPlanos = ({ planos, temVisaoGlobal, tecace: estadoTecace, acoes }) => {
                     direita={<span className="text-sm font-black text-slate-800 dark:text-slate-200">{formatMoney(plano.valor)}</span>}>
                     {temVisaoGlobal && plano.unidade ? <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{plano.unidade}</p> : null}
                     <div className="flex flex-wrap items-center justify-between gap-2 mt-1">
-                        <EtiquetaTecace venda={plano} pagamentos={pagamentosTecace} />
+                        <EtiquetaTecace venda={plano} etiquetas={etiquetasTecace} />
                         <BotoesVenda venda={plano} acoes={acoes} />
                     </div>
                 </CartaoCelular>
@@ -66,10 +66,10 @@ const TabPlanos = ({ planos, temVisaoGlobal, tecace: estadoTecace, acoes }) => {
                     {planos.map((plano, idx) => (
                         <tr key={plano.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
                             <td className="px-5 py-4">
-                                <div className="flex items-center gap-2">
+                                <div className="flex flex-wrap items-center gap-x-2">
                                     {idx === 0 && <span className="bg-emerald-500 w-2 h-2 rounded-full"></span>}
                                     <span className={`text-xs font-black uppercase tracking-tight ${idx === 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-700 dark:text-slate-300'}`}>{plano.produto}</span>
-                                    <EtiquetaTecace venda={plano} pagamentos={pagamentosTecace} />
+                                    <EtiquetaTecace venda={plano} etiquetas={etiquetasTecace} />
                                 </div>
                             </td>
                             <td className="px-5 py-4 text-xs font-bold text-slate-600 dark:text-slate-400">{formatarDataBR(plano.data || plano.created_at)}</td>

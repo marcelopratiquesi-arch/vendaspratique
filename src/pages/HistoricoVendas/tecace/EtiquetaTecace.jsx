@@ -6,10 +6,10 @@ import { tx } from '../../../i18n/traduzir.js';
 const dia = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().slice(0, 2).join('/') : '');
 
 const MODELOS = {
-    CONFIRMADA: { Icone: CheckCircle2, cor: 'text-emerald-600 dark:text-emerald-400', explica: 'O aluno começou um contrato no Tecace (parcela 1) perto da data desta venda.' },
+    CONFIRMADA: { Icone: CheckCircle2, cor: 'text-emerald-600 dark:text-emerald-400', explica: 'O aluno começou um contrato no Tecace (parcela 1) até 1 dia antes ou depois desta venda.' },
     MENSALIDADE: { Icone: AlertTriangle, cor: 'text-amber-700 dark:text-amber-400', explica: 'No Tecace o aluno só pagou a mensalidade de um contrato que já existia: confira se foi venda nova.' },
-    NAO_ACHADA: { Icone: XCircle, cor: 'text-rose-600 dark:text-rose-400', explica: 'Nenhum pagamento de plano deste CPF no Tecace até 5 dias antes ou depois da venda: confira a venda (CPF, data ou se foi paga).' },
-    AGUARDANDO: { Icone: Clock, cor: 'text-slate-500 dark:text-slate-400', explica: 'Ainda não achei no Tecace, mas a planilha importada ainda não chega até 5 dias depois desta venda.' },
+    NAO_ACHADA: { Icone: XCircle, cor: 'text-rose-600 dark:text-rose-400', explica: 'Nenhum pagamento de plano deste CPF no Tecace até 1 dia antes ou depois da venda: confira a venda (CPF, data ou se foi paga).' },
+    AGUARDANDO: { Icone: Clock, cor: 'text-slate-500 dark:text-slate-400', explica: 'Ainda não achei no Tecace, mas a planilha importada ainda não chega ao dia seguinte a esta venda.' },
 };
 
 // Produto e serviço (5-A): o mesmo item pago no Tecace até 1 dia antes ou depois

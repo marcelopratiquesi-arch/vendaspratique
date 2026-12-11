@@ -1,6 +1,8 @@
 // Teste da ficha do aluno: editar/apagar venda e "bate com o Tecace" (10/12/2026): node scripts/teste-ficha-vendas.mjs
 // Dados inventados (nunca CPF ou nome de aluno real em teste).
-import { mesmoItem, situacaoTecaceDaVenda, palavrasDoItem } from '../src/pages/Alunos/ficha/bateTecace.js';
+import { mesmoItem, palavrasDoItem } from '../src/pages/Alunos/ficha/bateTecace.js';
+import { conferirVendas, ehAlertaTecace, ehConfirmadaTecace } from '../src/pages/HistoricoVendas/tecace/conferenciaTecace.js';
+import { motivoFinal, MOTIVOS_TECACE } from '../src/pages/FechamentoCaixa/tecace/conferirComTecace.js';
 import { podeMexerNaUnidade, comissaoUnitaria, montarPayloadEdicao, mudancasDaEdicao } from '../src/pages/Alunos/ficha/vendaNaFicha.js';
 
 let falhas = 0;
@@ -19,16 +21,25 @@ igual('PLUS + NUTRI x PLUS SLIM', mesmoItem('PLUS + NUTRI', 'PLUS SLIM'), true);
 igual('GARRAFA SLIM x PLUS SLIM não é o mesmo (SLIM não conta)', mesmoItem('GARRAFA SLIM', 'PLUS SLIM'), false);
 igual('WHEY x ENERGY não é o mesmo', mesmoItem('WHEY 40G CHOCOLATE', 'ENERGY 20G'), false);
 
-// ---------- bate com o Tecace ----------
-const pg = (data, plano, status = 'PAGO') => ({ data, plano, status });
-const pagos = [pg('2026-12-10', 'GARRAFA'), pg('2026-12-10', 'NUTRI GYMPASS'), pg('2026-11-05', 'PLUS SLIM', 'ESTORNADO')];
-igual('venda com pagamento no mesmo dia = bate', situacaoTecaceDaVenda({ data: '2026-12-10', produto: 'GARRAFA SLIM' }, pagos), 'bate');
-igual('1 dia de diferença ainda bate', situacaoTecaceDaVenda({ data: '2026-12-11', produto: 'NUTRI GYMPASS' }, pagos), 'bate');
-igual('2 dias de diferença não bate', situacaoTecaceDaVenda({ data: '2026-12-12', produto: 'NUTRI GYMPASS' }, pagos), 'nao_bate');
-igual('item sem pagamento no mês importado = não bate', situacaoTecaceDaVenda({ data: '2026-12-10', produto: 'WHEY 40G' }, pagos), 'nao_bate');
-igual('pagamento estornado não conta', situacaoTecaceDaVenda({ data: '2026-11-05', produto: 'PLUS SLIM' }, pagos), 'nao_bate');
-igual('mês sem nada importado = não mostra nada', situacaoTecaceDaVenda({ data: '2026-09-10', produto: 'PLUS SLIM' }, pagos), null);
-igual('aluno sem Tecace = não mostra nada', situacaoTecaceDaVenda({ data: '2026-12-10', produto: 'GARRAFA' }, []), null);
+// ---------- bate com o Tecace: a ficha usa a REGRA ÚNICA (a mesma do Histórico e do Fechamento) ----------
+const CPF = '52998224725', U = 'SANTA INES 2';
+const pg = (data, plano, status = 'PAGO', parcela = 1, parcelas = 1) => ({ cpf: CPF, unidade: U, data, plano, status, parcela, parcelas });
+const pagos = [pg('2026-12-10', 'GARRAFA'), pg('2026-12-10', 'NUTRI GYMPASS', 'PAGO', 1, 12), pg('2026-11-05', 'PLUS SLIM', 'ESTORNADO', 1, 12)];
+const cob = { [U]: { de: '2026-11-01', ate: '2026-12-20', dias: new Set(['2026-11-05', '2026-12-10', '2026-12-11', '2026-12-12']) } };
+const est = (data, produto, tipoCatalogo, cobertura = cob) => conferirVendas([{ id: 1, cpf: CPF, unidade: U, data, produto, tipoCatalogo }], pagos, cobertura)[1]?.estado || null;
+igual('produto com pagamento no mesmo dia = confirmado', est('2026-12-10', 'GARRAFA SLIM', 'produto'), 'CONFIRMADA');
+igual('Nutri 1 dia depois ainda confirma', est('2026-12-11', 'NUTRI GYMPASS', 'produto'), 'CONFIRMADA');
+igual('2 dias de diferença = não achado', est('2026-12-12', 'NUTRI GYMPASS', 'produto'), 'NAO_ACHADA');
+igual('pagamento estornado não conta', est('2026-11-05', 'PLUS SLIM', 'plano'), 'NAO_ACHADA');
+igual('dia não importado = não mostra nada', est('2026-12-15', 'GARRAFA', 'produto'), null);
+igual('unidade sem Tecace = não mostra nada', est('2026-12-10', 'GARRAFA', 'produto', {}), null);
+igual('⚠️ e ✓', [ehAlertaTecace({ estado: 'NAO_ACHADA' }), ehAlertaTecace({ estado: 'MENSALIDADE' }), ehAlertaTecace({ estado: 'AGUARDANDO' }), ehConfirmadaTecace({ estado: 'CONFIRMADA' })], [true, true, false, true]);
+
+// ---------- motivo da venda com ⚠️ ----------
+igual('motivos do dono', MOTIVOS_TECACE, ['Pagamento em outro dia', 'Lançado no aluno errado, já corrigi', 'Outro']);
+igual('motivo pronto', motivoFinal('Pagamento em outro dia', ''), 'Pagamento em outro dia');
+igual('Outro sem texto não vale', motivoFinal('Outro', '  '), '');
+igual('Outro com texto', motivoFinal('Outro', ' pagou no cartão da mãe '), 'Outro: pagou no cartão da mãe');
 
 // ---------- quem pode mexer ----------
 igual('Admin (null) mexe em qualquer unidade', podeMexerNaUnidade('CASTELINHO', null), true);

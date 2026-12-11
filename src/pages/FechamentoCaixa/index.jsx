@@ -3,7 +3,11 @@ import { supabase } from '../../supabaseClient.js';
 import { SeletorPeriodo, calcularPreset, isoLocal, FiltroMultiplo } from '../HistoricoVendas/FiltrosCompactos.jsx';
 import { marcadosDe, todosMarcados, unicoMarcado } from '../../components/caixinhas.js';
 import { usePeriodoPadrao } from '../../components/periodoPadrao.js';
-import { pedirMotivoExclusao, excluirVendaComMotivo } from '../HistoricoVendas/utils.js';
+import { pedirMotivoExclusao, excluirVendaComMotivo, normalizeString } from '../HistoricoVendas/utils.js';
+import { useConferenciaTecace } from '../HistoricoVendas/tecace/useConferenciaTecace.js';
+import { ehAlertaTecace, ehConfirmadaTecace } from '../HistoricoVendas/tecace/conferenciaTecace.js';
+import { conferirVendasComTecace, AVISO_SEM_SQL_TECACE } from './tecace/conferirComTecace.js';
+import JanelaMotivoTecace from './tecace/JanelaMotivoTecace.jsx';
 import ConferenciaTab from './ConferenciaTab.jsx';
 import JanelaConferenciaTecace from './tecace/JanelaConferenciaTecace.jsx';
 import ComissoesTab from './ComissoesTab.jsx';
@@ -20,6 +24,10 @@ import PainelPagamento from './PainelPagamento.jsx';
 import { usePagamentosComissao, mesDaFaixa, pagamentoDe, mensagemDaTrava, pagamentosDeSetor, idsPagosPorSetor, ehPagamentoDeSetor } from './pagamentosComissao.js';
 import { consumirSubaba, avisarSubabaAtual, EVENTO_PEDIR_SUBABA } from '../../components/subAbas.js';
 import { criarPessoaDaVenda, AMBIGUO, normalizarNome } from './pessoaDaVenda.js';
+
+// Fechamento só usa as etiquetas do Tecace (sem a lista de pagos sem venda)
+const SEM_VENDAS = [];
+const NUNCA = () => false;
 
 const FechamentoCaixa = ({ vendas = [], setVendas, usuarioLogado, visitantes = [], avaliacoes = [], colaboradores = [] }) => {
     const [subAba, setSubAba] = useState(() => consumirSubaba('fechamento') || 'conferencia');
@@ -158,9 +166,49 @@ const FechamentoCaixa = ({ vendas = [], setVendas, usuarioLogado, visitantes = [
         return passUnidade && passSeguranca && (!passaSetor || passaSetor(v));
     });
 
+    // Etiquetas do Tecace na Conferência (10/12/2026, decisões do dono 1-A e 1-C): a MESMA regra do Histórico e da ficha
+    // do aluno. ✓ confere em lote; ⚠️ só uma por uma, com motivo; "Conferir Tela" não vale enquanto houver ⚠️.
+    const mapCatalogoTecace = useMemo(() => {
+        const m = new Map();
+        catalogoGeral.forEach(c => m.set(normalizeString(c.nome || ''), c));
+        return m;
+    }, [catalogoGeral]);
+    const tecace = useConferenciaTecace({
+        vendasPeriodo: vendasParaConferencia, todasVendas: SEM_VENDAS, mapCatalogo: mapCatalogoTecace,
+        noPeriodo: NUNCA, chavePeriodo: '', ativo: subAba === 'conferencia', comSemVenda: false,
+    });
+    const etiquetasTecace = tecace.etiquetas;
+    const [motivoTecace, setMotivoTecace] = useState(null); // { venda, info }: janela do motivo de uma venda com ⚠️
+
+    const conferirComEtiqueta = async (lista, situacao, motivo) => {
+        const r = await conferirVendasComTecace(supabase, lista, { situacao, motivo, nome: usuarioLogado?.nome });
+        if (!r.ok) {
+            console.error('Erro ao conferir com o Tecace:', r.erro);
+            avisar(mensagemDaTrava(r.erro) || tx('Não foi possível conferir. Nada foi marcado.'), 'erro');
+            return false;
+        }
+        const ids = lista.map(v => v.id);
+        setVendas(atual => atual.map(v => ids.includes(v.id) ? { ...v, conferiu: true, conferido_por: r.conferido_por, conferido_em: r.conferido_em } : v));
+        if (r.faltaSql) avisar(AVISO_SEM_SQL_TECACE(), 'atencao');
+        return true;
+    };
+
+    // "Conferir as ✓": só as vendas que o Tecace confirmou, ainda não conferidas e fora de mês pago
+    const conferirAsConfirmadas = async (ids = []) => {
+        const alvo = vendas.filter(v => ids.includes(v.id) && !v.conferiu && !vendaEstaTravada(v) && ehConfirmadaTecace(etiquetasTecace[v.id]));
+        if (alvo.length === 0) return;
+        if (!window.confirm(tx('Conferir as {qtd} vendas que o Tecace confirmou (✓)?', { qtd: alvo.length }))) return;
+        if (await conferirComEtiqueta(alvo, 'CONFIRMADA')) avisar(tx('{qtd} vendas conferidas pelo Tecace.', { qtd: alvo.length }), 'sucesso');
+    };
+
     const toggleConferido = async (id, statusAtual) => {
         const venda = vendas.find(v => v.id === id);
         if (vendaEstaTravada(venda)) { avisar(tx('O pagamento desta venda já foi aprovado: a conferência não pode mais ser mexida.'), 'atencao'); return; }
+        if (!statusAtual) {
+            const info = etiquetasTecace[id];
+            if (ehAlertaTecace(info)) { setMotivoTecace({ venda, info }); return; }
+            if (ehConfirmadaTecace(info)) { await conferirComEtiqueta([venda], 'CONFIRMADA'); return; }
+        }
         const novoStatus = !statusAtual;
         const validadorNome = novoStatus ? usuarioLogado.nome : null;
         const validadorData = novoStatus ? new Date().toISOString() : null;
@@ -222,6 +270,12 @@ const FechamentoCaixa = ({ vendas = [], setVendas, usuarioLogado, visitantes = [
     const marcarTodosConferidos = async (idsParaMarcar = []) => {
         const idsAlvo = Array.isArray(idsParaMarcar) && idsParaMarcar.length > 0 ? idsParaMarcar : vendasParaConferencia.map(v => v.id);
         if (idsAlvo.length === 0) return;
+        // Com ⚠️ do Tecace na lista, "Conferir Tela" não vale (decisão do dono 10-C): essas são conferidas uma por uma
+        const comAlerta = vendas.filter(v => idsAlvo.includes(v.id) && !v.conferiu && ehAlertaTecace(etiquetasTecace[v.id])).length;
+        if (comAlerta > 0) {
+            avisar(tx('Tem {qtd} vendas com ⚠️ do Tecace na lista: confira essas uma por uma, com o motivo. Depois use "Conferir as ✓" ou "Conferir Tela".', { qtd: comAlerta }), 'atencao');
+            return;
+        }
         if (!window.confirm(tx("Marcar os {length} itens da lista atual como CONFERIDOS?", { length: idsAlvo.length }))) return;
         
         const validadorNome = usuarioLogado.nome;
@@ -509,6 +563,19 @@ const FechamentoCaixa = ({ vendas = [], setVendas, usuarioLogado, visitantes = [
                     setSetoresOcultos={setSetoresOcultos}
                     opcoesSetor={opcoesSetor}
                     onAbrirTecace={() => setJanelaTecace(true)}
+                    etiquetasTecace={etiquetasTecace}
+                    onConferirConfirmadas={conferirAsConfirmadas}
+                />
+            )}
+            {motivoTecace && (
+                <JanelaMotivoTecace
+                    venda={motivoTecace.venda}
+                    info={motivoTecace.info}
+                    onFechar={() => setMotivoTecace(null)}
+                    onConfirmar={async (motivo) => {
+                        const ok = await conferirComEtiqueta([motivoTecace.venda], motivoTecace.info.estado, motivo);
+                        if (ok) setMotivoTecace(null);
+                    }}
                 />
             )}
             {janelaTecace && (

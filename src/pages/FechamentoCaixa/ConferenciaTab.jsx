@@ -9,6 +9,8 @@ import { podeFazer } from '../../permissoes/catalogoPermissoes.js';
 import { useEhCelular } from '../../components/celular/ehCelular.js';
 import { CartaoCelular, OrdenarCelular } from '../../components/celular/Cartao.jsx';
 import { FiltroMultiplo } from '../HistoricoVendas/FiltrosCompactos.jsx';
+import EtiquetaTecace from '../HistoricoVendas/tecace/EtiquetaTecace.jsx';
+import { ehAlertaTecace, ehConfirmadaTecace } from '../HistoricoVendas/tecace/conferenciaTecace.js';
 
 const CARTOES_POR_VEZ = 30; // celular: os cartões entram aos poucos para a tela não travar
 
@@ -96,7 +98,10 @@ const ConferenciaTab = ({
     setoresOcultos = [],
     setSetoresOcultos = () => {},
     opcoesSetor = [],
-    onAbrirTecace = null // Conferir com o Tecace (04/12/2026, permissão 409)
+    onAbrirTecace = null, // Conferir com o Tecace (04/12/2026, permissão 409)
+    // Etiquetas do Tecace (10/12/2026, regra única com o Histórico e a ficha): { [id]: { estado, pagamento } }
+    etiquetasTecace = {},
+    onConferirConfirmadas = null
 }) => {
     // Ações pelas permissões (Configurações → Permissões, Etapa 2): 405 conferir/editar/excluir; 406 conferir a tela toda
     const podeAgir = podeFazer(usuarioLogado, '405');
@@ -174,6 +179,15 @@ const ConferenciaTab = ({
     }, [vendasCategorizadas, vendedoresOcultos, planosOcultos, produtosOcultos, servicosOcultos]);
 
     const valorTotalFiltrado = vendasFiltradas.reduce((acc, v) => acc + (Number(v.valor) || 0), 0);
+
+    // Tecace: quantas ✓ dá para conferir de uma vez e quantas ⚠️ ficam para conferir uma por uma (só as pendentes)
+    const tecaceNaTela = useMemo(() => {
+        const pendentes = vendasFiltradas.filter(v => !v.conferiu && !estaTravada(v));
+        return {
+            confirmadas: pendentes.filter(v => ehConfirmadaTecace(etiquetasTecace[v.id])).map(v => v.id),
+            alertas: pendentes.filter(v => ehAlertaTecace(etiquetasTecace[v.id])).length,
+        };
+    }, [vendasFiltradas, etiquetasTecace, estaTravada]);
 
     // ==========================================
     // 3. MOTOR DE ORDENAÇÃO
@@ -459,6 +473,7 @@ const ConferenciaTab = ({
                                     <span className="bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded text-[10px] mr-1.5 dark:bg-blue-500/20 dark:text-blue-300">{v.quantidade}x</span>
                                     {v.produto}
                                 </div>
+                                <EtiquetaTecace info={etiquetasTecace[v.id]} />
                                 <div className="flex items-center gap-1.5 mt-1.5 text-[10px] font-bold text-slate-600 uppercase tracking-widest dark:text-slate-300">
                                     <User className="w-3 h-3 text-slate-400 shrink-0" />{shortName(v.vendedor)}
                                 </div>
@@ -661,7 +676,21 @@ const ConferenciaTab = ({
                             <span className="text-xl md:text-3xl font-black text-blue-700 tracking-tight leading-none mt-1 dark:text-blue-400">{formatMoney(valorTotalFiltrado)}</span>
                         </div>
                         
-                        <div className="flex flex-col max-md:flex-row gap-2 w-full sm:w-36 shrink-0 h-full justify-end max-md:[&>button]:h-10">
+                        <div className="flex flex-col max-md:flex-row max-md:flex-wrap gap-2 w-full sm:w-36 shrink-0 h-full justify-end max-md:[&>button]:h-10">
+                            {podeAgir && onConferirConfirmadas && tecaceNaTela.confirmadas.length > 0 && (
+                                <button
+                                    onClick={() => onConferirConfirmadas(tecaceNaTela.confirmadas)}
+                                    title={tx('Confere de uma vez as vendas que o Tecace confirmou (✓). As com ⚠️ são conferidas uma por uma, com o motivo.')}
+                                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-black uppercase tracking-widest py-2 rounded-xl shadow-md transition-all flex items-center justify-center gap-1.5"
+                                >
+                                    <Check className="w-3.5 h-3.5" />{' '}{tx('Conferir as ✓ ({qtd})', { qtd: tecaceNaTela.confirmadas.length })}
+                                </button>
+                            )}
+                            {tecaceNaTela.alertas > 0 && (
+                                <p className="text-[10px] font-black text-amber-700 dark:text-amber-400 text-center leading-tight" title={tx('O Tecace não confirma estas vendas: clique em PENDENTE em cada uma e diga o motivo.')}>
+                                    ⚠️ {tx('{qtd} para conferir uma por uma', { qtd: tecaceNaTela.alertas })}
+                                </p>
+                            )}
                             {podeConferirTela && (
                                 <button 
                                     onClick={() => {
@@ -788,6 +817,7 @@ const ConferenciaTab = ({
                                             <span className="bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded text-[10px] dark:bg-blue-500/20 dark:text-blue-300">{v.quantidade}x</span>
                                             {v.produto}
                                         </div>
+                                        <EtiquetaTecace info={etiquetasTecace[v.id]} />
                                         <div className="flex items-center gap-1.5 mt-2 bg-slate-100 w-fit px-2 py-1 rounded-md border border-slate-200 dark:bg-slate-800 dark:border-slate-800" title={v.vendedor}>
                                             <User className="w-3 h-3 text-slate-400" />
                                             <span className="text-[10px] font-bold text-slate-600 uppercase tracking-widest dark:text-slate-300">{shortName(v.vendedor)}</span>

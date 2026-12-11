@@ -17,7 +17,7 @@ const formatMoney = (val) => {
 const TabProdutos = ({ produtos, temVisaoGlobal, tecace: estadoTecace, acoes }) => {
     // Produtos no Tecace (10/12/2026, decisão do dono 1-A): em cima das compras do sistema (Ver tudo mostra os planos também)
     const tecace = <QuadroPlanoTecace estado={estadoTecace} aba="produtos" />;
-    const pagamentosTecace = estadoTecace?.pagamentos || [];
+    const etiquetasTecace = estadoTecace?.etiquetas; // regra única (Histórico, Fechamento e ficha)
     const comAcoes = temAlgumaAcao(acoes);
     if (!produtos || produtos.length === 0) {
         return (
@@ -44,7 +44,7 @@ const TabProdutos = ({ produtos, temVisaoGlobal, tecace: estadoTecace, acoes }) 
                     direita={<span className="text-sm font-black text-slate-800 dark:text-slate-200">{formatMoney(p.valor)}</span>}>
                     {temVisaoGlobal && p.unidade ? <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{p.unidade}</p> : null}
                     <div className="flex flex-wrap items-center justify-between gap-2 mt-1">
-                        <EtiquetaTecace venda={p} pagamentos={pagamentosTecace} />
+                        <EtiquetaTecace venda={p} etiquetas={etiquetasTecace} />
                         <BotoesVenda venda={p} acoes={acoes} />
                     </div>
                 </CartaoCelular>
@@ -68,10 +68,10 @@ const TabProdutos = ({ produtos, temVisaoGlobal, tecace: estadoTecace, acoes }) 
                         <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
                             <td className="px-5 py-4 text-xs font-black text-amber-600 dark:text-amber-400">{String(p.quantidade || 1).padStart(2, '0')}x</td>
                             <td className="px-5 py-4">
-                                <div className="flex items-center gap-2">
+                                <div className="flex flex-wrap items-center gap-x-2">
                                     {idx === 0 && <span className="bg-amber-500 w-2 h-2 rounded-full"></span>}
                                     <span className={`text-xs font-black uppercase tracking-tight ${idx === 0 ? 'text-amber-700 dark:text-amber-400' : 'text-slate-700 dark:text-slate-300'}`}>{p.produto}</span>
-                                    <EtiquetaTecace venda={p} pagamentos={pagamentosTecace} />
+                                    <EtiquetaTecace venda={p} etiquetas={etiquetasTecace} />
                                 </div>
                             </td>
                             <td className="px-5 py-4 text-xs font-bold text-slate-600 dark:text-slate-400">{formatarDataBR(p.data || p.created_at)}</td>

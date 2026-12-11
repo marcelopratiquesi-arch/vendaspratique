@@ -1,12 +1,9 @@
 // ==========================================
-// FICHA DO ALUNO: a venda do sistema "bate com o Tecace"? (decisão do dono 6-A, 10/12/2026)
-// Ao lado de cada venda: ✓ quando existe pagamento PAGO no Tecace com o mesmo item até 1 dia antes/depois;
-// ⚠️ quando não existe. Só AVISA, nunca bloqueia (o nome pode ser escrito diferente nos dois sistemas).
-// Só marca vendas de meses em que este aluno tem algum pagamento importado: antes da importação não dá para saber.
+// "Mesmo item" entre a venda do sistema e o pagamento do Tecace (nomes diferentes nos dois sistemas) e a folga de 1 dia.
+// Usado pela regra única do Tecace (Histórico, ficha do aluno e Fechamento).
 // Só regras (sem tela e sem banco): teste em scripts/teste-ficha-vendas.mjs
 // ==========================================
-import { normalizar, diasEntre } from '../../FechamentoCaixa/tecace/cruzarTecace.js';
-import { ehPago } from '../faturamentoTecace.js';
+import { normalizar } from '../../FechamentoCaixa/tecace/cruzarTecace.js';
 
 export const DIAS_TOLERANCIA_TECACE = 1;
 
@@ -31,19 +28,5 @@ export const mesmoItem = (nomeVenda, nomeTecace) => {
     return palavrasDoItem(nomeTecace).some(p => a.has(p));
 };
 
-const dataDaVenda = (v) => String(v?.data || v?.created_at || '').slice(0, 10);
-
-/**
- * Situação de UMA venda frente aos pagamentos do Tecace do aluno.
- * Devolve 'bate' | 'nao_bate' | null (null = mês sem nada importado: não dá para saber, não mostra nada).
- */
-export const situacaoTecaceDaVenda = (venda, pagamentos = []) => {
-    const dia = dataDaVenda(venda);
-    if (!dia || !pagamentos.length) return null;
-    const mesesImportados = new Set(pagamentos.map(p => String(p.data || '').slice(0, 7)).filter(Boolean));
-    if (!mesesImportados.has(dia.slice(0, 7))) return null;
-    const achou = pagamentos.some(p => ehPago(p.status) && p.data
-        && Math.abs(diasEntre(p.data, dia)) <= DIAS_TOLERANCIA_TECACE
-        && mesmoItem(venda.produto, p.plano));
-    return achou ? 'bate' : 'nao_bate';
-};
+// A situação da venda (✓ / ⚠️) é decidida pela REGRA ÚNICA em HistoricoVendas/tecace/conferenciaTecace.js
+// (decisão do dono 1-A, 10/12/2026): aqui ficam só as peças de comparar nomes e a folga de 1 dia.

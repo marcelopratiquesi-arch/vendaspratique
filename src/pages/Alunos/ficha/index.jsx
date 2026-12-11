@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { supabase } from '../../../supabaseClient.js';
 import { ArrowLeft, User, Bookmark, ShoppingBag, Dumbbell, MessageCircle, Clock, Loader2, UserPlus, ShoppingCart } from 'lucide-react';
 import CabecalhoFicha from './CabecalhoFicha.jsx';
@@ -18,9 +18,13 @@ import { podeVer, podeFazer } from '../../../permissoes/catalogoPermissoes.js';
 import { chaveDocumento } from '../../../components/documento.js';
 import { usePagamentosTecaceDoAluno } from './usePagamentosTecaceDoAluno.js';
 import JanelaEditarVendaFicha from './JanelaEditarVendaFicha.jsx';
+import { useEtiquetasTecaceDaFicha } from './useEtiquetasTecaceDaFicha.js';
+import { ehAlertaTecace, ehConfirmadaTecace } from '../../HistoricoVendas/tecace/conferenciaTecace.js';
+import { conferirVendasComTecace, AVISO_SEM_SQL_TECACE } from '../../FechamentoCaixa/tecace/conferirComTecace.js';
+import JanelaMotivoTecace from '../../FechamentoCaixa/tecace/JanelaMotivoTecace.jsx';
 import { podeMexerNaUnidade } from './vendaNaFicha.js';
 import { pedirMotivoExclusao, excluirVendaComMotivo } from '../../HistoricoVendas/utils.js';
-import { vendaTravada } from '../../FechamentoCaixa/regrasPagamento.js';
+import { vendaTravada, mensagemDaTrava } from '../../FechamentoCaixa/regrasPagamento.js';
 import { avisar } from '../../../components/avisar.js';
 
 // Abas da ficha pelas permissões (Configurações → Permissões, 06/11/2026; padrão = como era). Dados é a principal.
@@ -45,6 +49,11 @@ const FichaAluno = ({ aluno, onVoltar, rotuloVoltar = tx('Voltar para Lista'), o
     // (204 editar, 205 apagar), só nas unidades da pessoa (função seg_minhas_unidades do banco; null = todas).
     const podeEditarVenda = !semAcoesVenda && podeFazer(usuarioLogado, '204');
     const podeExcluirVenda = !semAcoesVenda && podeFazer(usuarioLogado, '205');
+    // "Verificar" = conferir no Fechamento (decisões do dono 2-B e 3-A, 10/12/2026): permissão 405 (Líder, Mentor e Admin;
+    // a Recepção nunca), só nas unidades da pessoa
+    const podeConferirVenda = !semAcoesVenda && podeFazer(usuarioLogado, '405');
+    const comAcoesVenda = podeEditarVenda || podeExcluirVenda || podeConferirVenda;
+    const [motivoTecace, setMotivoTecace] = useState(null); // { venda, info }
     const [minhasUnidades, setMinhasUnidades] = useState(undefined);
     const [catalogo, setCatalogo] = useState([]);
     const [pagamentosComissao, setPagamentosComissao] = useState([]);
@@ -52,7 +61,7 @@ const FichaAluno = ({ aluno, onVoltar, rotuloVoltar = tx('Voltar para Lista'), o
     const estadoTecace = usePagamentosTecaceDoAluno(aluno?.cpf);
 
     useEffect(() => {
-        if (!podeEditarVenda && !podeExcluirVenda) return undefined;
+        if (!comAcoesVenda) return undefined;
         let vivo = true;
         supabase.rpc('seg_minhas_unidades').then(({ data, error }) => {
             if (!vivo) return;
@@ -65,7 +74,7 @@ const FichaAluno = ({ aluno, onVoltar, rotuloVoltar = tx('Voltar para Lista'), o
             setMinhasUnidades(data ?? null);
         });
         return () => { vivo = false; };
-    }, [podeEditarVenda, podeExcluirVenda, roleReal, usuarioLogado?.unidade]);
+    }, [comAcoesVenda, roleReal, usuarioLogado?.unidade]);
 
     // Sobe quando chega venda/avaliação nova deste aluno ou quando a aba do navegador volta ao foco:
     // a ficha busca tudo de novo, sem precisar sair e entrar
@@ -254,7 +263,7 @@ const FichaAluno = ({ aluno, onVoltar, rotuloVoltar = tx('Voltar para Lista'), o
 
     // Meses com comissão já aprovada (cadeado "Pago"): só os meses das vendas deste aluno
     useEffect(() => {
-        if (!podeEditarVenda && !podeExcluirVenda) return undefined;
+        if (!comAcoesVenda) return undefined;
         const meses = [...new Set([...dadosFicha.planos, ...dadosFicha.produtos].map(v => String(v.data || '').slice(0, 7)).filter(Boolean))];
         if (meses.length === 0) { setPagamentosComissao([]); return undefined; }
         let vivo = true;
@@ -265,7 +274,7 @@ const FichaAluno = ({ aluno, onVoltar, rotuloVoltar = tx('Voltar para Lista'), o
                 setPagamentosComissao(data || []);
             });
         return () => { vivo = false; };
-    }, [dadosFicha.planos, dadosFicha.produtos, podeEditarVenda, podeExcluirVenda]);
+    }, [dadosFicha.planos, dadosFicha.produtos, comAcoesVenda]);
 
     const apagarVenda = async (venda) => {
         if (venda.conferiu && !window.confirm(tx("ATENÇÃO: esta venda já foi CONFERIDA no Fechamento{v1}.\n\nExcluir mesmo assim? Ela sai das comissões e do Fechamento.", { v1: venda.conferido_por ? ` por ${venda.conferido_por}` : '' }))) return;
@@ -281,10 +290,39 @@ const FichaAluno = ({ aluno, onVoltar, rotuloVoltar = tx('Voltar para Lista'), o
         setVersaoDados(v => v + 1);
     };
 
+    // Etiquetas do Tecace pela regra única (a ficha diz o mesmo que o Histórico e o Fechamento)
+    const vendasDaFicha = useMemo(() => {
+        const vistas = new Set();
+        return [...dadosFicha.planos, ...dadosFicha.produtos].filter(v => (vistas.has(v.id) ? false : vistas.add(v.id)));
+    }, [dadosFicha.planos, dadosFicha.produtos]);
+    const etiquetasTecace = useEtiquetasTecaceDaFicha(vendasDaFicha, estadoTecace.pagamentos, catalogo);
+    const tecaceDaFicha = useMemo(() => ({ ...estadoTecace, etiquetas: etiquetasTecace }), [estadoTecace, etiquetasTecace]);
+
+    const gravarConferencia = async (venda, situacao, motivo) => {
+        const r = await conferirVendasComTecace(supabase, [venda], { situacao, motivo, nome: usuarioLogado?.nome });
+        if (!r.ok) {
+            console.error('Erro ao conferir pela ficha:', r.erro);
+            avisar(mensagemDaTrava(r.erro) || tx('Não foi possível conferir. Nada foi marcado.'), 'erro');
+            return false;
+        }
+        avisar(r.faltaSql ? AVISO_SEM_SQL_TECACE() : tx('Venda conferida.'), r.faltaSql ? 'atencao' : 'sucesso');
+        setVersaoDados(v => v + 1);
+        return true;
+    };
+    // ⚠️ pede o motivo; ✓ e sem etiqueta confirmam e marcam (a mesma marca do Fechamento)
+    const conferirVenda = async (venda) => {
+        const info = etiquetasTecace[venda.id];
+        if (ehAlertaTecace(info)) { setMotivoTecace({ venda, info }); return; }
+        if (!window.confirm(tx('Marcar esta venda como CONFERIDA?\n\n{produto} · {aluno}\n\nÉ a mesma marca da Conferência do Fechamento.', { produto: venda.produto || '', aluno: venda.nome_aluno || venda.nome || '' }))) return;
+        await gravarConferencia(venda, ehConfirmadaTecace(info) ? 'CONFIRMADA' : null);
+    };
+
     const naMinhaUnidade = (v) => minhasUnidades !== undefined && podeMexerNaUnidade(v.unidade, minhasUnidades);
-    const acoesVenda = (podeEditarVenda || podeExcluirVenda) ? {
+    const acoesVenda = comAcoesVenda ? {
         podeEditar: (v) => podeEditarVenda && naMinhaUnidade(v),
         podeApagar: (v) => podeExcluirVenda && naMinhaUnidade(v),
+        podeConferir: (v) => podeConferirVenda && naMinhaUnidade(v),
+        onConferir: podeConferirVenda ? conferirVenda : undefined,
         travada: (v) => naMinhaUnidade(v) && vendaTravada(v, pagamentosComissao),
         onEditar: podeEditarVenda ? (v) => setVendaEditando(v) : undefined,
         onApagar: podeExcluirVenda ? apagarVenda : undefined,
@@ -358,8 +396,8 @@ const FichaAluno = ({ aluno, onVoltar, rotuloVoltar = tx('Voltar para Lista'), o
                 ) : (
                     <>
                         {abaMostrada === 'dados' && <TabDados aluno={aluno} onEditar={onEditar} temVisaoGlobal={temVisaoGlobal} />}
-                        {abaMostrada === 'planos' && <TabPlanos planos={dadosFicha.planos} temVisaoGlobal={temVisaoGlobal} tecace={estadoTecace} acoes={acoesVenda} />}
-                        {abaMostrada === 'produtos' && <TabProdutos produtos={dadosFicha.produtos} temVisaoGlobal={temVisaoGlobal} tecace={estadoTecace} acoes={acoesVenda} />}
+                        {abaMostrada === 'planos' && <TabPlanos planos={dadosFicha.planos} temVisaoGlobal={temVisaoGlobal} tecace={tecaceDaFicha} acoes={acoesVenda} />}
+                        {abaMostrada === 'produtos' && <TabProdutos produtos={dadosFicha.produtos} temVisaoGlobal={temVisaoGlobal} tecace={tecaceDaFicha} acoes={acoesVenda} />}
                         {abaMostrada === 'avaliacoes' && (
                             <TabAvaliacoes 
                                 avaliacoes={dadosFicha.avaliacoes}
@@ -381,6 +419,16 @@ const FichaAluno = ({ aluno, onVoltar, rotuloVoltar = tx('Voltar para Lista'), o
                     catalogo={catalogo}
                     onFechar={() => setVendaEditando(null)}
                     onSalvou={() => setVersaoDados(v => v + 1)}
+                />
+            )}
+            {motivoTecace && (
+                <JanelaMotivoTecace
+                    venda={motivoTecace.venda}
+                    info={motivoTecace.info}
+                    onFechar={() => setMotivoTecace(null)}
+                    onConfirmar={async (motivo) => {
+                        if (await gravarConferencia(motivoTecace.venda, motivoTecace.info.estado, motivo)) setMotivoTecace(null);
+                    }}
                 />
             )}
         </div>

@@ -1,18 +1,21 @@
 // ==========================================
 // HISTÓRICO × TECACE (decisão do dono, 10/12/2026: "protege comissão"; começa só com a Santa Inês 2, que importa o Faturamento)
 // Só AVISA: nunca muda venda, valor nem comissão (regras 5 e 12).
+// REGRA ÚNICA (decisão do dono 1-A, 10/12/2026): Histórico, ficha do aluno e Fechamento → Conferência usam ESTA função
+// e sempre dizem a mesma coisa. Folga de 1 dia (decisão 8-A; em 10/12, de 261 vendas de plano, 254 no mesmo dia,
+// 3 com 1 dia e nenhuma entre 2 e 7 dias).
 //
 // 1) Cada VENDA DE PLANO lançada no sistema ganha uma etiqueta:
 //    - CONFIRMADA: o aluno (mesmo CPF) tem no Tecace um pagamento de plano na PARCELA 1 (contrato começando)
-//      até 5 dias antes/depois da venda. Venda só de Nutri procura o Nutri; plano procura o plano.
+//      até 1 dia antes/depois da venda. Venda só de Nutri procura o Nutri; plano procura o plano.
 //    - MENSALIDADE: só achou pagamento de parcela 2 em diante (o aluno estava pagando a mensalidade, não comprou agora).
 //    - NAO_ACHADA: nenhum pagamento de plano desse CPF perto da data.
-//    - AGUARDANDO: não achou, mas a planilha importada ainda não chega até 5 dias depois da venda.
-//    - sem etiqueta: unidade sem importação nesse período (não dá para saber).
+//    - AGUARDANDO: não achou, mas a planilha importada ainda não chega ao dia seguinte à venda.
+//    - sem etiqueta: unidade sem importação nesse período, ou o dia da venda não foi importado (não dá para saber).
 //    PRODUTO e SERVIÇO (decisão do dono 5-A, 10/12/2026): mesmo CPF, mesmo item pelo nome (bateTecace.js, a regra da ficha
 //    do aluno) até 1 dia antes/depois → CONFIRMADA, NAO_ACHADA ou AGUARDANDO (info.item = true).
 // 2) PAGO SEM VENDA: pagamento de plano na parcela 1 no Tecace sem venda de plano lançada (rede inteira) para o
-//    mesmo CPF até 5 dias antes/depois. Separado em:
+//    mesmo CPF até 1 dia antes/depois. Separado em:
 //    - NOVO: cadastro no Tecace até 60 dias antes do pagamento (venda esquecida, provável comissão perdida);
 //    - RENOVACAO (decisões do dono 1-A e 2-A, 10/12/2026): pagou a ÚLTIMA parcela (12 de 12, X de X) de um contrato do MESMO
 //      tipo (plano → plano, Nutri → Nutri) até 45 dias antes. Não precisa de venda: sai da lista (a tela só conta quantas).
@@ -26,7 +29,7 @@ import { ehPago, ehPlanoTecace, ehSoNutriTecace } from '../../Alunos/faturamento
 import { classificar } from '../../Lancamentos/planoRepetido.js';
 import { mesmoItem, DIAS_TOLERANCIA_TECACE } from '../../Alunos/ficha/bateTecace.js';
 
-export const DIAS_JANELA_TECACE = 5;
+export const DIAS_JANELA_TECACE = DIAS_TOLERANCIA_TECACE; // 1 dia, a mesma folga de produto e serviço
 export const DIAS_ALUNO_NOVO = 60;
 // Pagou plano mais de 7 dias antes deste contrato = já era aluno (ex.: a parcela 12 de 12 do contrato anterior)
 const DIAS_CONTRATO_ANTERIOR = 7;
@@ -34,6 +37,8 @@ const DIAS_CONTRATO_ANTERIOR = 7;
 export const DIAS_RENOVACAO = 45;
 
 const normalizar = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim();
+// Chave da unidade na cobertura (a mesma de coberturaPorUnidade)
+export const chaveUnidadeTecace = (u) => normalizar(u);
 const temNutriNoNome = (nome) => /\bNUTRI\b/.test(normalizar(nome));
 const ehConvenio = (nome) => /\b(WELLHUB|GYMPASS|TOTALPASS|TOTAL PASS|CONVENIO)\b/.test(normalizar(nome));
 
@@ -64,9 +69,6 @@ export const tipoPagamentoPlano = (p) => {
 
 // O pagamento serve para a venda? Plano procura plano; venda só de Nutri procura Nutri.
 const servePara = (tipoVenda, tipoPag) => (tipoVenda.temBase ? tipoPag.base : tipoPag.nutri);
-
-// Dias com pagamento importado perto da venda para dar para conferir (importação com buracos não acusa à toa)
-export const MIN_DIAS_IMPORTADOS = 3;
 
 /** Cobertura de cada unidade: { UNIDADE: { de, ate, dias } } (primeiro e último dia importado e o conjunto dos dias). */
 export const coberturaPorUnidade = (pagamentos = []) => {
@@ -119,10 +121,8 @@ export const conferirVendas = (vendas = [], pagamentos = [], cobertura = cobertu
         const cob = cobertura[normalizar(v.unidade)];
         if (!documentoCompleto(cpf) || !dia || !cob) return;
         if (!tipoVenda) { const r = conferirItem(v, porCpf.get(cpf) || [], dia, cob); if (r) resultado[v.id] = r; return; }
-        // Antes da primeira importação da unidade, ou poucos dias importados em volta: não dá para saber
+        // Antes da primeira importação da unidade: não dá para saber
         if (diasEntre(dia, cob.de) < DIAS_JANELA_TECACE) return;
-        let importados = 0;
-        for (let d = -DIAS_JANELA_TECACE; d <= DIAS_JANELA_TECACE; d++) if (cob.dias?.has(somarDias(dia, d))) importados++;
         const perto = (porCpf.get(cpf) || [])
             .map(p => ({ p, t: tipoPagamentoPlano(p) }))
             .filter(x => x.t && Math.abs(diasEntre(x.p.data, dia)) <= DIAS_JANELA_TECACE)
@@ -131,9 +131,9 @@ export const conferirVendas = (vendas = [], pagamentos = [], cobertura = cobertu
         if (inicio) { resultado[v.id] = { estado: 'CONFIRMADA', pagamento: inicio.p }; return; }
         const mensalidade = perto.find(x => servePara(tipoVenda, x.t));
         if (mensalidade) { resultado[v.id] = { estado: 'MENSALIDADE', pagamento: mensalidade.p }; return; }
-        // A planilha ainda não chega até 5 dias depois da venda: pode ser só atraso da importação
+        // A planilha ainda não chega ao dia seguinte à venda: pode ser só atraso da importação
         if (diasEntre(cob.ate, dia) < DIAS_JANELA_TECACE) { resultado[v.id] = { estado: 'AGUARDANDO', pagamento: null }; return; }
-        if (importados < MIN_DIAS_IMPORTADOS) return;
+        if (!cob.dias?.has(dia)) return; // o dia da venda não foi importado (importação com buracos não acusa à toa)
         resultado[v.id] = { estado: 'NAO_ACHADA', pagamento: null };
     });
     return resultado;
@@ -191,3 +191,7 @@ export const faixaDeLeitura = (dias = []) => {
     if (!validos.length) return null;
     return { de: somarDias(validos[0], -DIAS_JANELA_TECACE), ate: somarDias(validos[validos.length - 1], DIAS_JANELA_TECACE) };
 };
+
+// Etiqueta que pede atenção (⚠️): só mensalidade ou não achada. Conferir essas só uma por uma e com motivo (decisões 1-C e 4-B).
+export const ehAlertaTecace = (info) => info?.estado === 'MENSALIDADE' || info?.estado === 'NAO_ACHADA';
+export const ehConfirmadaTecace = (info) => info?.estado === 'CONFIRMADA';
