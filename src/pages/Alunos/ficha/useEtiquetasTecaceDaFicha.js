@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../../supabaseClient.js';
 import { conferirVendas, diaDaVenda, chaveUnidadeTecace } from '../../HistoricoVendas/tecace/conferenciaTecace.js';
 import { normalizeString } from '../../HistoricoVendas/utils.js';
+import { useVersaoLigacoesTecace } from '../../CadastroGeral/tecace/useLigacoesTecace.js';
 
 const TABELA = 'alunos_pagamentos_tecace';
 const VAZIO = {};
@@ -47,6 +48,7 @@ const lerCobertura = async (vendas) => {
 export const useEtiquetasTecaceDaFicha = (vendas, pagamentos, catalogo) => {
     const chave = useMemo(() => (pagamentos?.length ? vendas.map(v => `${v.id}:${v.unidade}:${diaDaVenda(v)}`).join('|') : ''), [vendas, pagamentos]);
     const [cob, setCob] = useState({ chave: '', cobertura: null });
+    const versaoLig = useVersaoLigacoesTecace(); // ligação Tecace × Catálogo: recalcula quando chega ou muda
     useEffect(() => {
         if (!chave) return undefined;
         let vivo = true;
@@ -64,5 +66,7 @@ export const useEtiquetasTecaceDaFicha = (vendas, pagamentos, catalogo) => {
         const tipos = new Map((catalogo || []).map(c => [normalizeString(c.nome || ''), c.tipo]));
         const comTipo = vendas.map(v => ({ ...v, tipoCatalogo: tipos.get(normalizeString(v.produto || '')) || 'outro' }));
         return conferirVendas(comTipo, pagamentos, cob.cobertura);
-    }, [chave, cob, vendas, pagamentos, catalogo]);
+        // versaoLig: a ligação Tecace × Catálogo mudou (mesmoItem lê dela)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [chave, cob, vendas, pagamentos, catalogo, versaoLig]);
 };

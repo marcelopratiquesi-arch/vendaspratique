@@ -393,7 +393,7 @@ const TabelaHistorico = ({ tecace = null, data, setData, vendasFiltradas, temVis
                         {(tecace.resumo.NAO_ACHADA + tecace.resumo.MENSALIDADE) > 0 && <span className="text-rose-600 dark:text-rose-400">✗ {tecace.resumo.NAO_ACHADA + tecace.resumo.MENSALIDADE}</span>}
                         {tecace.semVenda === null
                             ? <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400" />
-                            : tecace.semVenda.length > 0 && <span className="bg-rose-600 text-white px-1.5 py-0.5 rounded-md">{tx('{qtd} sem venda', { qtd: tecace.semVenda.length })}</span>}
+                            : (tecace.semVenda.length + (tecace.itensSemVenda?.length || 0)) > 0 && <span className="bg-rose-600 text-white px-1.5 py-0.5 rounded-md">{tx('{qtd} sem venda', { qtd: tecace.semVenda.length + (tecace.itensSemVenda?.length || 0) })}</span>}
                     </button>
                 )}
                 {vendoTecace && tecace && (

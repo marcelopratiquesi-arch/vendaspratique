@@ -28,6 +28,7 @@ import { chaveDocumento, documentoCompleto } from '../../../components/documento
 import { ehPago, ehPlanoTecace, ehSoNutriTecace } from '../../Alunos/faturamentoTecace.js';
 import { classificar } from '../../Lancamentos/planoRepetido.js';
 import { mesmoItem, DIAS_TOLERANCIA_TECACE } from '../../Alunos/ficha/bateTecace.js';
+import { ignoradoNoTecace, ligacaoDoTecace, grupoDoItemTecace } from '../../CadastroGeral/tecace/ligacoesTecace.js';
 
 export const DIAS_JANELA_TECACE = DIAS_TOLERANCIA_TECACE; // 1 dia, a mesma folga de produto e serviço
 export const DIAS_ALUNO_NOVO = 60;
@@ -60,6 +61,7 @@ export const diaDaVenda = (v) => {
  */
 export const tipoPagamentoPlano = (p) => {
     if (!p || !ehPago(p.status) || !p.data) return null;
+    if (ignoradoNoTecace(p.plano)) return null; // "Não é venda" na ligação Tecace × Catálogo (ex.: INSTITUTO, CLASS TESTE)
     const nutri = temNutriNoNome(p.plano);
     const plano = ehPlanoTecace(p.plano, p.parcelas);
     if (!plano && !(nutri && ehConvenio(p.plano))) return null;
@@ -183,6 +185,38 @@ export const pagosSemVenda = (pagamentosDoPeriodo = [], vendasRede = [], { histo
     });
     const ordem = { NOVO: 0, SEM_CADASTRO: 1, JA_ERA: 2, RENOVACAO: 3 };
     return lista.sort((a, b) => (ordem[a.tipoAluno] - ordem[b.tipoAluno]) || String(b.data).localeCompare(String(a.data)));
+};
+
+/**
+ * DIÁRIA, REAVALIAÇÃO e PRODUTO pagos no Tecace sem venda lançada (pedido do dono, 10/12/2026).
+ * Pagamento PAGO, com valor (R$ 0,00 não é venda), que não é contrato de plano e não está como "Não é venda";
+ * sem venda do MESMO item (mesmoItem) no mesmo CPF até 1 dia antes/depois. vendas = as que a tela tem (unidades da pessoa).
+ * grupoItem: DIARIA | REAVALIACAO | PRODUTO | SEM_LIGACAO (nome do Tecace ainda sem ligação no catálogo).
+ */
+export const itensPagosSemVenda = (pagamentosDoPeriodo = [], vendas = []) => {
+    const vendasPorCpf = new Map();
+    vendas.forEach(v => {
+        const cpf = chaveDocumento(v.cpf);
+        const dia = diaDaVenda(v);
+        if (!cpf || !dia) return;
+        if (!vendasPorCpf.has(cpf)) vendasPorCpf.set(cpf, []);
+        vendasPorCpf.get(cpf).push({ dia, produto: v.produto });
+    });
+    const lista = [];
+    pagamentosDoPeriodo.forEach(p => {
+        if (!p || !ehPago(p.status) || !p.data || ignoradoNoTecace(p.plano)) return;
+        if (!(Number(p.valor ?? p.valor_pago ?? 0) > 0)) return;
+        if (tipoPagamentoPlano(p)) return; // contrato de plano: está na outra lista
+        const lig = ligacaoDoTecace(p.plano);
+        if (lig?.tipo === 'plano') return;
+        const cpf = chaveDocumento(p.cpf);
+        if (!documentoCompleto(cpf)) return;
+        const temVenda = (vendasPorCpf.get(cpf) || []).some(v => Math.abs(diasEntre(v.dia, p.data)) <= DIAS_TOLERANCIA_TECACE && mesmoItem(v.produto, p.plano));
+        if (temVenda) return;
+        lista.push({ ...p, cpfChave: cpf, grupoItem: grupoDoItemTecace(p.plano), itemNosso: lig?.catalogoNome || null });
+    });
+    const ordem = { DIARIA: 0, REAVALIACAO: 1, PRODUTO: 2, SEM_LIGACAO: 3, PLANO: 4 };
+    return lista.sort((a, b) => ((ordem[a.grupoItem] ?? 9) - (ordem[b.grupoItem] ?? 9)) || String(b.data).localeCompare(String(a.data)));
 };
 
 // Faixa de datas para ler do banco: do primeiro ao último dia das vendas, com a folga da janela

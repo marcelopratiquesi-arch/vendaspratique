@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Search, Edit3, Power, PowerOff, Bookmark, Package, Briefcase, PlusCircle, LayoutList, RefreshCw, Loader2, Layers } from 'lucide-react';
+import { Search, Edit3, Power, PowerOff, Bookmark, Package, Briefcase, PlusCircle, LayoutList, RefreshCw, Loader2, Layers, Link2 } from 'lucide-react';
 import { supabase } from '../../supabaseClient.js';
 import { formatMoney } from './utils.js';
 import { tx } from '../../i18n/traduzir.js';
@@ -8,6 +8,8 @@ import { grupoDoItem } from './grupoCatalogo.js';
 import { ORDEM_NORMAL, proximaOrdem, ordenarLinhas } from '../../components/ordenacao.js';
 import TituloOrdenavel from '../../components/TituloOrdenavel.jsx';
 import GruposCatalogo from './GruposCatalogo.jsx';
+import AbaTecaceCatalogo from './tecace/AbaTecaceCatalogo.jsx';
+import { useNomesTecace, contarSemLigacao } from './tecace/useNomesTecace.js';
 import { infoContaComo } from '../AnaliseVendas/regrasGrupos.js';
 import { FiltroMultiplo } from '../HistoricoVendas/FiltrosCompactos.jsx';
 import { marcadosDe } from '../../components/caixinhas.js';
@@ -54,7 +56,9 @@ const useUsoNasVendas = () => {
 };
 
 const TabCatalogo = ({ catalogoCompleto = [], onEdit, onToggleStatus, onOpenModal, ehAdmin, grupos = [], recarregarCatalogo }) => {
-    const [visao, setVisao] = useState('ITENS'); // ITENS | GRUPOS
+    const [visao, setVisao] = useState('ITENS'); // ITENS | GRUPOS | TECACE (ligação com os nomes do Tecace, 10/12/2026)
+    const nomesTecace = useNomesTecace();
+    const semLigacaoTecace = nomesTecace.faltaSql ? 0 : contarSemLigacao(nomesTecace);
     const listaGrupos = grupos || [];
     const [termoBusca, setTermoBusca] = useState('');
     // Categorias escondidas (vazio = todas). filtroTipo = a categoria quando só UMA está marcada (para a faixa)
@@ -115,10 +119,11 @@ const TabCatalogo = ({ catalogoCompleto = [], onEdit, onToggleStatus, onOpenModa
             {/* FAIXA FINA */}
             <div className="bg-white rounded-2xl border border-slate-200 px-4 py-2.5 flex flex-wrap items-center gap-2 dark:bg-slate-900 dark:border-slate-800">
                 <div className="flex bg-slate-100 p-0.5 rounded-lg dark:bg-slate-800">
-                    {[['ITENS', 'Itens', LayoutList], ['GRUPOS', 'Grupos', Layers]].map(([id, rotulo, Icone]) => (
+                    {[['ITENS', 'Itens', LayoutList], ['GRUPOS', 'Grupos', Layers], ['TECACE', 'Tecace', Link2]].map(([id, rotulo, Icone]) => (
                         <button key={id} type="button" onClick={() => setVisao(id)} aria-pressed={visao === id}
                             className={`h-10 md:h-7 px-2.5 rounded-md text-[11px] font-black uppercase tracking-wide inline-flex items-center gap-1.5 ${visao === id ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}>
                             <Icone className="w-3.5 h-3.5" />{tx(rotulo)}{id === 'GRUPOS' && <span className="text-[12px]">{listaGrupos.length}</span>}
+                            {id === 'TECACE' && semLigacaoTecace > 0 && <span title={tx('Nomes do Tecace sem ligação no catálogo')} className="bg-rose-600 text-white text-[10px] px-1.5 rounded-md">{semLigacaoTecace}</span>}
                         </button>
                     ))}
                 </div>
@@ -136,7 +141,9 @@ const TabCatalogo = ({ catalogoCompleto = [], onEdit, onToggleStatus, onOpenModa
                 <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">{tx('O valor de cada item é a comissão')}</span>
             </div>
 
-            {visao === 'GRUPOS' ? (
+            {visao === 'TECACE' ? (
+                <AbaTecaceCatalogo dados={nomesTecace} catalogoCompleto={catalogoCompleto} ehAdmin={ehAdmin} />
+            ) : visao === 'GRUPOS' ? (
                 <GruposCatalogo grupos={grupos} catalogoCompleto={catalogoCompleto} ehAdmin={ehAdmin} recarregar={() => recarregarCatalogo?.()} />
             ) : (<>
             {/* BUSCA + FILTROS + NOVO */}

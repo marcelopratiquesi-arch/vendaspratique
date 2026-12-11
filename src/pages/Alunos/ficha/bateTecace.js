@@ -4,6 +4,7 @@
 // Só regras (sem tela e sem banco): teste em scripts/teste-ficha-vendas.mjs
 // ==========================================
 import { normalizar } from '../../FechamentoCaixa/tecace/cruzarTecace.js';
+import { ligacaoDoTecace, vendaBateComLigacao } from '../../CadastroGeral/tecace/ligacoesTecace.js';
 
 export const DIAS_TOLERANCIA_TECACE = 1;
 
@@ -21,8 +22,12 @@ export const palavrasDoItem = (nome) => {
     return palavras;
 };
 
-// Os dois nomes falam do mesmo item? Basta uma palavra importante em comum (PLUS + NUTRI x NUTRI = sim).
+// Os dois nomes falam do mesmo item?
+// 1) Nome do Tecace LIGADO no catálogo (Cadastros → Catálogo → Tecace, 10/12/2026): vale a ligação ("Não é venda" = nunca).
+// 2) Sem ligação: basta uma palavra importante em comum (PLUS + NUTRI x NUTRI = sim).
 export const mesmoItem = (nomeVenda, nomeTecace) => {
+    const lig = ligacaoDoTecace(nomeTecace);
+    if (lig) return vendaBateComLigacao(nomeVenda, lig);
     const a = new Set(palavrasDoItem(nomeVenda));
     if (a.size === 0) return false;
     return palavrasDoItem(nomeTecace).some(p => a.has(p));

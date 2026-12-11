@@ -5,7 +5,8 @@ import { chaveDocumento, documentoCompleto } from '../../../components/documento
 import { ehFaltaTabela, formasDoCpf } from '../../Alunos/pagamentosTecace.js';
 import { buscarPlanosDosCpfs } from '../../Lancamentos/comprasDePlanoDoAluno.js';
 import { normalizeString } from '../utils.js';
-import { conferirVendas, pagosSemVenda, coberturaPorUnidade, faixaDeLeitura, diaDaVenda, tipoPagamentoPlano, diasEntre, DIAS_RENOVACAO } from './conferenciaTecace.js';
+import { useVersaoLigacoesTecace } from '../../CadastroGeral/tecace/useLigacoesTecace.js';
+import { conferirVendas, pagosSemVenda, itensPagosSemVenda, coberturaPorUnidade, faixaDeLeitura, diaDaVenda, tipoPagamentoPlano, diasEntre, DIAS_RENOVACAO } from './conferenciaTecace.js';
 
 const TABELA = 'alunos_pagamentos_tecace';
 const COLUNAS = 'cpf, nome, matricula, unidade, data, status, plano, parcela, parcelas, valor_pago, forma';
@@ -68,6 +69,8 @@ const lerPrimeiraImportacao = async (unidades) => {
 // comSemVenda = false: só as etiquetas (Fechamento → Conferência), sem a lista "pago no Tecace sem venda" (Etapa 2)
 export const useConferenciaTecace = ({ vendasPeriodo, todasVendas, mapCatalogo, noPeriodo, chavePeriodo, ativo, comSemVenda = true }) => {
     const tipoDe = (v) => mapCatalogo.get(normalizeString(v.produto || ''))?.tipo || 'outro';
+    // Ligação Tecace × Catálogo (Cadastros → Catálogo → Tecace): recalcula quando ela chega ou muda
+    const versaoLig = useVersaoLigacoesTecace();
 
     const { unidades, faixa } = useMemo(() => {
         if (!ativo) return { unidades: [], faixa: null };
@@ -95,11 +98,19 @@ export const useConferenciaTecace = ({ vendasPeriodo, todasVendas, mapCatalogo, 
         if (!pagamentos.length) return {};
         return conferirVendas(vendasPeriodo.map(v => ({ ...v, tipoCatalogo: tipoDe(v) })), pagamentos, cobertura);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [pagamentos, vendasPeriodo, cobertura, mapCatalogo]);
+    }, [pagamentos, vendasPeriodo, cobertura, mapCatalogo, versaoLig]);
+
+    // Diária, reavaliação e produto pagos no Tecace sem venda (só com as vendas que a tela tem: unidades da pessoa, 90 dias)
+    const itensSemVenda = useMemo(() => {
+        if (!pagamentos.length || !comSemVenda) return [];
+        return itensPagosSemVenda(pagamentos.filter(p => noPeriodo(p.data)), todasVendas);
+        // noPeriodo muda junto com chavePeriodo
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [pagamentos, todasVendas, chavePeriodo, comSemVenda, versaoLig]);
 
     // Pagos sem venda: primeiro com as vendas que a tela já tem; os CPFs que sobram são conferidos na rede inteira
     const [semVenda, setSemVenda] = useState({ chave: '', lista: [], renovacoes: 0, inicioImportacao: {} });
-    const chaveSemVenda = `${chaveLeitura}|${chavePeriodo}|${pagamentos.length}|${todasVendas.length}`;
+    const chaveSemVenda = `${chaveLeitura}|${chavePeriodo}|${pagamentos.length}|${todasVendas.length}|${versaoLig}`;
     useEffect(() => {
         if (!pagamentos.length || !comSemVenda) return undefined;
         let vivo = true;
@@ -152,6 +163,7 @@ export const useConferenciaTecace = ({ vendasPeriodo, todasVendas, mapCatalogo, 
         semVenda: semVenda.chave === chaveSemVenda ? semVenda.lista : null,
         renovacoes: semVenda.chave === chaveSemVenda ? semVenda.renovacoes : 0,
         inicioImportacao: semVenda.chave === chaveSemVenda ? semVenda.inicioImportacao : {},
+        itensSemVenda,
         cobertura,
     };
 };

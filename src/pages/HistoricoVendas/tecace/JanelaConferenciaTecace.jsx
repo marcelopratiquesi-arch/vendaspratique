@@ -20,6 +20,14 @@ const GRUPOS = [
     { id: 'JA_ERA', rotulo: 'Voltou ou trocou de plano: confira se teve venda', cor: 'text-slate-600 dark:text-slate-300', explica: 'Cadastro antigo ou já pagou outro contrato antes, mas não é renovação (o contrato anterior não terminou logo antes, ou passou de Nutri para plano). Quem volta depois de parar é venda nova.' },
 ];
 
+// Diária, reavaliação e produto pagos no Tecace sem venda (10/12/2026)
+const GRUPOS_ITEM = [
+    { id: 'DIARIA', rotulo: 'Diárias sem venda', cor: 'text-rose-600 dark:text-rose-400', explica: 'Diária paga no Tecace sem a venda de DIÁRIA lançada no sistema (mesmo CPF, até 1 dia). Diária de R$ 0,00 não entra.' },
+    { id: 'REAVALIACAO', rotulo: 'Reavaliações sem venda', cor: 'text-rose-600 dark:text-rose-400', explica: 'SUPER BIO paga no Tecace sem a venda de REAVALIAÇÃO lançada no sistema (mesmo CPF, até 1 dia).' },
+    { id: 'PRODUTO', rotulo: 'Produtos sem venda', cor: 'text-amber-700 dark:text-amber-400', explica: 'Produto pago no Tecace sem o mesmo produto lançado no sistema (mesmo CPF, até 1 dia). Pode ter sido lançado em outro CPF ou não lançado.' },
+    { id: 'SEM_LIGACAO', rotulo: 'Nome do Tecace sem ligação no catálogo', cor: 'text-slate-600 dark:text-slate-300', explica: 'O Admin liga este nome a um item do catálogo (ou marca "Não é venda") em Cadastros → Catálogo Geral → Tecace.' },
+];
+
 const JanelaConferenciaTecace = ({ tecace, vendas = [], onFechar, onAbrirAluno }) => {
     const [aba, setAba] = useState('SEM_VENDA');
     const semVenda = tecace.semVenda || [];
@@ -28,8 +36,11 @@ const JanelaConferenciaTecace = ({ tecace, vendas = [], onFechar, onAbrirAluno }
         .map(v => ({ ...v, info: tecace.etiquetas[v.id] }))
         .sort((a, b) => diaDaVenda(b).localeCompare(diaDaVenda(a))), [vendas, tecace.etiquetas]);
 
+    const itensSemVenda = tecace.itensSemVenda || [];
     const copiarLista = async () => {
-        const linhas = aba === 'SEM_VENDA'
+        const linhas = aba === 'ITENS'
+            ? itensSemVenda.map(p => [dataBR(p.data), p.nome, formatarCPF(p.cpf), p.plano, p.itemNosso || '', dinheiro(p.valor), tx(GRUPOS_ITEM.find(g => g.id === p.grupoItem)?.rotulo || '')])
+            : aba === 'SEM_VENDA'
             ? semVenda.map(p => [dataBR(p.data), p.nome, formatarCPF(p.cpf), p.matricula || '', p.plano, `${p.parcela || 1}/${p.parcelas || 1}`, dinheiro(p.valor), tx(GRUPOS.find(g => g.id === p.tipoAluno)?.rotulo || '')])
             : vendasComAviso.map(v => [dataBR(diaDaVenda(v)), v.nome_aluno || v.nome || '', formatarCPF(v.cpf), v.produto, v.vendedor || '', v.info.estado === 'MENSALIDADE' ? tx('só mensalidade') : tx('não achada')]);
         if (await copiarTextoSeguro(linhas.map(l => l.join('\t')).join('\n'))) avisar(tx('Lista copiada: {qtd} linhas.', { qtd: linhas.length }), 'sucesso');
@@ -37,9 +48,10 @@ const JanelaConferenciaTecace = ({ tecace, vendas = [], onFechar, onAbrirAluno }
 
     const abas = [
         { id: 'SEM_VENDA', rotulo: tx('Pago no Tecace sem venda'), qtd: semVenda.length },
+        { id: 'ITENS', rotulo: tx('Diária, reavaliação e produtos sem venda'), qtd: itensSemVenda.length },
         { id: 'NAO_ACHADAS', rotulo: tx('Vendas não achadas no Tecace'), qtd: vendasComAviso.length },
     ];
-    const lista = aba === 'SEM_VENDA' ? semVenda : vendasComAviso;
+    const lista = aba === 'SEM_VENDA' ? semVenda : aba === 'ITENS' ? itensSemVenda : vendasComAviso;
 
     return (
         <Janela titulo={tx('Conferência com o Tecace')} subtitulo={tx('Período e unidade do Histórico')} icone={ShieldCheck} onFechar={onFechar} largura={980}
@@ -81,6 +93,56 @@ const JanelaConferenciaTecace = ({ tecace, vendas = [], onFechar, onAbrirAluno }
                 </div>
             ) : lista.length === 0 ? (
                 <p className="py-10 text-center text-[11px] font-black uppercase tracking-widest text-slate-400">{tx('Ninguém nesta lista.')}</p>
+            ) : aba === 'ITENS' ? (
+                <div className="space-y-4">
+                    {GRUPOS_ITEM.map(g => {
+                        const doGrupo = itensSemVenda.filter(p => p.grupoItem === g.id);
+                        if (!doGrupo.length) return null;
+                        return (
+                            <div key={g.id}>
+                                <p className={`text-[11px] font-black uppercase tracking-widest ${g.cor}`}>{tx(g.rotulo)} · {doGrupo.length}</p>
+                                <p className="mb-1.5 text-[10px] font-medium text-slate-400">{tx(g.explica)}</p>
+                                <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                                    <table className="w-full text-left text-[11px]">
+                                        <thead className="bg-slate-50 dark:bg-slate-800/60">
+                                            <tr className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                                                <th className="px-3 py-2">{tx('Pago em')}</th>
+                                                <th className="px-3 py-2">{tx('Aluno')}</th>
+                                                <th className="px-3 py-2">{tx('Item (Tecace)')}</th>
+                                                <th className="px-3 py-2">{tx('Item no sistema')}</th>
+                                                <th className="px-3 py-2 text-right">{tx('Valor pago')}</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                                            {doGrupo.map((p, i) => (
+                                                <tr key={`${p.cpfChave}-${p.data}-${p.plano}-${i}`} className="align-top">
+                                                    <td className="px-3 py-2 font-black text-slate-700 dark:text-slate-200 whitespace-nowrap">{dataBR(p.data)}</td>
+                                                    <td className="px-3 py-2">
+                                                        <p className="flex items-center gap-1 font-black uppercase text-slate-800 dark:text-white">
+                                                            {onAbrirAluno && p.cpf
+                                                                ? <button type="button" className="uppercase hover:text-blue-600 hover:underline text-left" onClick={() => onAbrirAluno({ cpf: p.cpf, nome: p.nome })}>{p.nome || '—'}</button>
+                                                                : (p.nome || '—')}
+                                                            {p.nome && <CopyButton textToCopy={p.nome} />}
+                                                        </p>
+                                                        <p className="flex items-center gap-1 font-mono text-[10px] font-bold text-slate-400">
+                                                            {formatarCPF(p.cpf)}<CopyButton textToCopy={formatarCPF(p.cpf)} />{p.matricula ? ` · ${tx('Mat.')} ${p.matricula}` : ''}
+                                                        </p>
+                                                    </td>
+                                                    <td className="px-3 py-2 font-black uppercase text-slate-700 dark:text-slate-200">
+                                                        {p.plano}
+                                                        {p.forma && <span className="block text-[10px] font-bold normal-case text-slate-400">{p.forma}</span>}
+                                                    </td>
+                                                    <td className="px-3 py-2 font-bold uppercase text-slate-600 dark:text-slate-300">{p.itemNosso || '—'}</td>
+                                                    <td className="px-3 py-2 text-right font-black text-slate-700 dark:text-slate-200 whitespace-nowrap">{dinheiro(p.valor)}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
             ) : aba === 'SEM_VENDA' ? (
                 <div className="space-y-4">
                     {GRUPOS.map(g => {
