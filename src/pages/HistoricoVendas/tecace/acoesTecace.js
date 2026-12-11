@@ -14,7 +14,7 @@ import { pendenciasCadastroAluno } from '../../Alunos/utils.js';
 import { fecharContatosPelaVenda } from '../../CrmVisitantes/compraDePlano.js';
 import { formasDoCpf } from '../../Alunos/pagamentosTecace.js';
 import { diaDaVenda } from './conferenciaTecace.js';
-import { mudaDeMes } from './motivosTecace.js';
+import { mudaDeMes, ehCompraNoSite, VENDEDOR_SITE } from './motivosTecace.js';
 
 const dataBR = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '');
 const norm = (s) => String(s || '').trim().toUpperCase();
@@ -50,7 +50,8 @@ export const buscarAlunoParaVenda = async (cpf) => {
 
 /** Lança a venda do pagamento. item = linha do catálogo; vendedor = nome completo. Devolve { ok, erro }. */
 export const lancarVendaDoPagamento = async ({ pagamento, aluno, item, vendedor, criadoPor }) => {
-    const valor = Math.round(Number(item.valor || 0) * 100) / 100;
+    const site = ehCompraNoSite(vendedor);
+    const valor = site ? 0 : Math.round(Number(item.valor || 0) * 100) / 100; // compra no site: ninguém recebe comissão
     const linha = {
         unidade: norm(pagamento.unidade),
         data: String(pagamento.data).slice(0, 10),
@@ -58,12 +59,12 @@ export const lancarVendaDoPagamento = async ({ pagamento, aluno, item, vendedor,
         nome_aluno: norm(aluno.nome || pagamento.nome),
         cpf: chaveDocumento(aluno.cpf || pagamento.cpf),
         produto: item.nome,
-        vendedor: norm(vendedor),
+        vendedor: site ? VENDEDOR_SITE : norm(vendedor),
         valor,
         comissao: valor,
         quantidade: 1,
         conferiu: false,
-        observacao: tx('Lançada pela conferência com o Tecace (pago em {dia}: {plano})', { dia: dataBR(pagamento.data), plano: pagamento.plano }),
+        observacao: (site ? `${tx('Compra no site, sem comissão.')} ` : '') + tx('Lançada pela conferência com o Tecace (pago em {dia}: {plano})', { dia: dataBR(pagamento.data), plano: pagamento.plano }),
         criado_por: criadoPor || 'SISTEMA',
     };
     const { error } = await supabase.from('vendas').insert([linha]);

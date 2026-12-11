@@ -378,6 +378,8 @@ const ComissoesTab = ({ dadosTabelaComissoes, colaboradores = [], rotuloPeriodo 
                                                         className="text-left text-sm font-black text-slate-800 uppercase tracking-tight hover:text-blue-700 hover:underline dark:text-white dark:hover:text-blue-400">{row.vendedor}</button>
                                                     {row.situacaoCadastro === 'sem_cadastro' ? (
                                                         <span className="text-[10px] font-black text-rose-600 uppercase tracking-widest mt-0.5 inline-flex items-center gap-1 dark:text-rose-400" title={tx('Este nome da venda não está na Equipe. Confira o cadastro antes de pagar.')}><AlertTriangle className="w-3 h-3" />{tx('Conferir cadastro: nome não está na Equipe')}</span>
+                                                    ) : row.situacaoCadastro === 'site' ? (
+                                                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">{tx('Aluno comprou pelo site: sem comissão')}</span>
                                                     ) : row.situacaoCadastro === 'ambiguo' ? (
                                                         <span className="text-[10px] font-black text-rose-600 uppercase tracking-widest mt-0.5 inline-flex items-center gap-1 dark:text-rose-400" title={tx('Há mais de uma pessoa com este nome na Equipe. Confira qual conta usar.')}><AlertTriangle className="w-3 h-3" />{tx('Conferir cadastro: nome repetido na Equipe')}</span>
                                                     ) : (

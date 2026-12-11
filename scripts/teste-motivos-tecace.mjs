@@ -1,5 +1,5 @@
 // Teste da regra "nunca só não achado" (11/12/2026): motivo e ação de cada ⚠️ do Tecace. Só dados inventados.
-import { motivoDaVenda, motivoDoPagoSemVenda, alertaVendedor, mudaDeMes } from '../src/pages/HistoricoVendas/tecace/motivosTecace.js';
+import { motivoDaVenda, motivoDoPagoSemVenda, alertaVendedor, mudaDeMes, ehCompraNoSite, VENDEDOR_SITE } from '../src/pages/HistoricoVendas/tecace/motivosTecace.js';
 
 let falhas = 0;
 const igual = (nome, obtido, esperado) => {
@@ -63,6 +63,9 @@ igual('vendedor ok', alertaVendedor(venda('2026-12-10', 'PLUS SLIM'), equipe), n
 igual('vendedor desligado', alertaVendedor(venda('2026-12-10', 'PLUS SLIM', 'plano', { vendedor: 'BELTRANO' }), equipe), 'DESLIGADO');
 igual('vendedor fora da unidade', alertaVendedor(venda('2026-12-10', 'PLUS SLIM', 'plano', { vendedor: 'NINGUEM' }), equipe), 'FORA_DA_UNIDADE');
 igual('sem equipe carregada: não avisa', alertaVendedor(venda('2026-12-10', 'PLUS SLIM'), null), null);
+
+igual('compra no site não avisa vendedor', alertaVendedor(venda('2026-12-10', 'PLUS SLIM', 'plano', { vendedor: VENDEDOR_SITE }), equipe), null);
+igual('compra no site reconhecida', ehCompraNoSite(' compra no site '), true);
 
 // Mês
 igual('muda de mês', mudaDeMes('2026-12-02', '2026-11-28'), true);

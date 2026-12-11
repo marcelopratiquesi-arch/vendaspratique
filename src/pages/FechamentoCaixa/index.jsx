@@ -5,6 +5,7 @@ import { marcadosDe, todosMarcados, unicoMarcado } from '../../components/caixin
 import { usePeriodoPadrao } from '../../components/periodoPadrao.js';
 import { pedirMotivoExclusao, excluirVendaComMotivo, normalizeString } from '../HistoricoVendas/utils.js';
 import { useConferenciaTecace } from '../HistoricoVendas/tecace/useConferenciaTecace.js';
+import { ehCompraNoSite } from '../HistoricoVendas/tecace/motivosTecace.js';
 import { ProvedorAcoesTecace } from '../HistoricoVendas/tecace/ContextoAcoesTecace.jsx';
 import { ehAlertaTecace, ehConfirmadaTecace } from '../HistoricoVendas/tecace/conferenciaTecace.js';
 import { conferirVendasComTecace, AVISO_SEM_SQL_TECACE } from './tecace/conferirComTecace.js';
@@ -370,7 +371,7 @@ const FechamentoCaixa = ({ vendas = [], setVendas, usuarioLogado, visitantes = [
             conta_inter: pessoa?.conta_inter || '',
             // Para a Central do Colaborador e o aviso "conferir cadastro"
             colaborador: pessoa || { nome: r.vendedor, unidade: unidades ? [...unidades][0] : '' },
-            situacaoCadastro: p === AMBIGUO ? 'ambiguo' : pessoa ? 'ok' : 'sem_cadastro',
+            situacaoCadastro: ehCompraNoSite(r.vendedor) ? 'site' : p === AMBIGUO ? 'ambiguo' : pessoa ? 'ok' : 'sem_cadastro',
         };
     }).sort((a, b) => b.totalComissao - a.totalComissao);
 

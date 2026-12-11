@@ -233,8 +233,8 @@ const JanelaConferenciaTecace = ({ tecace, vendas = [], todasVendas = [], nomeUs
                                                     <td className="px-3 py-2 text-right font-black text-slate-700 dark:text-slate-200 whitespace-nowrap">{dinheiro(p.valor)}</td>
                                                     <td className="px-3 py-2 text-[10px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">{p.dataCadastro ? dataBR(p.dataCadastro) : '—'}</td>
                                                     <td className="px-3 py-2 min-w-[260px]">
-                                                        <AcaoPagoSemVenda pagamento={p} todasVendas={todasVendas} nomeUsuario={nomeUsuario} onAbrirAluno={onAbrirAluno} comNaoEVenda
-                                                            onFeito={() => marcarFeito(p)} onNaoEVenda={() => { marcarFeito(p); tecace.recarregarIgnorados?.(); }} />
+                                                        <AcaoPagoSemVenda pagamento={p} todasVendas={todasVendas} nomeUsuario={nomeUsuario} onAbrirAluno={onAbrirAluno}
+                                                            onFeito={() => marcarFeito(p)} />
                                                     </td>
                                                 </tr>
                                             ))}

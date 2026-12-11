@@ -7,7 +7,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Loader2, Plus, Ban, Save } from 'lucide-react';
 import { avisar } from '../../../components/avisar.js';
 import { tx } from '../../../i18n/traduzir.js';
-import { itemSugerido } from './motivosTecace.js';
+import { itemSugerido, ehCompraNoSite, VENDEDOR_SITE } from './motivosTecace.js';
 import { mesmoItem } from '../../Alunos/ficha/bateTecace.js';
 import { buscarAlunoParaVenda, lancarVendaDoPagamento, marcarNaoEVenda, completarCadastroAluno, equipeDaUnidade, AVISO_SEM_SQL_IGNORADOS, MOTIVOS_NAO_E_VENDA } from './acoesTecace.js';
 import { pendenciasCadastroAluno } from '../../Alunos/utils.js';
@@ -127,7 +127,7 @@ const LancarVendaTecace = ({ pagamento, catalogo = [], nomeUsuario, onLancou, co
     const lancar = async () => {
         if (!item || !vendedor || salvando) return;
         if (!window.confirm(tx('Lançar esta venda?\n\n{aluno}\n{item} · {data} · {unidade}\nVendedor: {vendedor}\nComissão: R$ {valor}', {
-            aluno: aluno.dados.nome, item: item.nome, data: String(pagamento.data).split('-').reverse().join('/'), unidade: pagamento.unidade, vendedor, valor: Number(item.valor || 0).toFixed(2).replace('.', ','),
+            aluno: aluno.dados.nome, item: item.nome, data: String(pagamento.data).split('-').reverse().join('/'), unidade: pagamento.unidade, vendedor: ehCompraNoSite(vendedor) ? tx('Compra no site') : vendedor, valor: (ehCompraNoSite(vendedor) ? 0 : Number(item.valor || 0)).toFixed(2).replace('.', ','),
         }))) return;
         setSalvando(true);
         const r = await lancarVendaDoPagamento({ pagamento, aluno: aluno.dados, item, vendedor, criadoPor: nomeUsuario });
@@ -145,8 +145,9 @@ const LancarVendaTecace = ({ pagamento, catalogo = [], nomeUsuario, onLancou, co
                 <optgroup label={tx('Outros itens')}>{itens.resto.map(c => <option key={c.id} value={c.nome}>{c.nome}</option>)}</optgroup>
             </select>
             <select value={vendedor} onChange={e => setVendedor(e.target.value)} className={`${caixa} max-w-[190px]`} title={tx('Quem vendeu (o Tecace não informa)')}>
-                <option value="">{equipe === null ? tx('Carregando...') : tx('Vendedor...')}</option>
-                {(equipe || []).map(n => <option key={n} value={n}>{n}</option>)}
+                <option value="">{equipe === null ? tx('Carregando...') : tx('Quem vendeu?')}</option>
+                <option value={VENDEDOR_SITE}>{tx('🌐 Compra no site (sem comissão)')}</option>
+                <optgroup label={tx('Equipe da unidade')}>{(equipe || []).map(n => <option key={n} value={n}>{n}</option>)}</optgroup>
             </select>
             <button type="button" onClick={lancar} disabled={!item || !vendedor || salvando}
                 className="inline-flex items-center gap-1 h-8 max-md:h-10 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-[10px] font-black uppercase tracking-widest">

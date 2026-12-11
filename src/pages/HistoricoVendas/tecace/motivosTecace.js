@@ -23,6 +23,11 @@ import { tipoPagamentoPlano, diaDaVenda, diasEntre, DIAS_JANELA_TECACE } from '.
 
 export const DIAS_PROCURA_MOTIVO = 45;
 
+// Venda sem vendedor (decisão do dono, 11/12/2026): o aluno comprou pelo site. Entra como venda (conta o plano na meta),
+// com este nome no lugar do vendedor e comissão R$ 0,00 (ninguém recebe).
+export const VENDEDOR_SITE = 'COMPRA NO SITE';
+export const ehCompraNoSite = (vendedor) => String(vendedor || '').trim().toUpperCase() === VENDEDOR_SITE;
+
 export const normalizarNome = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
 const normUni = (u) => normalizarNome(u);
 
@@ -105,7 +110,7 @@ export const motivoDoPagoSemVenda = (pagamento, vendas = []) => {
 
 /** Vendedor (5-A): 'DESLIGADO' | 'FORA_DA_UNIDADE' | null. equipe = [{ nome, unidade, ativo, desligado_em }] das unidades. */
 export const alertaVendedor = (venda, equipe) => {
-    if (!Array.isArray(equipe) || !venda?.vendedor) return null;
+    if (!Array.isArray(equipe) || !venda?.vendedor || ehCompraNoSite(venda.vendedor)) return null;
     const nome = normalizarNome(venda.vendedor);
     const daUnidade = equipe.filter(c => normUni(c.unidade) === normUni(venda.unidade) && normalizarNome(c.nome) === nome);
     if (!daUnidade.length) return 'FORA_DA_UNIDADE';
