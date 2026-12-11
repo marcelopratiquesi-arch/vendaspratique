@@ -29,7 +29,7 @@ const dataHoraBR = (iso) => {
 const inputEdicao = "w-full bg-white dark:bg-slate-800 border border-blue-300 dark:border-blue-500/40 text-blue-800 dark:text-blue-200 rounded-md min-h-11 sm:min-h-0 px-2.5 py-1.5 outline-none focus:ring-2 focus:ring-blue-500 font-bold text-[11px] shadow-sm";
 
 // Aluno da venda pelo CPF completo (igual à Nova Venda): acha o cadastro e preenche nome, CPF e matrícula
-const CampoAlunoPorCpf = ({ dadosEdicao, onAplicarAluno }) => {
+export const CampoAlunoPorCpf = ({ dadosEdicao, onAplicarAluno }) => {
     const cpfAtualRef = useRef('');
     const status = dadosEdicao.alunoStatus || '';
 

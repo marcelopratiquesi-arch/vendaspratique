@@ -153,6 +153,22 @@ export const ehPlanoTecace = (nome, parcelas = 1) => {
     return Number(parcelas) > 1;
 };
 
+// ---------- Nutri de convênio (decisão do dono 2-B, 10/12/2026) ----------
+// "NUTRI GYMPASS" (Wellhub, TotalPass...) É o nosso Nutri: conta como Nutri, mas NÃO deixa o aluno ativo,
+// porque a academia é paga pelo convênio e não pelo Tecace. Também não tem renovação nem "sem pagamento".
+const CONVENIO = /\b(WELLHUB|GYMPASS|TOTALPASS|TOTAL PASS|CONVENIO)\b/;
+export const ehNutriConvenioTecace = (nome) => {
+    const n = normalizar(nome);
+    return /\bNUTRI\b/.test(n) && CONVENIO.test(n);
+};
+
+// Em qual aba da ficha o pagamento aparece: PLANO (aba Planos), NUTRI_CONVENIO (aba Planos, sem deixar ativo)
+// ou PRODUTO (aba Produtos: produto, diária, taxa, convênio sem Nutri).
+export const tipoItemTecace = (nome, parcelas = 1) => {
+    if (ehNutriConvenioTecace(nome)) return 'NUTRI_CONVENIO';
+    return ehPlanoTecace(nome, parcelas) ? 'PLANO' : 'PRODUTO';
+};
+
 // ---------- situação do pagamento (decisão 2-A: estorno deixa de contar) ----------
 // Só "PAGO" conta. Estorno/cancelamento que chega numa planilha nova troca a situação guardada (SQL passo 2).
 export const ehPago = (status) => normalizar(status || 'PAGO') === 'PAGO';
@@ -179,9 +195,23 @@ export const dataRenovacao = (data, parcela, parcelas) => {
  * Devolve null sem pagamento pago. hoje = "AAAA-MM-DD".
  */
 export const resumoPlanoTecace = (pagamentos = [], hoje = new Date().toISOString().slice(0, 10)) => {
-    const pagos = pagamentos.filter(p => ehPago(p.status) && p.data && ehPlanoTecace(p.plano, p.parcelas))
-        .sort((a, b) => `${b.data} ${b.hora || ''}`.localeCompare(`${a.data} ${a.hora || ''}`));
-    if (pagos.length === 0) return null;
+    const porData = (a, b) => `${b.data} ${b.hora || ''}`.localeCompare(`${a.data} ${a.hora || ''}`);
+    const pagos = pagamentos.filter(p => ehPago(p.status) && p.data && ehPlanoTecace(p.plano, p.parcelas)).sort(porData);
+    if (pagos.length === 0) {
+        // Só Nutri de convênio (ex.: NUTRI GYMPASS): mostra como Nutri, sem deixar ativo e sem renovação
+        const conv = pagamentos.filter(p => ehPago(p.status) && p.data && ehNutriConvenioTecace(p.plano)).sort(porData)[0];
+        if (!conv) return null;
+        return {
+            plano: conv.plano, grupo: 'NUTRI', nutri: true, convenio: true,
+            dataNutri: conv.data, parcelaNutri: conv.parcela,
+            parcela: conv.parcela, parcelas: conv.parcelas,
+            valorPlano: conv.valor, valorNutri: 0, valorTotal: conv.valor || 0,
+            forma: conv.forma || '', unidade: conv.unidade || '',
+            ultimoPagamento: conv.data, diasSemPagar: diasEntre(hoje, conv.data),
+            ativoPeloPagamento: false, parcelaUnica: !(conv.parcelas > 1), semPagamento: false,
+            ultimaParcela: false, renovaEm: null, diasParaRenovar: null,
+        };
+    }
     const ultimaData = pagos[0].data;
     const doCiclo = pagos.filter(p => diasEntre(ultimaData, p.data) <= DIAS_MESMO_CICLO);
     const principal = doCiclo.find(p => !ehSoNutriTecace(p.plano)) || doCiclo[0];

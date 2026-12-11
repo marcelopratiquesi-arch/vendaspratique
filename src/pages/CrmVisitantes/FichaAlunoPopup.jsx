@@ -88,6 +88,7 @@ const FichaAlunoPopup = ({ contato, usuarioLogado, onFechar, rotuloVoltar = "Vol
                         rotuloVoltar={rotuloVoltar}
                         onEditar={() => setEditando(true)}
                         usuarioLogado={usuarioLogado}
+                        semAcoesVenda
                     />
                 )}
             </div>

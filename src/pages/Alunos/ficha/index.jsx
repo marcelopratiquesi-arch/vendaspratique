@@ -16,11 +16,18 @@ import { consultaSeguraOuDireta } from '../../../components/consultaSegura.js';
 import { tx } from '../../../i18n/traduzir.js';
 import { podeVer, podeFazer } from '../../../permissoes/catalogoPermissoes.js';
 import { chaveDocumento } from '../../../components/documento.js';
+import { usePagamentosTecaceDoAluno } from './usePagamentosTecaceDoAluno.js';
+import JanelaEditarVendaFicha from './JanelaEditarVendaFicha.jsx';
+import { podeMexerNaUnidade } from './vendaNaFicha.js';
+import { pedirMotivoExclusao, excluirVendaComMotivo } from '../../HistoricoVendas/utils.js';
+import { vendaTravada } from '../../FechamentoCaixa/regrasPagamento.js';
+import { avisar } from '../../../components/avisar.js';
 
 // Abas da ficha pelas permissões (Configurações → Permissões, 06/11/2026; padrão = como era). Dados é a principal.
 const CODIGO_ABA_FICHA = { planos: '602', produtos: '603', avaliacoes: '604', crm: '605', timeline: '606' };
 
-const FichaAluno = ({ aluno, onVoltar, rotuloVoltar = tx('Voltar para Lista'), onEditar, onVender, onAvaliar, usuarioLogado }) => {
+// semAcoesVenda: o pop-up do CRM é só consulta (regra 10), sem Editar/Apagar venda
+const FichaAluno = ({ aluno, onVoltar, rotuloVoltar = tx('Voltar para Lista'), onEditar, onVender, onAvaliar, usuarioLogado, semAcoesVenda = false }) => {
     const [abaAtiva, setAbaAtiva] = useState('dados');
     const [loadingDados, setLoadingDados] = useState(true);
     const [dadosFicha, setDadosFicha] = useState({
@@ -33,6 +40,32 @@ const FichaAluno = ({ aluno, onVoltar, rotuloVoltar = tx('Voltar para Lista'), o
     const temVisaoGlobal = roleReal === 'ADMIN' || roleReal === 'MENTOR';
     // Excluir avaliação pela ficha: permissão 610 (padrão: gestão; a Recepção só visualiza)
     const podeGerenciarAvaliacoes = podeFazer(usuarioLogado, '610');
+
+    // Editar/apagar venda pela ficha (10/12/2026, decisão do dono 3-A): as mesmas permissões do Histórico
+    // (204 editar, 205 apagar), só nas unidades da pessoa (função seg_minhas_unidades do banco; null = todas).
+    const podeEditarVenda = !semAcoesVenda && podeFazer(usuarioLogado, '204');
+    const podeExcluirVenda = !semAcoesVenda && podeFazer(usuarioLogado, '205');
+    const [minhasUnidades, setMinhasUnidades] = useState(undefined);
+    const [catalogo, setCatalogo] = useState([]);
+    const [pagamentosComissao, setPagamentosComissao] = useState([]);
+    const [vendaEditando, setVendaEditando] = useState(null);
+    const estadoTecace = usePagamentosTecaceDoAluno(aluno?.cpf);
+
+    useEffect(() => {
+        if (!podeEditarVenda && !podeExcluirVenda) return undefined;
+        let vivo = true;
+        supabase.rpc('seg_minhas_unidades').then(({ data, error }) => {
+            if (!vivo) return;
+            if (error) {
+                // Sem a função: Admin todas; os outros só a unidade do login
+                console.warn('seg_minhas_unidades indisponível na ficha:', error.message || error);
+                setMinhasUnidades(roleReal === 'ADMIN' ? null : (usuarioLogado?.unidade ? [usuarioLogado.unidade] : []));
+                return;
+            }
+            setMinhasUnidades(data ?? null);
+        });
+        return () => { vivo = false; };
+    }, [podeEditarVenda, podeExcluirVenda, roleReal, usuarioLogado?.unidade]);
 
     // Sobe quando chega venda/avaliação nova deste aluno ou quando a aba do navegador volta ao foco:
     // a ficha busca tudo de novo, sem precisar sair e entrar
@@ -69,7 +102,7 @@ const FichaAluno = ({ aluno, onVoltar, rotuloVoltar = tx('Voltar para Lista'), o
                 const telLimpo = limparApenasDigitos(aluno.telefone);
 
                 const queries = [];
-                queries.push(supabase.from('catalogo').select('nome, tipo'));
+                queries.push(supabase.from('catalogo').select('*'));
                 // Compras e avaliações do aluno em TODAS as unidades, pelas consultas seguras "vendas_do_aluno" e
                 // "avaliacoes_do_aluno" (as tabelas são protegidas por unidade). Sem elas, cai na busca direta.
                 queries.push(cpfLimpo ? consultaSeguraOuDireta(
@@ -110,6 +143,7 @@ const FichaAluno = ({ aluno, onVoltar, rotuloVoltar = tx('Voltar para Lista'), o
                 });
                 setPerguntasAvaliacao(mapaPerguntas);
 
+                setCatalogo(resCat.data || []);
                 const mapCat = new Map();
                 (resCat.data || []).forEach(c => mapCat.set(c.nome.toUpperCase().trim(), c.tipo.toLowerCase()));
 
@@ -218,6 +252,44 @@ const FichaAluno = ({ aluno, onVoltar, rotuloVoltar = tx('Voltar para Lista'), o
         if (aluno?.id) buscarTudo();
     }, [aluno.id, aluno.cpf, aluno.telefone, aluno.created_at, aluno.unidade, versaoDados]);
 
+    // Meses com comissão já aprovada (cadeado "Pago"): só os meses das vendas deste aluno
+    useEffect(() => {
+        if (!podeEditarVenda && !podeExcluirVenda) return undefined;
+        const meses = [...new Set([...dadosFicha.planos, ...dadosFicha.produtos].map(v => String(v.data || '').slice(0, 7)).filter(Boolean))];
+        if (meses.length === 0) { setPagamentosComissao([]); return undefined; }
+        let vivo = true;
+        supabase.from('comissoes_pagamentos').select('*').eq('ativo', true).in('mes', meses)
+            .then(({ data, error }) => {
+                if (!vivo) return;
+                if (error) console.warn('Pagamentos de comissão (ficha):', error.message || error);
+                setPagamentosComissao(data || []);
+            });
+        return () => { vivo = false; };
+    }, [dadosFicha.planos, dadosFicha.produtos, podeEditarVenda, podeExcluirVenda]);
+
+    const apagarVenda = async (venda) => {
+        if (venda.conferiu && !window.confirm(tx("ATENÇÃO: esta venda já foi CONFERIDA no Fechamento{v1}.\n\nExcluir mesmo assim? Ela sai das comissões e do Fechamento.", { v1: venda.conferido_por ? ` por ${venda.conferido_por}` : '' }))) return;
+        const motivo = pedirMotivoExclusao();
+        if (!motivo) return;
+        const error = await excluirVendaComMotivo(supabase, venda.id, motivo);
+        if (error) {
+            console.error('Erro ao excluir venda pela ficha:', error);
+            avisar(tx("Não foi possível excluir a venda.\n\n{v1}", { v1: error.message || '' }), 'erro');
+            return;
+        }
+        avisar(tx("Venda enviada para a Lixeira."), 'sucesso');
+        setVersaoDados(v => v + 1);
+    };
+
+    const naMinhaUnidade = (v) => minhasUnidades !== undefined && podeMexerNaUnidade(v.unidade, minhasUnidades);
+    const acoesVenda = (podeEditarVenda || podeExcluirVenda) ? {
+        podeEditar: (v) => podeEditarVenda && naMinhaUnidade(v),
+        podeApagar: (v) => podeExcluirVenda && naMinhaUnidade(v),
+        travada: (v) => naMinhaUnidade(v) && vendaTravada(v, pagamentosComissao),
+        onEditar: podeEditarVenda ? (v) => setVendaEditando(v) : undefined,
+        onApagar: podeExcluirVenda ? apagarVenda : undefined,
+    } : null;
+
     const excluirAvaliacao = async (id) => {
         // Pede o motivo e manda para a lixeira (Avaliação Física → Lixeira; Admin/Mentor restauram)
         if (!(await excluirAvaliacaoComMotivo(id))) return;
@@ -286,8 +358,8 @@ const FichaAluno = ({ aluno, onVoltar, rotuloVoltar = tx('Voltar para Lista'), o
                 ) : (
                     <>
                         {abaMostrada === 'dados' && <TabDados aluno={aluno} onEditar={onEditar} temVisaoGlobal={temVisaoGlobal} />}
-                        {abaMostrada === 'planos' && <TabPlanos planos={dadosFicha.planos} temVisaoGlobal={temVisaoGlobal} cpf={aluno.cpf} />}
-                        {abaMostrada === 'produtos' && <TabProdutos produtos={dadosFicha.produtos} temVisaoGlobal={temVisaoGlobal} />}
+                        {abaMostrada === 'planos' && <TabPlanos planos={dadosFicha.planos} temVisaoGlobal={temVisaoGlobal} tecace={estadoTecace} acoes={acoesVenda} />}
+                        {abaMostrada === 'produtos' && <TabProdutos produtos={dadosFicha.produtos} temVisaoGlobal={temVisaoGlobal} tecace={estadoTecace} acoes={acoesVenda} />}
                         {abaMostrada === 'avaliacoes' && (
                             <TabAvaliacoes 
                                 avaliacoes={dadosFicha.avaliacoes}
@@ -302,6 +374,15 @@ const FichaAluno = ({ aluno, onVoltar, rotuloVoltar = tx('Voltar para Lista'), o
                     </>
                 )}
             </div>
+
+            {vendaEditando && (
+                <JanelaEditarVendaFicha
+                    venda={vendaEditando}
+                    catalogo={catalogo}
+                    onFechar={() => setVendaEditando(null)}
+                    onSalvou={() => setVersaoDados(v => v + 1)}
+                />
+            )}
         </div>
     );
 };

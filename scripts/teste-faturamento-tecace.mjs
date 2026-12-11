@@ -3,6 +3,7 @@
 import {
     ehPlanilhaFaturamento, lerFaturamento, grupoPlanoTecace, ehSoNutriTecace, dataRenovacao,
     resumoPlanoTecace, nomePlanoResumo, alunosDoFaturamento, linhaPagamentoParaGravar, ehPlanoTecace, ehPago,
+    ehNutriConvenioTecace, tipoItemTecace,
 } from '../src/pages/Alunos/faturamentoTecace.js';
 import { parseSmartPaste } from '../src/pages/CadastroGeral/utilsAlunos.js';
 
@@ -102,6 +103,15 @@ igual('só Whey na planilha = status vazio', parseSmartPaste(soWhey.texto).map(l
 igual('estorno não é pago', [ehPago('ESTORNADO'), ehPago('PAGO'), ehPago('')], [false, true, true]);
 const comNutri = resumoPlanoTecace([pg('2026-12-03', 'NUTRI', 1, 19.9), pg('2026-12-01', 'PLUS SLIM', 5, 138.22)], '2026-12-10');
 igual('data e parcela do Nutri no resumo', [comNutri.dataNutri, comNutri.parcelaNutri], ['2026-12-03', 1]);
+
+// ---------- Nutri de convênio (decisão 2-B do dono, 10/12/2026) ----------
+igual('NUTRI GYMPASS é Nutri de convênio', [ehNutriConvenioTecace('NUTRI GYMPASS'), ehNutriConvenioTecace('NUTRI WELLHUB'), ehNutriConvenioTecace('NUTRI'), ehNutriConvenioTecace('GYMPASS')], [true, true, false, false]);
+igual('aba de cada pagamento', [tipoItemTecace('NUTRI GYMPASS', 12), tipoItemTecace('PLUS SLIM', 12), tipoItemTecace('GARRAFA', 1), tipoItemTecace('WELLHUB', 1)], ['NUTRI_CONVENIO', 'PLANO', 'PRODUTO', 'PRODUTO']);
+const conv = resumoPlanoTecace([pg('2026-12-10', 'NUTRI GYMPASS', 1, 89.9), pg('2026-12-10', 'GARRAFA', 1, 29.9, 1)], '2026-12-10');
+igual('só Nutri Gympass: Nutri, mas NÃO ativo e sem renovação', [conv.grupo, conv.nutri, conv.ativoPeloPagamento, conv.semPagamento, conv.renovaEm, nomePlanoResumo(conv)], ['NUTRI', true, false, false, null, 'NUTRI GYMPASS']);
+const soConv = alunosDoFaturamento([{ ...pagamentos[0], plano: 'NUTRI GYMPASS', parcela: 1, parcelas: 12 }], '2026-12-10');
+igual('só Nutri Gympass na planilha = status vazio (não vira ATIVO)', parseSmartPaste(soConv.texto).map(l => l.status_tecace), ['']);
+igual('plano de verdade continua mandando', nomePlanoResumo(resumoPlanoTecace([pg('2026-12-10', 'NUTRI GYMPASS', 1, 89.9), pg('2026-12-05', 'PLUS SLIM', 5, 138.22)], '2026-12-10')).startsWith('PLUS SLIM'), true);
 
 // ---------- planilha → linhas da importação ----------
 const { texto: lista, alunos } = alunosDoFaturamento(pagamentos, '2026-12-10');
