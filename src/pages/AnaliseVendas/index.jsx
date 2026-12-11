@@ -4,6 +4,7 @@ import { useHojeIso, consumirAbaPedida, consumirRolarPedido, EVENTO_ABA_ANALISE 
 import { avisarSubabaAtual } from '../../components/subAbas.js';
 import { supabase } from '../../supabaseClient.js';
 import { getMeses, safeIsoDate } from './utils.js';
+import { regraDoGrupo } from './regrasGrupos.js';
 import ModalTextoWhatsapp from './Modais.jsx';
 import DashboardTab from './DashboardTab.jsx';
 import MetasTab from './MetasTab.jsx';
@@ -187,7 +188,9 @@ const AnaliseDashboard = ({ usuarioLogado, vendas = [], visitantes = [], avaliac
 
         Array.from(itemSet).sort().forEach(item => {
             const cat = mapCatalogo.get(item);
-            const tipo = cat ? cat.tipo.toLowerCase() : 'plano';
+            // Item no grupo "Só Nutri adicional" (mesmo cadastrado como Produto) fica na lista de Planos do filtro
+            // (decisão do dono, 10/12/2026: mais fácil de achar). Só muda a lista do botão Filtros, não as contas.
+            const tipo = regraDoGrupo(item)?.chave === 'NUTRI' ? 'plano' : (cat ? cat.tipo.toLowerCase() : 'plano');
 
             if (tipo === 'plano') arrPlanos.push(item);
             else if (tipo === 'produto') arrProds.push(item);
