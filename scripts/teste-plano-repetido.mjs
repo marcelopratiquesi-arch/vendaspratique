@@ -1,5 +1,6 @@
 // Teste do aviso de plano repetido (03/12/2026): node scripts/teste-plano-repetido.mjs
-import { avaliarItens, compraAnterior, repeticoesDoItem, diaDaVenda } from '../src/pages/Lancamentos/planoRepetido.js';
+import { avaliarItens, compraAnterior, repeticoesDoItem, diaDaVenda, classificar } from '../src/pages/Lancamentos/planoRepetido.js';
+import { definirRegrasGrupos } from '../src/pages/AnaliseVendas/regrasGrupos.js';
 
 let falhas = 0;
 const igual = (nome, obtido, esperado) => {
@@ -34,6 +35,13 @@ const venda = { id: 10, produto: 'FIT', data: HOJE, created_at: `${HOJE}T15:00:0
 igual('Histórico: acha a anterior mais próxima', compraAnterior(venda, [compra('FIT', '2026-10-20', 2), compra('FIT', '2026-11-21', 3), venda])?.dias, 12);
 igual('Histórico: lançamento posterior do mesmo dia não conta', compraAnterior(venda, [compra('FIT', HOJE, 11, `${HOJE}T16:00:00Z`)]), null);
 igual('Histórico: lançamento anterior do mesmo dia conta', compraAnterior(venda, [compra('FIT', HOJE, 9, `${HOJE}T14:00:00Z`)])?.dias, 0);
+
+// Etapa 2 (10/12/2026): Nutri cadastrado como PRODUTO no grupo "Só Nutri adicional" continua na regra
+igual('produto sem grupo não entra', classificar('PRATIQUE NUTRI', 'produto'), null);
+definirRegrasGrupos([{ nome: 'PRATIQUE NUTRI', tipo: 'produto', grupo_id: 1 }], [{ id: 1, nome: 'Nutri adicional', conta_como: 'NUTRI' }]);
+igual('Nutri como produto no grupo Nutri continua', classificar('PRATIQUE NUTRI', 'produto'), { temBase: false, nutri: true });
+igual('Garrafa continua fora', classificar('GARRAFA SLIM', 'produto'), null);
+definirRegrasGrupos([], []);
 
 console.log(falhas ? `\n${falhas} falha(s)` : '\nTudo certo.');
 process.exit(falhas ? 1 : 0);

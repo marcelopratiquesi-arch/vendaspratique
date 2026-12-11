@@ -3,6 +3,7 @@ import TabelaHistorico from './TabelaHistorico.jsx';
 import { supabase } from '../../supabaseClient.js';
 import { safeIsoDate, safeNumber, formatMoney, meses, toTitleCase, buildCatalogoMap, normalizeString } from './utils.js';
 import { decomporPlano } from '../AnaliseVendas/utils.js';
+import { regraDoGrupo } from '../AnaliseVendas/regrasGrupos.js';
 import { 
     Filter, Calendar, CalendarDays, Sun, UserCheck, Wallet, BarChart2, 
     Leaf, Star, Activity, Dumbbell, ShoppingBag, Receipt, Layers, 
@@ -315,7 +316,9 @@ const AssinaturasPratique = ({ usuarioLogado, data = [], setData, colaboradores 
             const nomeExato = (v.produto || 'ITEM NÃO IDENTIFICADO').trim().toUpperCase();
             
             const itemCat = mapCatalogo.get(normalizeString(nomeExato));
-            const tipoCategoria = itemCat && itemCat.tipo ? itemCat.tipo.toLowerCase().trim() : 'outro';
+            // Grupo do catálogo manda (Etapa 2, 10/12/2026): PRATIQUE NUTRI cadastrado como Produto continua no NUTRI
+            const doGrupo = regraDoGrupo(nomeExato);
+            const tipoCategoria = doGrupo ? doGrupo.categoria.toLowerCase() : (itemCat && itemCat.tipo ? itemCat.tipo.toLowerCase().trim() : 'outro');
             
             let chaveUnica = v.id || `${v.created_at || v.data}-${nomeExato}-${index}`; 
             
@@ -350,7 +353,7 @@ const AssinaturasPratique = ({ usuarioLogado, data = [], setData, colaboradores 
             if (!itemCat) {
                 somar('NÃO CATALOGADO', qtdReal, val);
             } else {
-                const categoriaDB = itemCat.tipo.toLowerCase().trim();
+                const categoriaDB = tipoCategoria;
                 if (categoriaDB === 'plano') {
                     const { base, nutri } = decomporPlano(nomeExato);
                     if (base) somar(base, qtdReal, val);

@@ -6,6 +6,7 @@
 // - Produto, serviço, Reavaliação e Férias não entram. A rede inteira conta.
 // ==========================================
 import { decomporPlano } from '../AnaliseVendas/utils.js';
+import { regraDoGrupo } from '../AnaliseVendas/regrasGrupos.js';
 
 export const DIAS_PLANO_REPETIDO = 60;
 
@@ -34,7 +35,8 @@ export const diasEntre = (antes, depois) => {
 
 // null = não entra na regra. tipo = categoria do catálogo ('plano', 'produto', 'servico')
 export const classificar = (nome, tipo) => {
-    if (tipo && normalizar(tipo) !== 'PLANO') return null;
+    // Item no grupo "Só Nutri adicional" (ou outro de plano) conta mesmo cadastrado como Produto (Etapa 2, 10/12/2026)
+    if (tipo && normalizar(tipo) !== 'PLANO' && regraDoGrupo(nome)?.categoria !== 'PLANO') return null;
     const n = normalizar(nome);
     if (!n || n.includes('REAVALIA') || n.startsWith('FERIAS')) return null;
     const { base, nutri } = decomporPlano(nome);

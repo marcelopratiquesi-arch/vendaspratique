@@ -222,10 +222,42 @@ const CadastroGeral = ({ usuarioLogado, usuarioVirtual, unidades = [], todasUnid
             }
 
             if (gruposCatalogo === null) delete payload.grupo_id;
+            // Troca de categoria de um item que já existe (Etapa 2, 10/12/2026, decisão do dono)
+            const antigo = payload.id ? catalogoCompleto.find(item => item.id === payload.id) : null;
+            const trocouCategoria = Boolean(antigo) && (antigo.tipo || 'plano') !== payload.tipo;
+            if (trocouCategoria) {
+                const grupoNovo = (gruposCatalogo || []).find(g => String(g.id) === String(payload.grupo_id ?? antigo.grupo_id ?? ''));
+                const ehNutriPeloGrupo = grupoNovo?.conta_como === 'NUTRI';
+                // Nutri fora de Plano SEM o grupo "Só Nutri adicional" sairia das metas, do ranking e da Migração
+                if (payload.tipo !== 'plano' && normalizeString(payload.nome).includes('NUTRI') && !ehNutriPeloGrupo) {
+                    avisar(tx('Para tirar "{nome}" de Plano, coloque o item no grupo "Só Nutri adicional". Sem o grupo, o Nutri sairia das metas, do ranking e da Migração do CRM.', { nome: payload.nome }), 'erro');
+                    setIsSubmitting(false);
+                    return;
+                }
+                // O banco precisa saber olhar o grupo (SQL 2026-12-10-nutri-produto): senão quem tem Nutri entra na Migração
+                if (payload.tipo !== 'plano' && ehNutriPeloGrupo) {
+                    const { error: semSql } = await supabase.rpc('catalogo_nutri_por_grupo');
+                    if (semSql) {
+                        avisar(tx('Antes de passar o Nutri para {categoria}, rode no Supabase os passos 0 e 1 de sql/2026-12-10-nutri-produto. Sem eles, quem tem Nutri entraria na Migração do CRM como "sem Nutri". Nada foi mudado.', { categoria: tx({ produto: 'Produto', servico: 'Serviço' }[payload.tipo] || payload.tipo) }), 'erro');
+                        setIsSubmitting(false);
+                        return;
+                    }
+                }
+                const { count } = await supabase.from('vendas').select('id', { count: 'exact', head: true }).ilike('produto', antigo.nome);
+                const rotulo = (t) => tx({ plano: 'Plano', produto: 'Produto', servico: 'Serviço' }[t] || t);
+                if (!window.confirm(tx('Trocar "{nome}" de {de} para {para}?\n\n{qtd} vendas usam este item. Nenhuma venda e nenhuma comissão mudam.\n\nO que muda: o item passa a aparecer em {para} na Nova Venda, na ficha do aluno e nos filtros por categoria. Metas e ranking seguem o grupo do item.\n\nConfirmar?', { nome: antigo.nome, de: rotulo(antigo.tipo || 'plano'), para: rotulo(payload.tipo), qtd: (count ?? 0).toLocaleString('pt-BR') }))) {
+                    setIsSubmitting(false);
+                    return;
+                }
+            }
             if (payload.id) {
                 const { data, error } = await supabase.from('catalogo').update(payload).eq('id', payload.id).select();
                 if (error) throw error;
-                if (data) atualizaArrayLocal(payload.tipo, data[0], 'UPDATE');
+                if (data && trocouCategoria) {
+                    atualizaArrayLocal(antigo.tipo || 'plano', data[0], 'DELETE');
+                    atualizaArrayLocal(payload.tipo, data[0], 'INSERT');
+                    avisar(tx('"{nome}" agora é {para}.', { nome: data[0].nome, para: tx({ plano: 'Plano', produto: 'Produto', servico: 'Serviço' }[payload.tipo] || payload.tipo) }), 'sucesso');
+                } else if (data) atualizaArrayLocal(payload.tipo, data[0], 'UPDATE');
             } else {
                 delete payload.id;
                 payload.ativo = true;

@@ -109,17 +109,24 @@ const ModalCatalogo = ({ isOpen, onClose, onSave, isSubmitting, dadosEdicao, gru
                         <div>
                             <label className={labelBase}>{tx("Categoria do Item")}</label>
                             <div className="flex bg-slate-100 p-1.5 rounded-xl border border-slate-200 shadow-inner dark:bg-slate-800 dark:border-slate-800">
-                                <button type="button" disabled={!!dadosEdicao} onClick={() => trocarTipo('plano')} className={`flex-1 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed ${tipo === 'plano' ? 'bg-white shadow-sm text-blue-600 border border-slate-200 dark:bg-slate-900 dark:text-blue-400 dark:border-slate-800' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white'}`}>
+                                <button type="button" onClick={() => trocarTipo('plano')} className={`flex-1 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed ${tipo === 'plano' ? 'bg-white shadow-sm text-blue-600 border border-slate-200 dark:bg-slate-900 dark:text-blue-400 dark:border-slate-800' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white'}`}>
                                     <Bookmark className="w-3.5 h-3.5" />{' '}{tx("Plano")}
                                 </button>
-                                <button type="button" disabled={!!dadosEdicao} onClick={() => trocarTipo('produto')} className={`flex-1 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed ${tipo === 'produto' ? 'bg-white shadow-sm text-emerald-600 border border-slate-200 dark:bg-slate-900 dark:text-emerald-400 dark:border-slate-800' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white'}`}>
+                                <button type="button" onClick={() => trocarTipo('produto')} className={`flex-1 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed ${tipo === 'produto' ? 'bg-white shadow-sm text-emerald-600 border border-slate-200 dark:bg-slate-900 dark:text-emerald-400 dark:border-slate-800' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white'}`}>
                                     <Package className="w-3.5 h-3.5" />{' '}{tx("Produto")}
                                 </button>
-                                <button type="button" disabled={!!dadosEdicao} onClick={() => trocarTipo('servico')} className={`flex-1 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed ${tipo === 'servico' ? 'bg-white shadow-sm text-violet-600 border border-slate-200 dark:bg-slate-900 dark:text-violet-400 dark:border-slate-800' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white'}`}>
+                                <button type="button" onClick={() => trocarTipo('servico')} className={`flex-1 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all flex items-center justify-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed ${tipo === 'servico' ? 'bg-white shadow-sm text-violet-600 border border-slate-200 dark:bg-slate-900 dark:text-violet-400 dark:border-slate-800' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white'}`}>
                                     <Briefcase className="w-3.5 h-3.5" />{' '}{tx("Serviço")}
                                 </button>
                             </div>
-                            {dadosEdicao && <p className="text-[10px] font-bold text-amber-500 mt-1.5 ml-1">{tx("Não é possível alterar a categoria de um item já salvo.")}</p>}
+                            {/* Etapa 2 (10/12/2026, decisão do dono): a categoria pode ser trocada (ex.: Nutri de Plano para Produto, padrão do Tecace) */}
+                            {dadosEdicao && tipo !== (dadosEdicao.tipo || 'plano') && (
+                                <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] font-semibold text-amber-800 dark:bg-amber-500/10 dark:border-amber-500/30 dark:text-amber-300">
+                                    <p className="font-black uppercase tracking-widest text-[10px] mb-1">{tx("Trocar a categoria")}</p>
+                                    <p>{tx("Nenhuma venda e nenhuma comissão mudam. Muda onde o item aparece: o botão da Nova Venda, a aba da ficha do aluno e os filtros por categoria.")}</p>
+                                    <p className="mt-1">{tx("Quem diz como o item conta nas metas e no ranking é o GRUPO. Nutri fora de Plano tem que ficar no grupo \"Só Nutri adicional\".")}</p>
+                                </div>
+                            )}
                         </div>
 
                         <div>
