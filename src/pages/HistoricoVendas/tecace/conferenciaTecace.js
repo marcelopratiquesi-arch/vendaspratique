@@ -199,7 +199,8 @@ export const pagosSemVenda = (pagamentosDoPeriodo = [], vendasRede = [], { histo
         const ehBase = Boolean(t.base);
         // Já pagava contrato do mesmo tipo nos últimos 45 dias (qualquer parcela): não parou, é renovação/troca de plano.
         // No mesmo dia só conta parcela 2 em diante (dois contratos novos no mesmo dia não se anulam).
-        const renovacao = Boolean(pagamentoAnteriorDoContrato(p, anteriores, (th) => Boolean(th.base) === ehBase));
+        const anterior = pagamentoAnteriorDoContrato(p, anteriores, (th) => Boolean(th.base) === ehBase);
+        const renovacao = Boolean(anterior);
         const pagouAntes = anteriores.some(h => tipoPagamentoPlano(h) && diasEntre(p.data, h.data) > DIAS_CONTRATO_ANTERIOR);
         let tipoAluno;
         if (renovacao) tipoAluno = 'RENOVACAO';
@@ -208,7 +209,10 @@ export const pagosSemVenda = (pagamentosDoPeriodo = [], vendasRede = [], { histo
         else if (dataCadastro && diasEntre(p.data, String(dataCadastro).slice(0, 10)) <= DIAS_ALUNO_NOVO) tipoAluno = 'NOVO';
         else if (dataCadastro) tipoAluno = 'JA_ERA';
         else tipoAluno = 'NOVO'; // cadastrado no sistema sem a data do Tecace: trata como novo (conferir)
-        lista.push({ ...p, cpfChave: cpf, nutri: t.nutri && !t.base, tipoAluno, dataCadastro: dataCadastro || null });
+        // Sem nenhum pagamento antigo guardado e sem data de cadastro do Tecace: não dá para saber se é aluno novo
+        // ou troca/renovação (11/12/2026, decisão do dono 8): avisa em amarelo para conferir no Tecace.
+        const podeSerTroca = !renovacao && anteriores.length === 0 && !dataCadastro;
+        lista.push({ ...p, cpfChave: cpf, nutri: t.nutri && !t.base, tipoAluno, dataCadastro: dataCadastro || null, anterior: anterior || null, podeSerTroca });
     });
     const ordem = { NOVO: 0, SEM_CADASTRO: 1, JA_ERA: 2, RENOVACAO: 3 };
     return lista.sort((a, b) => (ordem[a.tipoAluno] - ordem[b.tipoAluno]) || String(b.data).localeCompare(String(a.data)));

@@ -2,7 +2,7 @@
 // Desde 11/12/2026 (decisões do dono 1-A a 6-A) cada linha diz o MOTIVO e tem o botão para resolver: corrigir a data,
 // trocar o item/aluno, lançar a venda (só escolhe o vendedor) ou "Não é venda". Sempre pergunta antes. Nunca apaga venda.
 import React, { useMemo, useState } from 'react';
-import { ShieldCheck, Loader2, Copy, RefreshCw, AlertTriangle, CalendarCheck, UserX } from 'lucide-react';
+import { ShieldCheck, Loader2, Copy, RefreshCw, AlertTriangle, CalendarCheck, UserX, Repeat, ArrowRight } from 'lucide-react';
 import Janela from '../../../components/celular/Janela.jsx';
 import CopyButton from '../CopyButton.jsx';
 import { formatarCPF, copiarTextoSeguro } from '../../Alunos/utils.js';
@@ -14,6 +14,9 @@ import EtiquetaTecace from './EtiquetaTecace.jsx';
 import { textoDoMotivo } from './textosMotivoTecace.js';
 import LancarVendaTecace from './LancarVendaTecace.jsx';
 import { useAcoesTecace } from './contextoTecace.js';
+import { marcarNaoEVenda } from './acoesTecace.js';
+
+export const MOTIVO_TROCA_MANUAL = 'Troca de plano ou renovação (marcado à mão)';
 
 const somarDiasIso = (iso, n) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 
@@ -62,6 +65,28 @@ const AcaoPagoSemVenda = ({ pagamento, todasVendas, nomeUsuario, onAbrirAluno, c
     return <LancarVendaTecace pagamento={pagamento} catalogo={acoes.catalogo} nomeUsuario={nomeUsuario} onAbrirAluno={onAbrirAluno} onLancou={onFeito} comSite={comSite} />;
 };
 
+// Botão "É troca/renovação" (decisão do dono 9): registra quem marcou e tira a linha da lista para sempre. Não mexe em venda nem comissão.
+const BotaoEhTroca = ({ pagamento, nomeUsuario, onFeito }) => {
+    const acoes = useAcoesTecace();
+    const [salvando, setSalvando] = useState(false);
+    if (!acoes?.podeEditar({ unidade: pagamento.unidade }) || !pagamento.id) return null;
+    const marcar = async () => {
+        if (!window.confirm(tx('Marcar este pagamento como troca de plano ou renovação? Ele sai desta lista (não vira venda nem comissão) e fica registrado quem marcou.'))) return;
+        setSalvando(true);
+        const r = await marcarNaoEVenda(pagamento, MOTIVO_TROCA_MANUAL, nomeUsuario);
+        setSalvando(false);
+        if (!r.ok) { avisar(r.faltaSql ? tx('Falta rodar o SQL da lista "Não é venda" no Supabase.') : tx('Não deu para marcar: {erro}', { erro: r.erro }), 'erro'); return; }
+        avisar(tx('Marcado como troca ou renovação.'), 'sucesso');
+        onFeito?.();
+    };
+    return (
+        <button type="button" onClick={marcar} disabled={salvando}
+            className="mt-1.5 inline-flex items-center gap-1 h-8 max-md:h-10 px-2 rounded-lg border border-slate-200 bg-white text-[10px] font-black uppercase tracking-widest text-slate-600 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+            {salvando ? <Loader2 className="w-3 h-3 animate-spin" /> : <Repeat className="w-3 h-3" />}{tx('É troca ou renovação')}
+        </button>
+    );
+};
+
 const JanelaConferenciaTecace = ({ tecace, vendas = [], todasVendas = [], nomeUsuario, onFechar, onAbrirAluno }) => {
     const [aba, setAba] = useState('SEM_VENDA');
     const acoes = useAcoesTecace();
@@ -69,6 +94,8 @@ const JanelaConferenciaTecace = ({ tecace, vendas = [], todasVendas = [], nomeUs
     const [feitos, setFeitos] = useState(() => new Set());
     const chavePag = (p) => `${p.id || ''}|${p.cpfChave}|${p.data}|${p.plano}|${p.parcela}`;
     const marcarFeito = (p) => setFeitos(f => new Set(f).add(chavePag(p)));
+    const [vendaDaTroca, setVendaDaTroca] = useState(null);
+    const trocas = (tecace.trocas || []).filter(p => !feitos.has(chavePag(p)));
     const semVenda = (tecace.semVenda || []).filter(p => !feitos.has(chavePag(p)));
     const vendasComAviso = useMemo(() => vendas
         .filter(v => ['NAO_ACHADA', 'MENSALIDADE'].includes(tecace.etiquetas[v.id]?.estado))
@@ -79,7 +106,9 @@ const JanelaConferenciaTecace = ({ tecace, vendas = [], todasVendas = [], nomeUs
     const datasParaCorrigir = vendasComAviso.filter(v => v.info.motivo?.tipo === 'OUTRO_DIA' && !v.conferiu && acoes?.podeEditar(v))
         .map(v => ({ venda: v, novaData: v.info.motivo.novaData }));
     const copiarLista = async () => {
-        const linhas = aba === 'ITENS'
+        const linhas = aba === 'TROCAS'
+            ? trocas.map(p => [dataBR(p.data), p.nome, formatarCPF(p.cpf), `${p.anterior?.plano || ''} (${dataBR(p.anterior?.data)})`, p.plano, dinheiro(p.valor)])
+            : aba === 'ITENS'
             ? itensSemVenda.map(p => [dataBR(p.data), p.nome, formatarCPF(p.cpf), p.plano, p.itemNosso || '', dinheiro(p.valor), tx(GRUPOS_ITEM.find(g => g.id === p.grupoItem)?.rotulo || '')])
             : aba === 'SEM_VENDA'
             ? semVenda.map(p => [dataBR(p.data), p.nome, formatarCPF(p.cpf), p.matricula || '', p.plano, `${p.parcela || 1}/${p.parcelas || 1}`, dinheiro(p.valor), tx(GRUPOS.find(g => g.id === p.tipoAluno)?.rotulo || '')])
@@ -89,10 +118,11 @@ const JanelaConferenciaTecace = ({ tecace, vendas = [], todasVendas = [], nomeUs
 
     const abas = [
         { id: 'SEM_VENDA', rotulo: tx('Pago no Tecace sem venda'), qtd: semVenda.length },
+        { id: 'TROCAS', rotulo: tx('Trocas de plano e renovações (só informativo)'), qtd: trocas.length },
         { id: 'ITENS', rotulo: tx('Diária, reavaliação e produtos sem venda'), qtd: itensSemVenda.length },
         { id: 'NAO_ACHADAS', rotulo: tx('Vendas não achadas no Tecace'), qtd: vendasComAviso.length },
     ];
-    const lista = aba === 'SEM_VENDA' ? semVenda : aba === 'ITENS' ? itensSemVenda : vendasComAviso;
+    const lista = aba === 'SEM_VENDA' ? semVenda : aba === 'TROCAS' ? trocas : aba === 'ITENS' ? itensSemVenda : vendasComAviso;
 
     return (
         <Janela titulo={tx('Conferência com o Tecace')} subtitulo={tx('Período e unidade do Histórico')} icone={ShieldCheck} onFechar={onFechar} largura={980}
@@ -134,6 +164,54 @@ const JanelaConferenciaTecace = ({ tecace, vendas = [], todasVendas = [], nomeUs
                 </div>
             ) : lista.length === 0 ? (
                 <p className="py-10 text-center text-[11px] font-black uppercase tracking-widest text-slate-400">{tx('Ninguém nesta lista.')}</p>
+            ) : aba === 'TROCAS' ? (
+                <div>
+                    <p className="mb-1.5 text-[10px] font-medium text-slate-400">{tx('O aluno já pagava plano nos {dias} dias antes: é troca de plano ou renovação, não tem comissão e não precisa de venda. Fica aqui só para você ver. Se o sistema errou e foi venda de verdade, use "Foi venda?".', { dias: DIAS_RENOVACAO })}</p>
+                    <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                        <table className="w-full text-left text-[11px]">
+                            <thead className="bg-slate-50 dark:bg-slate-800/60">
+                                <tr className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                                    <th className="px-3 py-2">{tx('Pago em')}</th>
+                                    <th className="px-3 py-2">{tx('Aluno')}</th>
+                                    <th className="px-3 py-2">{tx('Antes → Agora')}</th>
+                                    <th className="px-3 py-2">{tx('Se foi venda')}</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                                {trocas.map((p, i) => {
+                                    const k = chavePag(p);
+                                    const ant = p.anterior;
+                                    const valorAnt = Number(ant?.valor ?? ant?.valor_pago ?? 0);
+                                    return (
+                                        <tr key={`${k}-${i}`} className="align-top">
+                                            <td className="px-3 py-2 font-black text-slate-700 dark:text-slate-200 whitespace-nowrap">{dataBR(p.data)}</td>
+                                            <td className="px-3 py-2">
+                                                <p className="flex items-center gap-1 font-black uppercase text-slate-800 dark:text-white">{p.nome || '—'}{p.nome && <CopyButton textToCopy={p.nome} />}</p>
+                                                <p className="flex items-center gap-1 font-mono text-[10px] font-bold text-slate-400">{formatarCPF(p.cpf)}<CopyButton textToCopy={formatarCPF(p.cpf)} /></p>
+                                            </td>
+                                            <td className="px-3 py-2">
+                                                <div className="flex flex-wrap items-center gap-1.5 font-black uppercase text-slate-700 dark:text-slate-200">
+                                                    <span>{ant?.plano || '—'}</span>
+                                                    <ArrowRight className="w-3 h-3 text-slate-400" />
+                                                    <span>{p.plano}</span>
+                                                </div>
+                                                <p className="text-[10px] font-bold normal-case text-slate-400">
+                                                    {tx('antes: parcela {p} de {n} em {dia}', { p: ant?.parcela || 1, n: ant?.parcelas || 1, dia: dataBR(ant?.data) })}{valorAnt > 0 ? ` · ${dinheiro(valorAnt)}` : ''}
+                                                    {' · '}{tx('agora: parcela {p} de {n}', { p: p.parcela || 1, n: p.parcelas || 1 })} · {dinheiro(p.valor)}
+                                                </p>
+                                            </td>
+                                            <td className="px-3 py-2 min-w-[200px]">
+                                                {vendaDaTroca === k
+                                                    ? <AcaoPagoSemVenda pagamento={p} todasVendas={todasVendas} nomeUsuario={nomeUsuario} onAbrirAluno={onAbrirAluno} comSite onFeito={() => marcarFeito(p)} />
+                                                    : <button type="button" onClick={() => setVendaDaTroca(k)} className="h-8 max-md:h-10 px-2 rounded-lg border border-slate-200 bg-white text-[10px] font-black uppercase tracking-widest text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">{tx('Foi venda?')}</button>}
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             ) : aba === 'ITENS' ? (
                 <div className="space-y-4">
                     {GRUPOS_ITEM.map(g => {
@@ -233,8 +311,14 @@ const JanelaConferenciaTecace = ({ tecace, vendas = [], todasVendas = [], nomeUs
                                                     <td className="px-3 py-2 text-right font-black text-slate-700 dark:text-slate-200 whitespace-nowrap">{dinheiro(p.valor)}</td>
                                                     <td className="px-3 py-2 text-[10px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">{p.dataCadastro ? dataBR(p.dataCadastro) : '—'}</td>
                                                     <td className="px-3 py-2 min-w-[260px]">
+                                                        {p.podeSerTroca && (
+                                                            <p className="mb-1.5 flex items-start gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+                                                                <AlertTriangle className="w-3 h-3 shrink-0 mt-0.5" />{tx('Sem nenhum pagamento antigo guardado: pode ser troca de plano ou renovação. Confira no Tecace antes de lançar.')}
+                                                            </p>
+                                                        )}
                                                         <AcaoPagoSemVenda pagamento={p} todasVendas={todasVendas} nomeUsuario={nomeUsuario} onAbrirAluno={onAbrirAluno} comSite
                                                             onFeito={() => marcarFeito(p)} />
+                                                        <BotaoEhTroca pagamento={p} nomeUsuario={nomeUsuario} onFeito={() => { marcarFeito(p); tecace.recarregarIgnorados?.(); }} />
                                                     </td>
                                                 </tr>
                                             ))}
@@ -287,7 +371,7 @@ const JanelaConferenciaTecace = ({ tecace, vendas = [], todasVendas = [], nomeUs
             {aba === 'SEM_VENDA' && tecace.semVenda !== null && tecace.renovacoes > 0 && (
                 <p className="mt-3 flex items-center gap-1.5 text-[11px] font-bold text-slate-400">
                     <RefreshCw className="w-3.5 h-3.5" />
-                    {tx(tecace.renovacoes === 1 ? '1 renovação não aparece (não precisa de venda).' : '{qtd} renovações não aparecem (não precisam de venda).', { qtd: tecace.renovacoes })}
+                    {tx(tecace.renovacoes === 1 ? '1 troca ou renovação (não precisa de venda): veja na aba "Trocas de plano".' : '{qtd} trocas ou renovações (não precisam de venda): veja na aba "Trocas de plano".', { qtd: tecace.renovacoes })}
                 </p>
             )}
         </Janela>

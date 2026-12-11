@@ -41,7 +41,7 @@ const menosDias = (iso, n) => new Date(Date.parse(`${iso}T12:00:00Z`) - n * 8640
 const lerPagamentosAnteriores = async (lote, desde, antesDe) => {
     const todos = [];
     for (let de = 0; ; de += 1000) {
-        const { data, error } = await supabase.from(TABELA).select('id, cpf, data, status, plano, parcela, parcelas')
+        const { data, error } = await supabase.from(TABELA).select('id, cpf, data, status, plano, parcela, parcelas, valor_pago')
             .in('cpf', lote).gte('data', desde).lt('data', antesDe).order('id', { ascending: true }).range(de, de + 999);
         if (error) throw error;
         todos.push(...(data || []));
@@ -162,7 +162,7 @@ export const useConferenciaTecace = ({ vendasPeriodo, todasVendas, mapCatalogo, 
     }, [pagamentos, todasVendas, chavePeriodo, comSemVenda, versaoLig, ignorados.ids]);
 
     // Pagos sem venda: primeiro com as vendas que a tela já tem; os CPFs que sobram são conferidos na rede inteira
-    const [semVenda, setSemVenda] = useState({ chave: '', lista: [], renovacoes: 0, inicioImportacao: {} });
+    const [semVenda, setSemVenda] = useState({ chave: '', lista: [], trocas: [], renovacoes: 0, inicioImportacao: {} });
     const chaveSemVenda = `${chaveLeitura}|${chavePeriodo}|${pagamentos.length}|${todasVendas.length}|${versaoLig}`;
     useEffect(() => {
         if (!pagamentos.length || !comSemVenda) return undefined;
@@ -194,7 +194,8 @@ export const useConferenciaTecace = ({ vendasPeriodo, todasVendas, mapCatalogo, 
                 const inicio = inicioImportacao[String(p.unidade || '').trim().toUpperCase()];
                 return { ...p, historicoCurto: Boolean(inicio) && diasEntre(p.data, inicio) < DIAS_RENOVACAO };
             });
-            if (vivo) setSemVenda({ chave: chaveSemVenda, lista, renovacoes: todos.length - lista.length, inicioImportacao });
+            const trocas = todos.filter(p => p.tipoAluno === 'RENOVACAO');
+            if (vivo) setSemVenda({ chave: chaveSemVenda, lista, trocas, renovacoes: trocas.length, inicioImportacao });
         })().catch(e => { console.warn('Histórico × Tecace: não deu para conferir os pagos sem venda', e?.message || e); });
         return () => { vivo = false; };
         // a chave resume o que muda
@@ -217,7 +218,9 @@ export const useConferenciaTecace = ({ vendasPeriodo, todasVendas, mapCatalogo, 
         semVenda: semVenda.chave && semVenda.chave.split('|')[0] === unidades.join(',') ? semVenda.lista.filter(p => !ignorados.ids.has(Number(p.id))) : null,
         recarregarIgnorados,
         atualizar,
-        renovacoes: semVenda.chave ? semVenda.renovacoes : 0,
+        renovacoes: semVenda.chave ? semVenda.trocas.filter(p => !ignorados.ids.has(Number(p.id))).length : 0,
+        // Trocas de plano e renovações (informativo, sem venda): o aluno já pagava plano nos 45 dias antes
+        trocas: semVenda.chave ? semVenda.trocas.filter(p => !ignorados.ids.has(Number(p.id))) : [],
         inicioImportacao: semVenda.inicioImportacao,
         itensSemVenda,
         cobertura,

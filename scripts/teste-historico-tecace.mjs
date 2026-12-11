@@ -105,6 +105,10 @@ igual('o próprio pagamento no histórico não vira renovação', pagosSemVenda(
 igual('Nutri no mês anterior e plano agora continua aparecendo (tem comissão)', pagosSemVenda([pg(N, '2026-12-10', 'PLUS SLIM', 1)], [], {
     historico: new Map([[N, [pg(N, '2026-11-25', 'NUTRI', 4)]]]), cadastro: new Map([[N, '2024-01-01']]) })[0].tipoAluno, 'JA_ERA');
 igual('venda de plano em outra data não serve', pagosSemVenda([pg(D, '2026-12-20', 'PLUS SLIM', 1)], [venda(9, D, '2026-12-01', 'PLUS SLIM')]).length, 1);
+igual('troca guarda o pagamento anterior para mostrar Antes → Agora', pagosSemVenda([pg(E, '2026-12-08', 'PLUS SLIM', 1)], [], {
+    historico: new Map([[E, [pg(E, '2026-11-08', 'MENSALIDADE FIT', 5)]]]), cadastro: new Map([[E, '2025-01-10']]) })[0].anterior.plano, 'MENSALIDADE FIT');
+igual('sem histórico e sem data de cadastro: aviso "pode ser troca"', pagosSemVenda([pg(E, '2026-12-08', 'PLUS SLIM', 1)], [], { historico: new Map(), cadastro: new Map([[E, null]]) })[0].podeSerTroca, true);
+igual('aluno novo de verdade (cadastro recente) não leva o aviso', pagosSemVenda([pg(E, '2026-12-08', 'PLUS SLIM', 1)], [], { historico: new Map(), cadastro: new Map([[E, '2026-12-01']]) })[0].podeSerTroca, false);
 igual('faixa de leitura com folga', faixaDeLeitura(['2026-12-10', '2026-12-01']), { de: '2026-11-30', ate: '2026-12-11' });
 
 console.log(falhas ? `\n❌ ${falhas} falha(s)` : '\n✅ Tudo certo');
