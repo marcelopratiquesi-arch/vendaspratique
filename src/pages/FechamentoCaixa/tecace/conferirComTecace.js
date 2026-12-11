@@ -14,6 +14,8 @@ export const TABELA_CONFERENCIA_TECACE = 'vendas_conferencia_tecace';
 export const OUTRO_MOTIVO = 'Outro';
 // Motivos escolhidos pelo dono (10/12/2026). O banco guarda o texto em português.
 export const MOTIVOS_TECACE = ['Pagamento em outro dia', 'Lançado no aluno errado, já corrigi', OUTRO_MOTIVO];
+// Venda que "parece renovação" (11/12/2026): só confere se foi venda de verdade; se for renovação, apaga no Histórico
+export const MOTIVOS_RENOVACAO = ['Foi venda: o consultor fez a troca de plano', 'Foi venda: o aluno tinha cancelado e voltou', OUTRO_MOTIVO];
 
 export const motivoFinal = (escolhido, texto) => {
     if (!escolhido) return '';

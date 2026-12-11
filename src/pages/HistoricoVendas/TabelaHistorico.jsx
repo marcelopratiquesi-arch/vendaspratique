@@ -384,12 +384,13 @@ const TabelaHistorico = ({ tecace = null, data, setData, vendasFiltradas, temVis
                 </div>
 
                 {visaoMostrada === 'registros' && tecace?.ativo && (
-                    <button type="button" onClick={() => setVendoTecace(true)}
+                    <button type="button" onClick={() => { tecace.atualizar?.(); setVendoTecace(true); }}
                         title={tx('Conferência com o Tecace: vendas de plano confirmadas, não achadas e pagos no Tecace sem venda lançada')}
                         className="h-9 md:h-10 px-3 rounded-xl border border-slate-200 bg-white text-[10px] md:text-[11px] font-black uppercase tracking-widest flex items-center justify-center gap-2 whitespace-nowrap hover:border-blue-400 dark:bg-slate-900 dark:border-slate-700">
                         <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                         <span className="text-slate-600 dark:text-slate-300">{tx('Tecace')}</span>
                         <span className="text-emerald-600 dark:text-emerald-400">✓ {tecace.resumo.CONFIRMADA}</span>
+                        {tecace.resumo.RENOVACAO > 0 && <span className="text-amber-700 dark:text-amber-400" title={tx('Vendas que parecem renovação (o aluno já pagava plano antes): conferir')}>⟳ {tecace.resumo.RENOVACAO}</span>}
                         {(tecace.resumo.NAO_ACHADA + tecace.resumo.MENSALIDADE) > 0 && <span className="text-rose-600 dark:text-rose-400">✗ {tecace.resumo.NAO_ACHADA + tecace.resumo.MENSALIDADE}</span>}
                         {tecace.semVenda === null
                             ? <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400" />

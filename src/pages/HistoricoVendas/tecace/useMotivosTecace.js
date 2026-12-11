@@ -88,7 +88,7 @@ export const useMotivosTecace = (vendas = [], etiquetas = {}) => {
             const info = etiquetas[v.id];
             if (!info) return;
             const extra = {};
-            if (temPistas && ehAlertaTecace(info)) {
+            if (temPistas && ehAlertaTecace(info) && !info.renovacao) {
                 extra.motivo = motivoDaVenda(v, { pagamentosDoCpf: porCpf.get(chaveDocumento(v.cpf)) || [], pagamentosDoNome: pistas.porNome });
             }
             const av = alertaVendedor(v, listaEquipe);

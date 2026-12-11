@@ -27,6 +27,11 @@ const hojeIso = () => {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
+// Aviso para as telas abertas (Histórico, Fechamento): chegou planilha nova, ler de novo (11/12/2026: a janela da
+// conferência continuava com a leitura de antes e dizia "histórico curto" depois de importar os meses antigos)
+export const EVENTO_TECACE_IMPORTADO = 'pratique:tecace-importado';
+const avisarImportacao = () => { try { window.dispatchEvent(new Event(EVENTO_TECACE_IMPORTADO)); } catch { /* fora do navegador */ } };
+
 /** Grava os pagamentos (repetidos são ignorados pelo banco). Devolve { gravados (só os novos), faltaSql, erro }. */
 export const gravarPagamentosTecace = async (linhas = []) => {
     let gravados = 0;
@@ -41,6 +46,7 @@ export const gravarPagamentosTecace = async (linhas = []) => {
         }
         gravados += (data || []).length; // o banco devolve só os que entraram agora (repetidos não contam)
     }
+    if (gravados > 0) avisarImportacao();
     return { gravados, faltaSql: false, erro: null };
 };
 
@@ -62,6 +68,7 @@ export const atualizarStatusTecace = async (linhas = []) => {
         }
         trocados += Number(data) || 0;
     }
+    if (trocados > 0) avisarImportacao();
     return { trocados, faltaSql: false, erro: null, comMudanca: comMudanca.length };
 };
 

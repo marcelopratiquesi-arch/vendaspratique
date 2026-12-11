@@ -8,6 +8,9 @@
 // 1) Cada VENDA DE PLANO lançada no sistema ganha uma etiqueta:
 //    - CONFIRMADA: o aluno (mesmo CPF) tem no Tecace um pagamento de plano na PARCELA 1 (contrato começando)
 //      até 1 dia antes/depois da venda. Venda só de Nutri procura o Nutri; plano procura o plano.
+//      PARECE RENOVAÇÃO (11/12/2026, decisão do dono): se o aluno já pagava contrato do mesmo tipo nos 45 dias antes
+//      dessa parcela 1 (a mesma regra da lista "pago sem venda"), a etiqueta vira amarela "parece renovação: conferir"
+//      (info.renovacao = o pagamento anterior). Renovação não tem comissão: conta como ⚠️ (confere uma por uma, com motivo).
 //    - MENSALIDADE: só achou pagamento de parcela 2 em diante (o aluno estava pagando a mensalidade, não comprou agora).
 //    - NAO_ACHADA: nenhum pagamento de plano desse CPF perto da data.
 //    - AGUARDANDO: não achou, mas a planilha importada ainda não chega ao dia seguinte à venda.
@@ -17,10 +20,13 @@
 // 2) PAGO SEM VENDA: pagamento de plano na parcela 1 no Tecace sem venda de plano lançada (rede inteira) para o
 //    mesmo CPF até 1 dia antes/depois. Separado em:
 //    - NOVO: cadastro no Tecace até 60 dias antes do pagamento (venda esquecida, provável comissão perdida);
-//    - RENOVACAO (decisões do dono 1-A e 2-A, 10/12/2026): pagou a ÚLTIMA parcela (12 de 12, X de X) de um contrato do MESMO
-//      tipo (plano → plano, Nutri → Nutri) até 45 dias antes. Não precisa de venda: sai da lista (a tela só conta quantas).
-//      Nutri que vira plano (ou plano que vira Nutri) NÃO é renovação: aparece para conferir (tem comissão).
-//    - JA_ERA: cadastro mais antigo ou pagou outro contrato antes, sem ser renovação (voltou, trocou de plano no meio);
+//    - RENOVACAO (decisões do dono 1-A e 2-A, 10/12/2026; AMPLIADA em 11/12/2026): o aluno já pagou um contrato do MESMO
+//      tipo (plano → plano, Nutri → Nutri) até 45 dias antes, em qualquer parcela e qualquer unidade. Ex.: tinha FIT,
+//      cancelou e começou a pagar o PLUS = renovação, não é venda (dono: "renovação não tem comissão, é automático").
+//      Antes só valia quando a parcela anterior era a última (12 de 12): a troca de plano no meio aparecia como venda.
+//      Não precisa de venda: sai da lista (a tela só conta quantas).
+//      Nutri que vira plano (ou plano que vira Nutri) NÃO é renovação: aparece para conferir (tem comissão, decisão de 10/12).
+//    - JA_ERA: cadastro mais antigo ou pagou antes, mas parou mais de 45 dias (voltou depois de parar = pode ser venda);
 //    - SEM_CADASTRO: CPF sem cadastro no nosso sistema.
 // Teste: node scripts/teste-historico-tecace.mjs
 // ==========================================
@@ -34,7 +40,7 @@ export const DIAS_JANELA_TECACE = DIAS_TOLERANCIA_TECACE; // 1 dia, a mesma folg
 export const DIAS_ALUNO_NOVO = 60;
 // Pagou plano mais de 7 dias antes deste contrato = já era aluno (ex.: a parcela 12 de 12 do contrato anterior)
 const DIAS_CONTRATO_ANTERIOR = 7;
-// Última parcela do contrato anterior até 45 dias antes da parcela 1 nova = renovação
+// Pagou contrato do mesmo tipo até 45 dias antes da parcela 1 nova = renovação (o aluno não parou)
 export const DIAS_RENOVACAO = 45;
 
 const normalizar = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim();
@@ -110,6 +116,24 @@ const conferirItem = (v, pagamentosDoCpf, dia, cob) => {
 };
 
 /**
+ * Pagamento que mostra que o aluno já pagava contrato do mesmo tipo antes desta parcela 1 (renovação ou troca de plano):
+ * até 45 dias antes, qualquer parcela; no mesmo dia, só parcela 2 em diante. O mais recente; null = contrato novo de verdade.
+ */
+export const pagamentoAnteriorDoContrato = (pagamento, pagamentosDoCpf = [], mesmoTipo = () => true) => {
+    let melhor = null;
+    pagamentosDoCpf.forEach(h => {
+        if (h === pagamento || (h.id != null && h.id === pagamento.id)) return;
+        const th = tipoPagamentoPlano(h);
+        if (!th || !mesmoTipo(th)) return;
+        const dias = diasEntre(pagamento.data, h.data);
+        if (dias < 0 || dias > DIAS_RENOVACAO) return;
+        if (dias === 0 && Number(h.parcela || 1) <= 1) return;
+        if (!melhor || h.data > melhor.data) melhor = h;
+    });
+    return melhor;
+};
+
+/**
  * Etiqueta de cada venda (plano, produto ou serviço). vendas = [{ id, cpf, data, produto, unidade, tipoCatalogo }].
  * Devolve { [id]: { estado, pagamento } } (vendas sem etiqueta não aparecem).
  */
@@ -130,7 +154,13 @@ export const conferirVendas = (vendas = [], pagamentos = [], cobertura = cobertu
             .filter(x => x.t && Math.abs(diasEntre(x.p.data, dia)) <= DIAS_JANELA_TECACE)
             .sort((a, b) => Math.abs(diasEntre(a.p.data, dia)) - Math.abs(diasEntre(b.p.data, dia)));
         const inicio = perto.find(x => x.t.inicio && servePara(tipoVenda, x.t));
-        if (inicio) { resultado[v.id] = { estado: 'CONFIRMADA', pagamento: inicio.p }; return; }
+        if (inicio) {
+            const anterior = pagamentoAnteriorDoContrato(inicio.p, porCpf.get(cpf) || [], (t) => servePara(tipoVenda, t));
+            resultado[v.id] = anterior
+                ? { estado: 'CONFIRMADA', pagamento: inicio.p, renovacao: anterior }
+                : { estado: 'CONFIRMADA', pagamento: inicio.p };
+            return;
+        }
         const mensalidade = perto.find(x => servePara(tipoVenda, x.t));
         if (mensalidade) { resultado[v.id] = { estado: 'MENSALIDADE', pagamento: mensalidade.p }; return; }
         // A planilha ainda não chega ao dia seguinte à venda: pode ser só atraso da importação
@@ -167,12 +197,9 @@ export const pagosSemVenda = (pagamentosDoPeriodo = [], vendasRede = [], { histo
         const dataCadastro = cadastro.has(cpf) ? cadastro.get(cpf) : undefined;
         const anteriores = historico.get(cpf) || [];
         const ehBase = Boolean(t.base);
-        const renovacao = anteriores.some(h => {
-            const th = tipoPagamentoPlano(h);
-            const n = Number(h.parcelas || 1);
-            const dias = diasEntre(p.data, h.data);
-            return th && n > 1 && Number(h.parcela) === n && Boolean(th.base) === ehBase && dias > 0 && dias <= DIAS_RENOVACAO;
-        });
+        // Já pagava contrato do mesmo tipo nos últimos 45 dias (qualquer parcela): não parou, é renovação/troca de plano.
+        // No mesmo dia só conta parcela 2 em diante (dois contratos novos no mesmo dia não se anulam).
+        const renovacao = Boolean(pagamentoAnteriorDoContrato(p, anteriores, (th) => Boolean(th.base) === ehBase));
         const pagouAntes = anteriores.some(h => tipoPagamentoPlano(h) && diasEntre(p.data, h.data) > DIAS_CONTRATO_ANTERIOR);
         let tipoAluno;
         if (renovacao) tipoAluno = 'RENOVACAO';
@@ -227,5 +254,5 @@ export const faixaDeLeitura = (dias = []) => {
 };
 
 // Etiqueta que pede atenção (⚠️): só mensalidade ou não achada. Conferir essas só uma por uma e com motivo (decisões 1-C e 4-B).
-export const ehAlertaTecace = (info) => info?.estado === 'MENSALIDADE' || info?.estado === 'NAO_ACHADA';
-export const ehConfirmadaTecace = (info) => info?.estado === 'CONFIRMADA';
+export const ehAlertaTecace = (info) => info?.estado === 'MENSALIDADE' || info?.estado === 'NAO_ACHADA' || Boolean(info?.renovacao);
+export const ehConfirmadaTecace = (info) => info?.estado === 'CONFIRMADA' && !info?.renovacao;

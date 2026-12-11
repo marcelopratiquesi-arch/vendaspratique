@@ -1,8 +1,8 @@
 // Leitura do Histórico × Tecace (regras em conferenciaTecace.js). Só leitura; sem a tabela do Tecace, não mostra nada.
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../../supabaseClient.js';
 import { chaveDocumento, documentoCompleto } from '../../../components/documento.js';
-import { ehFaltaTabela, formasDoCpf } from '../../Alunos/pagamentosTecace.js';
+import { ehFaltaTabela, formasDoCpf, EVENTO_TECACE_IMPORTADO } from '../../Alunos/pagamentosTecace.js';
 import { buscarPlanosDosCpfs } from '../../Lancamentos/comprasDePlanoDoAluno.js';
 import { normalizeString } from '../utils.js';
 import { useVersaoLigacoesTecace } from '../../CadastroGeral/tecace/useLigacoesTecace.js';
@@ -32,16 +32,35 @@ const lerPagamentos = async (unidades, faixa) => {
     return todos;
 };
 
+// Até quanto tempo para trás o histórico é lido (para "já era aluno"; a renovação só olha 45 dias)
+const DIAS_HISTORICO = 400;
+const menosDias = (iso, n) => new Date(Date.parse(`${iso}T12:00:00Z`) - n * 86400000).toISOString().slice(0, 10);
+
+// Todos os pagamentos anteriores de um lote de CPFs, de 1.000 em 1.000 (11/12/2026: sem isso o banco cortava em
+// 1.000 linhas e aluno antigo aparecia como "venda não lançada")
+const lerPagamentosAnteriores = async (lote, desde, antesDe) => {
+    const todos = [];
+    for (let de = 0; ; de += 1000) {
+        const { data, error } = await supabase.from(TABELA).select('id, cpf, data, status, plano, parcela, parcelas')
+            .in('cpf', lote).gte('data', desde).lt('data', antesDe).order('id', { ascending: true }).range(de, de + 999);
+        if (error) throw error;
+        todos.push(...(data || []));
+        if (!data || data.length < 1000) break;
+    }
+    return todos;
+};
+
 // Pagamentos anteriores dos CPFs (para saber se já era aluno) e a data de cadastro no Tecace
 const lerHistoricoECadastro = async (cpfs, antesDe) => {
     const historico = new Map();
     const cadastro = new Map();
+    const desde = menosDias(antesDe, DIAS_HISTORICO);
     for (const lote of emLotes(cpfs, 150)) {
-        const [pag, alu] = await Promise.all([
-            supabase.from(TABELA).select('cpf, data, status, plano, parcela, parcelas').in('cpf', lote).lt('data', antesDe),
+        const [pagData, alu] = await Promise.all([
+            lerPagamentosAnteriores(lote, desde, antesDe),
             supabase.from('alunos').select('cpf, data_cadastro').in('cpf', lote.flatMap(formasDoCpf)),
         ]);
-        (pag.data || []).forEach(p => {
+        pagData.forEach(p => {
             const c = chaveDocumento(p.cpf);
             if (!historico.has(c)) historico.set(c, []);
             historico.get(c).push(p);
@@ -79,18 +98,27 @@ export const useConferenciaTecace = ({ vendasPeriodo, todasVendas, mapCatalogo, 
     // Ligação Tecace × Catálogo (Cadastros → Catálogo → Tecace): recalcula quando ela chega ou muda
     const versaoLig = useVersaoLigacoesTecace();
 
+    // Planilha nova importada (nesta aba) ou pedido de atualizar: lê tudo de novo, inclusive o primeiro dia importado
+    const [versaoImport, setVersaoImport] = useState(0);
+    const atualizar = useCallback(() => { primeiraImportacao.clear(); setVersaoImport(v => v + 1); }, []);
+    useEffect(() => {
+        window.addEventListener(EVENTO_TECACE_IMPORTADO, atualizar);
+        return () => window.removeEventListener(EVENTO_TECACE_IMPORTADO, atualizar);
+    }, [atualizar]);
+
     const { unidades, faixa } = useMemo(() => {
         if (!ativo) return { unidades: [], faixa: null };
         const us = [...new Set(vendasPeriodo.map(v => String(v.unidade || '').trim().toUpperCase()).filter(Boolean))].sort();
         return { unidades: us, faixa: faixaDeLeitura(vendasPeriodo.map(diaDaVenda)) };
     }, [vendasPeriodo, ativo]);
-    const chaveLeitura = faixa ? `${unidades.join(',')}|${faixa.de}|${faixa.ate}` : '';
+    const chaveLeitura = faixa ? `${unidades.join(',')}|${faixa.de}|${faixa.ate}|${versaoImport}` : '';
 
     const [leitura, setLeitura] = useState({ chave: '', pagamentos: [], erro: '' });
     useEffect(() => {
         if (!chaveLeitura) return undefined;
         let vivo = true;
-        lerPagamentos(unidades, faixa)
+        // 45 dias a mais para trás: para saber se a venda confirmada "parece renovação" (o aluno já pagava antes)
+        lerPagamentos(unidades, { de: menosDias(faixa.de, DIAS_RENOVACAO), ate: faixa.ate })
             .then(p => { if (vivo) setLeitura({ chave: chaveLeitura, pagamentos: p, erro: '' }); })
             .catch(e => { if (vivo) setLeitura({ chave: chaveLeitura, pagamentos: [], erro: e?.message || String(e) }); });
         return () => { vivo = false; };
@@ -174,8 +202,8 @@ export const useConferenciaTecace = ({ vendasPeriodo, todasVendas, mapCatalogo, 
     }, [chaveSemVenda]);
 
     const resumo = useMemo(() => {
-        const r = { CONFIRMADA: 0, MENSALIDADE: 0, NAO_ACHADA: 0, AGUARDANDO: 0 };
-        Object.values(etiquetasBase).forEach(e => { r[e.estado] += 1; });
+        const r = { CONFIRMADA: 0, MENSALIDADE: 0, NAO_ACHADA: 0, AGUARDANDO: 0, RENOVACAO: 0 };
+        Object.values(etiquetasBase).forEach(e => { r[e.renovacao ? 'RENOVACAO' : e.estado] += 1; });
         return r;
     }, [etiquetasBase]);
 
@@ -188,6 +216,7 @@ export const useConferenciaTecace = ({ vendasPeriodo, todasVendas, mapCatalogo, 
         // Recalculando (venda nova, etc.): mostra a lista anterior até a nova chegar (null só na primeira vez)
         semVenda: semVenda.chave && semVenda.chave.split('|')[0] === unidades.join(',') ? semVenda.lista.filter(p => !ignorados.ids.has(Number(p.id))) : null,
         recarregarIgnorados,
+        atualizar,
         renovacoes: semVenda.chave ? semVenda.renovacoes : 0,
         inicioImportacao: semVenda.inicioImportacao,
         itensSemVenda,

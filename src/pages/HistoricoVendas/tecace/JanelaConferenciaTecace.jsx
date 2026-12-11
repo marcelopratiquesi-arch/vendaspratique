@@ -23,7 +23,7 @@ const dinheiro = (v) => Number(v || 0).toLocaleString(localeAtual(), { style: 'c
 const GRUPOS = [
     { id: 'NOVO', rotulo: 'Aluno novo: venda não lançada?', cor: 'text-rose-600 dark:text-rose-400', explica: 'Cadastro no Tecace até {dias} dias antes do pagamento. É o caso mais provável de venda esquecida (comissão que ninguém recebeu).' },
     { id: 'SEM_CADASTRO', rotulo: 'Sem cadastro no sistema', cor: 'text-amber-700 dark:text-amber-400', explica: 'O CPF não está no nosso cadastro de alunos: importe a planilha de alunos ou confira o CPF.' },
-    { id: 'JA_ERA', rotulo: 'Voltou ou trocou de plano: confira se teve venda', cor: 'text-slate-600 dark:text-slate-300', explica: 'Cadastro antigo ou já pagou outro contrato antes, mas não é renovação (o contrato anterior não terminou logo antes, ou passou de Nutri para plano). Quem volta depois de parar é venda nova.' },
+    { id: 'JA_ERA', rotulo: 'Voltou depois de parar: confira se teve venda', cor: 'text-slate-600 dark:text-slate-300', explica: 'Já foi aluno, mas ficou mais de 45 dias sem pagar plano (ou passou de Nutri para plano). Quem volta depois de parar é venda nova.' },
 ];
 
 // Diária, reavaliação e produto pagos no Tecace sem venda (10/12/2026)
@@ -105,7 +105,7 @@ const JanelaConferenciaTecace = ({ tecace, vendas = [], todasVendas = [], nomeUs
                 </div>
             )}>
             <p className="mb-3 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                {tx('Cruza as vendas lançadas com os pagamentos importados da planilha de Faturamento do Tecace (Alunos → Smart Paste), pelo CPF, até {dias} dias antes ou depois. Renovação (última parcela do contrato anterior até {renova} dias antes) não precisa de venda e não aparece. Cada linha diz o motivo e tem o botão para resolver (corrigir a data, trocar o item ou o aluno, lançar a venda); o sistema sempre pergunta antes.', { dias: DIAS_JANELA_TECACE, renova: DIAS_RENOVACAO })}
+                {tx('Cruza as vendas lançadas com os pagamentos importados da planilha de Faturamento do Tecace (Alunos → Smart Paste), pelo CPF, até {dias} dias antes ou depois. Renovação ou troca de plano (o aluno já pagava plano nos {renova} dias antes, em qualquer parcela) não tem comissão e não aparece. Cada linha diz o motivo e tem o botão para resolver (corrigir a data, trocar o item ou o aluno, lançar a venda); o sistema sempre pergunta antes.', { dias: DIAS_JANELA_TECACE, renova: DIAS_RENOVACAO })}
             </p>
             <div className="flex flex-wrap gap-1.5 mb-3">
                 {abas.map(a => (

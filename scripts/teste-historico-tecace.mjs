@@ -1,5 +1,5 @@
 // Teste do Histórico × Tecace (10/12/2026). Só dados inventados.
-import { conferirVendas, pagosSemVenda, coberturaPorUnidade, tipoPagamentoPlano, faixaDeLeitura } from '../src/pages/HistoricoVendas/tecace/conferenciaTecace.js';
+import { conferirVendas, pagosSemVenda, coberturaPorUnidade, tipoPagamentoPlano, faixaDeLeitura, ehAlertaTecace, ehConfirmadaTecace } from '../src/pages/HistoricoVendas/tecace/conferenciaTecace.js';
 
 let falhas = 0;
 const igual = (nome, obtido, esperado) => {
@@ -46,6 +46,14 @@ igual('produto com 2 dias de diferença não confirma', conferirVendas([{ id: 1,
 igual('reavaliação = SUPER BIO no Tecace', conferirVendas([{ id: 1, cpf: C, data: '2026-12-20', produto: 'REAVALIAÇÃO', unidade: U, tipoCatalogo: 'servico' }],
     [...pagamentos, pg(C, '2026-12-20', 'SUPER BIO - AVULSA', 1, 1)])[1]?.estado, 'CONFIRMADA');
 igual('Nutri da venda só de Nutri', r[2].pagamento.plano, 'NUTRI');
+// 11/12/2026: venda confirmada, mas o aluno já pagava plano antes = "parece renovação: conferir" (⚠️, com motivo)
+const renovPag = [pg(B, '2026-11-08', 'MENSALIDADE FIT', 5), pg(B, '2026-12-08', 'PLUS SLIM', 1)];
+const rr = conferirVendas([venda(1, B, '2026-12-08', 'PLUS SLIM')], renovPag)[1];
+igual('venda de troca de plano: confirmada com aviso de renovação', [rr.estado, rr.renovacao?.plano, ehAlertaTecace(rr), ehConfirmadaTecace(rr)], ['CONFIRMADA', 'MENSALIDADE FIT', true, false]);
+const rn = conferirVendas([venda(1, B, '2026-12-08', 'PLUS SLIM')], [pg(B, '2026-09-08', 'MENSALIDADE FIT', 5), pg(B, '2026-12-08', 'PLUS SLIM', 1)])[1];
+igual('voltou depois de 3 meses: confirmada sem aviso', [rn.estado, Boolean(rn.renovacao), ehConfirmadaTecace(rn)], ['CONFIRMADA', false, true]);
+const rnu = conferirVendas([venda(1, B, '2026-12-08', 'PLUS SLIM')], [pg(B, '2026-11-20', 'NUTRI', 3), pg(B, '2026-12-08', 'PLUS SLIM', 1)])[1];
+igual('pagava só Nutri e comprou plano: sem aviso (tem comissão)', Boolean(rnu.renovacao), false);
 const cob = coberturaPorUnidade(pagamentos)[U];
 igual('cobertura', [cob.de, cob.ate, cob.dias.size], ['2026-11-01', '2026-12-20', 7]);
 igual('produto não é contrato', tipoPagamentoPlano(pagamentos[4]), null);
@@ -57,12 +65,12 @@ const D = '86288366757', E = '71428793860';
 const periodo = [
     pg(A, '2026-12-03', 'PLUS SLIM', 1),            // tem venda → fora
     pg(D, '2026-12-08', 'PLUS SLIM', 1),            // cadastro recente → NOVO
-    pg(E, '2026-12-09', 'MENSALIDADE FIT', 1),      // pagou contrato antes → JA_ERA
+    pg(E, '2026-12-09', 'MENSALIDADE FIT', 1),      // pagou contrato há mais de 45 dias → voltou (JA_ERA)
     pg(C, '2026-12-09', 'NUTRI', 1),                // sem cadastro
     pg(B, '2026-12-04', 'PLUS SLIM', 6),            // parcela 6 → não é contrato novo
 ];
 const lista = pagosSemVenda(periodo, vendas, {
-    historico: new Map([[E, [pg(E, '2026-11-09', 'MENSALIDADE FIT', 5)]]]), // parcela 5: trocou no meio (não é renovação)
+    historico: new Map([[E, [pg(E, '2026-09-09', 'MENSALIDADE FIT', 5)]]]), // parou em setembro e voltou em dezembro
     cadastro: new Map([[D, '2026-12-01'], [E, '2025-01-10']]),
 });
 igual('pagos sem venda: grupos e ordem', lista.map(p => [p.cpf, p.tipoAluno]), [[D, 'NOVO'], [C, 'SEM_CADASTRO'], [E, 'JA_ERA']]);
@@ -83,8 +91,19 @@ const renov = pagosSemVenda([
 igual('renovação x volta x Nutri que vira plano', renov.map(p => [p.cpf, p.tipoAluno]), [[N, 'JA_ERA'], [V, 'JA_ERA'], [R, 'RENOVACAO']]);
 igual('Nutri 12/12 → Nutri 1/12 é renovação', pagosSemVenda([pg(N, '2026-12-10', 'NUTRI', 1)], [], {
     historico: new Map([[N, [pg(N, '2026-11-10', 'NUTRI', 12)]]]), cadastro: new Map([[N, '2024-01-01']]) })[0].tipoAluno, 'RENOVACAO');
-igual('parcela única antes não é renovação', pagosSemVenda([pg(R, '2026-12-10', 'PLUS SLIM', 1)], [], {
-    historico: new Map([[R, [pg(R, '2026-11-20', 'PLUS SLIM', 1, 1)]]]), cadastro: new Map([[R, '2024-01-01']]) })[0].tipoAluno, 'JA_ERA');
+// 11/12/2026 (dono): já pagava plano no mês anterior = renovação, em qualquer parcela (não precisa ser a última)
+igual('plano mensal à vista no mês anterior é renovação', pagosSemVenda([pg(R, '2026-12-10', 'PLUS SLIM', 1)], [], {
+    historico: new Map([[R, [pg(R, '2026-11-20', 'PLUS SLIM', 1, 1)]]]), cadastro: new Map([[R, '2024-01-01']]) })[0].tipoAluno, 'RENOVACAO');
+igual('FIT parcela 5 → PLUS parcela 1 (trocou de plano) é renovação', pagosSemVenda([pg(E, '2026-12-08', 'PLUS SLIM', 1)], [], {
+    historico: new Map([[E, [pg(E, '2026-11-08', 'MENSALIDADE FIT', 5)]]]), cadastro: new Map([[E, '2025-01-10']]) })[0].tipoAluno, 'RENOVACAO');
+igual('pagou plano em outra unidade no mês anterior também é renovação', pagosSemVenda([{ ...pg(E, '2026-12-08', 'PLUS SLIM', 1), unidade: 'CASTELINHO' }], [], {
+    historico: new Map([[E, [{ ...pg(E, '2026-11-15', 'MENSALIDADE FIT', 3), unidade: 'GUTIERREZ' }]]]), cadastro: new Map([[E, '2025-01-10']]) })[0].tipoAluno, 'RENOVACAO');
+igual('dois contratos novos no mesmo dia não se anulam', pagosSemVenda([{ ...pg(D, '2026-12-08', 'PLUS SLIM', 1), id: 1 }], [], {
+    historico: new Map([[D, [{ ...pg(D, '2026-12-08', 'MENSALIDADE FIT', 1), id: 2 }]]]), cadastro: new Map([[D, '2026-12-01']]) })[0].tipoAluno, 'NOVO');
+igual('o próprio pagamento no histórico não vira renovação', pagosSemVenda([{ ...pg(D, '2026-12-08', 'PLUS SLIM', 1), id: 7 }], [], {
+    historico: new Map([[D, [{ ...pg(D, '2026-12-08', 'PLUS SLIM', 1), id: 7 }]]]), cadastro: new Map([[D, '2026-12-01']]) })[0].tipoAluno, 'NOVO');
+igual('Nutri no mês anterior e plano agora continua aparecendo (tem comissão)', pagosSemVenda([pg(N, '2026-12-10', 'PLUS SLIM', 1)], [], {
+    historico: new Map([[N, [pg(N, '2026-11-25', 'NUTRI', 4)]]]), cadastro: new Map([[N, '2024-01-01']]) })[0].tipoAluno, 'JA_ERA');
 igual('venda de plano em outra data não serve', pagosSemVenda([pg(D, '2026-12-20', 'PLUS SLIM', 1)], [venda(9, D, '2026-12-01', 'PLUS SLIM')]).length, 1);
 igual('faixa de leitura com folga', faixaDeLeitura(['2026-12-10', '2026-12-01']), { de: '2026-11-30', ate: '2026-12-11' });
 

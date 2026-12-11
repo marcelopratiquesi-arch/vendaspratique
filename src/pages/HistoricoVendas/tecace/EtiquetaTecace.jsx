@@ -2,7 +2,7 @@
 // tem, tem que procurar um motivo e me dar ação"): a venda com ⚠️ mostra o MOTIVO (motivosTecace.js) e o botão para
 // resolver (ContextoAcoesTecace.jsx), e avisa vendedor desligado ou fora da Equipe da unidade.
 import React from 'react';
-import { CheckCircle2, AlertTriangle, XCircle, Clock, CalendarCheck, Pencil, UserX } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, XCircle, Clock, CalendarCheck, Pencil, UserX, RefreshCw } from 'lucide-react';
 import { tx } from '../../../i18n/traduzir.js';
 import { useAcoesTecace } from './contextoTecace.js';
 import { textoDoMotivo, textoDoVendedor } from './textosMotivoTecace.js';
@@ -15,6 +15,8 @@ const MODELOS = {
     NAO_ACHADA: { Icone: XCircle, cor: 'text-rose-600 dark:text-rose-400', explica: 'Nenhum pagamento deste item no Tecace (mesmo CPF) até 1 dia antes ou depois da venda. O motivo provável aparece embaixo.' },
     AGUARDANDO: { Icone: Clock, cor: 'text-slate-500 dark:text-slate-400', explica: 'Ainda não achei no Tecace, mas a planilha importada ainda não chega ao dia seguinte a esta venda.' },
 };
+// Confirmada, mas o aluno já pagava plano antes (11/12/2026): renovação ou troca de plano não tem comissão
+const MODELO_RENOVACAO = { Icone: RefreshCw, cor: 'text-amber-700 dark:text-amber-400', explica: 'O contrato começou no Tecace, mas o aluno já pagava plano nos 45 dias antes. Renovação e troca de plano não têm comissão: confira se foi venda de verdade.' };
 
 const EXPLICA_ITEM = {
     CONFIRMADA: 'O mesmo item foi pago no Tecace (mesmo CPF) até 1 dia antes ou depois desta venda.',
@@ -23,6 +25,7 @@ const EXPLICA_ITEM = {
 
 const textoDe = (info) => {
     const p = info.pagamento;
+    if (info.renovacao) return tx('Tecace: parece renovação, conferir · já pagava {plano} (parcela {p} de {n}) em {dia}', { plano: info.renovacao.plano, p: info.renovacao.parcela || 1, n: info.renovacao.parcelas || 1, dia: dia(info.renovacao.data) });
     if (info.item && info.estado === 'CONFIRMADA') return tx('Tecace: confirmado · {plano} pago em {dia}', { plano: p.plano, dia: dia(p.data) });
     if (info.item && info.estado === 'NAO_ACHADA') return tx('Tecace: não achado');
     if (info.estado === 'CONFIRMADA') return tx('Tecace: confirmada · {plano} pago em {dia}', { plano: p.plano, dia: dia(p.data) });
@@ -58,7 +61,7 @@ export const BotaoMotivo = ({ info, venda }) => {
 
 const EtiquetaTecace = ({ info, venda = null }) => {
     if (!info) return null;
-    const m = MODELOS[info.estado];
+    const m = info.renovacao ? MODELO_RENOVACAO : MODELOS[info.estado];
     if (!m) return null;
     const { Icone } = m;
     const motivo = textoDoMotivo(info, venda);
