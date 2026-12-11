@@ -20,6 +20,11 @@ igual('PRATIQUE NUTRI x NUTRI', mesmoItem('PRATIQUE NUTRI', 'NUTRI'), true);
 igual('PLUS + NUTRI x PLUS SLIM', mesmoItem('PLUS + NUTRI', 'PLUS SLIM'), true);
 igual('GARRAFA SLIM x PLUS SLIM não é o mesmo (SLIM não conta)', mesmoItem('GARRAFA SLIM', 'PLUS SLIM'), false);
 igual('WHEY x ENERGY não é o mesmo', mesmoItem('WHEY 40G CHOCOLATE', 'ENERGY 20G'), false);
+igual('WHEY BRIGADEIRO DOSE ÚNICA x PROTEIN do Tecace', mesmoItem('WHEY BRIGADEIRO DOSE ÚNICA 40G', 'PROTEIN'), true);
+igual('WHEY BAUNILHA x PROTEIN do Tecace', mesmoItem('WHEY BAUNILHA DOSE ÚNICA 40G', 'PROTEIN'), true);
+igual('ENERGY LARANJA x ENERGY do Tecace', mesmoItem('ENERGY LARANJA DOSE ÚNICA 20G', 'ENERGY'), true);
+igual('ENERGY x PROTEIN não é o mesmo', mesmoItem('ENERGY LIMÃO DOSE ÚNICA 20G', 'PROTEIN'), false);
+igual('GARRAFA x PROTEIN não é o mesmo', mesmoItem('GARRAFA SLIM', 'PROTEIN'), false);
 
 // ---------- bate com o Tecace: a ficha usa a REGRA ÚNICA (a mesma do Histórico e do Fechamento) ----------
 const CPF = '52998224725', U = 'SANTA INES 2';

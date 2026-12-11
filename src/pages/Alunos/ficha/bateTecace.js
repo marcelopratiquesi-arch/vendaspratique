@@ -11,8 +11,14 @@ export const DIAS_TOLERANCIA_TECACE = 1;
 // Palavras que não ajudam a dizer qual é o item (SLIM aparece em plano e em produto: "PLUS SLIM", "GARRAFA SLIM")
 const PALAVRAS_GENERICAS = new Set(['DE', 'DA', 'DO', 'DAS', 'DOS', 'E', 'COM', 'PRATIQUE', 'PLANO', 'SLIM', 'SLIN', 'MENSAL', 'UN', 'UND']);
 
-// Mesmo item com nomes diferentes nos dois sistemas (dono, 10/12/2026: a reavaliação é a "SUPER BIO" no Tecace)
-const SINONIMOS = [[/SUPER ?BIO|BIOIMPED|REAVALIA/, 'REAVALIACAO']];
+// Mesmo item com nomes diferentes nos dois sistemas (dono, 10/12/2026):
+// - a reavaliação é a "SUPER BIO" no Tecace;
+// - qualquer WHEY dose única cai no Tecace como "PROTEIN" (sem o sabor);
+// - qualquer ENERGY (vários sabores) cai no Tecace como "ENERGY" (já bate pela palavra ENERGY).
+const SINONIMOS = [
+    [/SUPER ?BIO|BIOIMPED|REAVALIA/, 'REAVALIACAO'],
+    [/\bWHEY\b|\bPROTEIN\b/, 'WHEY'],
+];
 
 export const palavrasDoItem = (nome) => {
     const n = normalizar(nome);
