@@ -89,7 +89,8 @@ with ligacoes(nome_tecace, item, ignorar) as (values
     ('DIÁRIA SLIM', 'DIÁRIA', false),
     ('DIÁRIA SLIM 2027', 'DIÁRIA', false),
     ('SUPER BIO - AVULSA', 'REAVALIAÇÃO', false),
-    ('ENERGY', null, true),
+    -- 'ENERGY' (sem sabor) NÃO entra aqui: o Tecace grava qualquer Energy assim; sem ligação ele bate
+    -- pela palavra ENERGY com a venda de qualquer sabor (correção de 11/12/2026, caso da venda de ENERGY LARANJA)
     ('INSTITUTO', null, true),
     ('APOSTILA', null, true),
     ('CLASS TESTE', null, true)
