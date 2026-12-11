@@ -1,0 +1,138 @@
+// Leitura do Histórico × Tecace (regras em conferenciaTecace.js). Só leitura; sem a tabela do Tecace, não mostra nada.
+import { useEffect, useMemo, useState } from 'react';
+import { supabase } from '../../../supabaseClient.js';
+import { chaveDocumento, documentoCompleto } from '../../../components/documento.js';
+import { ehFaltaTabela, formasDoCpf } from '../../Alunos/pagamentosTecace.js';
+import { buscarPlanosDosCpfs } from '../../Lancamentos/comprasDePlanoDoAluno.js';
+import { normalizeString } from '../utils.js';
+import { conferirVendas, pagosSemVenda, coberturaPorUnidade, faixaDeLeitura, diaDaVenda, tipoPagamentoPlano } from './conferenciaTecace.js';
+
+const TABELA = 'alunos_pagamentos_tecace';
+const COLUNAS = 'cpf, nome, matricula, unidade, data, status, plano, parcela, parcelas, valor_pago, forma';
+const SEM_PAGAMENTOS = [];
+const doBanco = (r) => ({ ...r, valor: r.valor_pago == null ? 0 : Number(r.valor_pago) });
+const emLotes = (lista, n) => Array.from({ length: Math.ceil(lista.length / n) }, (_, i) => lista.slice(i * n, i * n + n));
+
+const lerPagamentos = async (unidades, faixa) => {
+    const todos = [];
+    for (let de = 0; ; de += 1000) {
+        const { data, error } = await supabase.from(TABELA).select(COLUNAS)
+            .in('unidade', unidades).gte('data', faixa.de).lte('data', faixa.ate)
+            .order('data', { ascending: true }).range(de, de + 999);
+        if (error) {
+            if (ehFaltaTabela(error)) return [];
+            throw error;
+        }
+        todos.push(...(data || []).map(doBanco));
+        if (!data || data.length < 1000) break;
+    }
+    return todos;
+};
+
+// Pagamentos anteriores dos CPFs (para saber se já era aluno) e a data de cadastro no Tecace
+const lerHistoricoECadastro = async (cpfs, antesDe) => {
+    const historico = new Map();
+    const cadastro = new Map();
+    for (const lote of emLotes(cpfs, 150)) {
+        const [pag, alu] = await Promise.all([
+            supabase.from(TABELA).select('cpf, data, status, plano, parcela, parcelas').in('cpf', lote).lt('data', antesDe),
+            supabase.from('alunos').select('cpf, data_cadastro').in('cpf', lote.flatMap(formasDoCpf)),
+        ]);
+        (pag.data || []).forEach(p => {
+            const c = chaveDocumento(p.cpf);
+            if (!historico.has(c)) historico.set(c, []);
+            historico.get(c).push(p);
+        });
+        (alu.data || []).forEach(a => {
+            const c = chaveDocumento(a.cpf);
+            if (!cadastro.has(c) || a.data_cadastro) cadastro.set(c, a.data_cadastro || null);
+        });
+    }
+    return { historico, cadastro };
+};
+
+/**
+ * vendasPeriodo = vendas da tela no período (unidades da pessoa); todasVendas = as 90 dias carregadas;
+ * noPeriodo(dia) = o pagamento cai no período escolhido? ativo = a pessoa tem a permissão 208.
+ */
+export const useConferenciaTecace = ({ vendasPeriodo, todasVendas, mapCatalogo, noPeriodo, chavePeriodo, ativo }) => {
+    const tipoDe = (v) => mapCatalogo.get(normalizeString(v.produto || ''))?.tipo || 'outro';
+
+    const { unidades, faixa } = useMemo(() => {
+        if (!ativo) return { unidades: [], faixa: null };
+        const us = [...new Set(vendasPeriodo.map(v => String(v.unidade || '').trim().toUpperCase()).filter(Boolean))].sort();
+        return { unidades: us, faixa: faixaDeLeitura(vendasPeriodo.map(diaDaVenda)) };
+    }, [vendasPeriodo, ativo]);
+    const chaveLeitura = faixa ? `${unidades.join(',')}|${faixa.de}|${faixa.ate}` : '';
+
+    const [leitura, setLeitura] = useState({ chave: '', pagamentos: [], erro: '' });
+    useEffect(() => {
+        if (!chaveLeitura) return undefined;
+        let vivo = true;
+        lerPagamentos(unidades, faixa)
+            .then(p => { if (vivo) setLeitura({ chave: chaveLeitura, pagamentos: p, erro: '' }); })
+            .catch(e => { if (vivo) setLeitura({ chave: chaveLeitura, pagamentos: [], erro: e?.message || String(e) }); });
+        return () => { vivo = false; };
+        // a chave resume unidades e faixa
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [chaveLeitura]);
+    const pagamentos = useMemo(() => (leitura.chave === chaveLeitura ? leitura.pagamentos : SEM_PAGAMENTOS), [leitura, chaveLeitura]);
+    const carregando = Boolean(chaveLeitura) && leitura.chave !== chaveLeitura;
+    const cobertura = useMemo(() => coberturaPorUnidade(pagamentos), [pagamentos]);
+
+    const etiquetas = useMemo(() => {
+        if (!pagamentos.length) return {};
+        return conferirVendas(vendasPeriodo.map(v => ({ ...v, tipoCatalogo: tipoDe(v) })), pagamentos, cobertura);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [pagamentos, vendasPeriodo, cobertura, mapCatalogo]);
+
+    // Pagos sem venda: primeiro com as vendas que a tela já tem; os CPFs que sobram são conferidos na rede inteira
+    const [semVenda, setSemVenda] = useState({ chave: '', lista: [] });
+    const chaveSemVenda = `${chaveLeitura}|${chavePeriodo}|${pagamentos.length}|${todasVendas.length}`;
+    useEffect(() => {
+        if (!pagamentos.length) return undefined;
+        let vivo = true;
+        (async () => {
+            const doPeriodo = pagamentos.filter(p => noPeriodo(p.data));
+            const locais = todasVendas.map(v => ({ ...v, tipoCatalogo: tipoDe(v) }));
+            const primeira = pagosSemVenda(doPeriodo, locais);
+            const cpfs = [...new Set(primeira.map(p => p.cpfChave).filter(documentoCompleto))];
+            const rede = [];
+            for (const lote of emLotes(cpfs, 200)) {
+                const r = await buscarPlanosDosCpfs(lote);
+                if (r.linhas) rede.push(...r.linhas);
+            }
+            const antesDe = faixa.de;
+            const { historico, cadastro } = cpfs.length ? await lerHistoricoECadastro(cpfs, antesDe) : { historico: new Map(), cadastro: new Map() };
+            // Pagamentos lidos agora também contam como histórico (contrato anterior dentro da própria faixa)
+            pagamentos.forEach(p => {
+                if (!tipoPagamentoPlano(p)) return;
+                const c = chaveDocumento(p.cpf);
+                if (!cpfs.includes(c)) return;
+                if (!historico.has(c)) historico.set(c, []);
+                historico.get(c).push(p);
+            });
+            const lista = pagosSemVenda(primeira, [...locais, ...rede], { historico, cadastro });
+            if (vivo) setSemVenda({ chave: chaveSemVenda, lista });
+        })().catch(e => { console.warn('Histórico × Tecace: não deu para conferir os pagos sem venda', e?.message || e); });
+        return () => { vivo = false; };
+        // a chave resume o que muda
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [chaveSemVenda]);
+
+    const resumo = useMemo(() => {
+        const r = { CONFIRMADA: 0, MENSALIDADE: 0, NAO_ACHADA: 0, AGUARDANDO: 0 };
+        Object.values(etiquetas).forEach(e => { r[e.estado] += 1; });
+        return r;
+    }, [etiquetas]);
+
+    return {
+        ativo: Boolean(ativo) && pagamentos.length > 0,
+        carregando,
+        erro: leitura.chave === chaveLeitura ? leitura.erro : '',
+        etiquetas,
+        resumo,
+        semVenda: semVenda.chave === chaveSemVenda ? semVenda.lista : null,
+        cobertura,
+    };
+};

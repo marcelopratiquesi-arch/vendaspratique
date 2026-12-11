@@ -13,7 +13,8 @@ import { SmartFilter } from '../../components/SmartFilter.jsx';
 import { SeletorPeriodo, FiltroMultiplo, calcularPreset, ROTULO_ATALHO } from './FiltrosCompactos.jsx';
 import { marcadosDe } from '../../components/caixinhas.js';
 import { tx } from '../../i18n/traduzir.js';
-import { podeFazer } from '../../permissoes/catalogoPermissoes.js';
+import { podeFazer, podeVer } from '../../permissoes/catalogoPermissoes.js';
+import { useConferenciaTecace } from './tecace/useConferenciaTecace.js';
 
 // 🔥 CORREÇÃO DE FUSO HORÁRIO BRASILEIRO
 const getLocalISODate = () => {
@@ -172,6 +173,13 @@ const AssinaturasPratique = ({ usuarioLogado, data = [], setData, colaboradores 
             return passaNoPeriodo(dataFormatada, filtroPeriodo);
         });
     }, [data, temVisaoGlobal, unidadesOcultas, usuarioLogado, filtroPeriodo]);
+
+    // Histórico × Tecace (10/12/2026, permissão 208): só lê; sem pagamentos importados na unidade, não mostra nada
+    const noPeriodoTecace = useCallback((dia) => passaNoPeriodo(dia, filtroPeriodo), [filtroPeriodo]);
+    const tecace = useConferenciaTecace({
+        vendasPeriodo: vendasBase, todasVendas: data, mapCatalogo, noPeriodo: noPeriodoTecace,
+        chavePeriodo: JSON.stringify(filtroPeriodo), ativo: podeVer(usuarioLogado, '208'),
+    });
 
     // 🔥 CORREÇÃO DA CLASSIFICAÇÃO: Usando o normalizeString para cruzar perfeitamente com o Catálogo
     const { planosVendidos, produtosVendidos, servicosVendidos, vendedoresUnicos } = useMemo(() => {
@@ -608,6 +616,7 @@ const AssinaturasPratique = ({ usuarioLogado, data = [], setData, colaboradores 
             )}
 
             <TabelaHistorico 
+                tecace={tecace}
                 data={data}
                 setData={setData}
                 vendasFiltradas={vendasFiltradas}

@@ -1,0 +1,157 @@
+// Janela "Conferência com o Tecace" do Histórico (10/12/2026): pagos no Tecace sem venda lançada e vendas não achadas.
+// Só consulta (regras em conferenciaTecace.js). Nunca lança nem apaga venda.
+import React, { useMemo, useState } from 'react';
+import { ShieldCheck, Loader2, Copy } from 'lucide-react';
+import Janela from '../../../components/celular/Janela.jsx';
+import CopyButton from '../CopyButton.jsx';
+import { formatarCPF, copiarTextoSeguro } from '../../Alunos/utils.js';
+import { avisar } from '../../../components/avisar.js';
+import { tx, localeAtual } from '../../../i18n/traduzir.js';
+import { DIAS_JANELA_TECACE, DIAS_ALUNO_NOVO, diaDaVenda } from './conferenciaTecace.js';
+
+const dataBR = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—');
+const dinheiro = (v) => Number(v || 0).toLocaleString(localeAtual(), { style: 'currency', currency: 'BRL' });
+
+const GRUPOS = [
+    { id: 'NOVO', rotulo: 'Aluno novo: venda não lançada?', cor: 'text-rose-600 dark:text-rose-400', explica: 'Cadastro no Tecace até {dias} dias antes do pagamento. É o caso mais provável de venda esquecida (comissão que ninguém recebeu).' },
+    { id: 'SEM_CADASTRO', rotulo: 'Sem cadastro no sistema', cor: 'text-amber-700 dark:text-amber-400', explica: 'O CPF não está no nosso cadastro de alunos: importe a planilha de alunos ou confira o CPF.' },
+    { id: 'JA_ERA', rotulo: 'Já era aluno (renovação ou volta)', cor: 'text-slate-600 dark:text-slate-300', explica: 'Cadastro antigo ou já pagava outro contrato antes. Pode ser renovação automática: confira se era para ter venda.' },
+];
+
+const JanelaConferenciaTecace = ({ tecace, vendas = [], onFechar, onAbrirAluno }) => {
+    const [aba, setAba] = useState('SEM_VENDA');
+    const semVenda = tecace.semVenda || [];
+    const vendasComAviso = useMemo(() => vendas
+        .filter(v => ['NAO_ACHADA', 'MENSALIDADE'].includes(tecace.etiquetas[v.id]?.estado))
+        .map(v => ({ ...v, info: tecace.etiquetas[v.id] }))
+        .sort((a, b) => diaDaVenda(b).localeCompare(diaDaVenda(a))), [vendas, tecace.etiquetas]);
+
+    const copiarLista = async () => {
+        const linhas = aba === 'SEM_VENDA'
+            ? semVenda.map(p => [dataBR(p.data), p.nome, formatarCPF(p.cpf), p.matricula || '', p.plano, `${p.parcela || 1}/${p.parcelas || 1}`, dinheiro(p.valor), tx(GRUPOS.find(g => g.id === p.tipoAluno)?.rotulo || '')])
+            : vendasComAviso.map(v => [dataBR(diaDaVenda(v)), v.nome_aluno || v.nome || '', formatarCPF(v.cpf), v.produto, v.vendedor || '', v.info.estado === 'MENSALIDADE' ? tx('só mensalidade') : tx('não achada')]);
+        if (await copiarTextoSeguro(linhas.map(l => l.join('\t')).join('\n'))) avisar(tx('Lista copiada: {qtd} linhas.', { qtd: linhas.length }), 'sucesso');
+    };
+
+    const abas = [
+        { id: 'SEM_VENDA', rotulo: tx('Pago no Tecace sem venda'), qtd: semVenda.length },
+        { id: 'NAO_ACHADAS', rotulo: tx('Vendas não achadas no Tecace'), qtd: vendasComAviso.length },
+    ];
+    const lista = aba === 'SEM_VENDA' ? semVenda : vendasComAviso;
+
+    return (
+        <Janela titulo={tx('Conferência com o Tecace')} subtitulo={tx('Período e unidade do Histórico')} icone={ShieldCheck} onFechar={onFechar} largura={980}
+            rodape={(
+                <div className="flex justify-between gap-2 w-full">
+                    <button type="button" onClick={copiarLista} disabled={!lista.length} className="h-10 px-4 rounded-xl border border-slate-200 bg-white text-slate-700 text-[11px] font-black uppercase tracking-widest flex items-center gap-2 disabled:opacity-40 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-200">
+                        <Copy className="w-4 h-4" />{tx('Copiar lista')}
+                    </button>
+                    <button type="button" onClick={onFechar} className="h-10 px-5 rounded-xl bg-slate-800 text-white text-[11px] font-black uppercase tracking-widest">{tx('Fechar')}</button>
+                </div>
+            )}>
+            <p className="mb-3 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                {tx('Cruza as vendas de plano lançadas com os pagamentos importados da planilha de Faturamento do Tecace (Alunos → Smart Paste), pelo CPF, até {dias} dias antes ou depois. Só avisa: nada é lançado, alterado ou apagado, e a comissão não muda.', { dias: DIAS_JANELA_TECACE })}
+            </p>
+            <div className="flex flex-wrap gap-1.5 mb-3">
+                {abas.map(a => (
+                    <button key={a.id} type="button" onClick={() => setAba(a.id)}
+                        className={`h-9 px-3 rounded-lg text-[11px] font-black uppercase tracking-widest border ${aba === a.id ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-600 border-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:border-slate-700'}`}>
+                        {a.rotulo} · {a.qtd}
+                    </button>
+                ))}
+            </div>
+
+            {aba === 'SEM_VENDA' && tecace.semVenda === null ? (
+                <div className="py-12 flex flex-col items-center gap-2 text-[11px] font-bold text-slate-400">
+                    <Loader2 className="w-6 h-6 animate-spin text-blue-500" />{tx('Conferindo as vendas na rede inteira...')}
+                </div>
+            ) : lista.length === 0 ? (
+                <p className="py-10 text-center text-[11px] font-black uppercase tracking-widest text-slate-400">{tx('Ninguém nesta lista.')}</p>
+            ) : aba === 'SEM_VENDA' ? (
+                <div className="space-y-4">
+                    {GRUPOS.map(g => {
+                        const doGrupo = semVenda.filter(p => p.tipoAluno === g.id);
+                        if (!doGrupo.length) return null;
+                        return (
+                            <div key={g.id}>
+                                <p className={`text-[11px] font-black uppercase tracking-widest ${g.cor}`}>{tx(g.rotulo)} · {doGrupo.length}</p>
+                                <p className="mb-1.5 text-[10px] font-medium text-slate-400">{tx(g.explica, { dias: DIAS_ALUNO_NOVO })}</p>
+                                <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                                    <table className="w-full text-left text-[11px]">
+                                        <thead className="bg-slate-50 dark:bg-slate-800/60">
+                                            <tr className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                                                <th className="px-3 py-2">{tx('Pago em')}</th>
+                                                <th className="px-3 py-2">{tx('Aluno')}</th>
+                                                <th className="px-3 py-2">{tx('Plano (Tecace)')}</th>
+                                                <th className="px-3 py-2 text-right">{tx('Valor pago')}</th>
+                                                <th className="px-3 py-2">{tx('Cadastro')}</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                                            {doGrupo.map((p, i) => (
+                                                <tr key={`${p.cpfChave}-${p.data}-${p.plano}-${i}`} className="align-top">
+                                                    <td className="px-3 py-2 font-black text-slate-700 dark:text-slate-200 whitespace-nowrap">{dataBR(p.data)}</td>
+                                                    <td className="px-3 py-2">
+                                                        <p className="flex items-center gap-1 font-black uppercase text-slate-800 dark:text-white">
+                                                            {onAbrirAluno && p.cpf
+                                                                ? <button type="button" className="uppercase hover:text-blue-600 hover:underline text-left" onClick={() => onAbrirAluno({ cpf: p.cpf, nome: p.nome })}>{p.nome || '—'}</button>
+                                                                : (p.nome || '—')}
+                                                            {p.nome && <CopyButton textToCopy={p.nome} />}
+                                                        </p>
+                                                        <p className="flex items-center gap-1 font-mono text-[10px] font-bold text-slate-400">
+                                                            {formatarCPF(p.cpf)}<CopyButton textToCopy={formatarCPF(p.cpf)} />{p.matricula ? ` · ${tx('Mat.')} ${p.matricula}` : ''}
+                                                        </p>
+                                                    </td>
+                                                    <td className="px-3 py-2 font-black uppercase text-slate-700 dark:text-slate-200">
+                                                        {p.plano}
+                                                        <span className="block text-[10px] font-bold normal-case text-slate-400">{tx('parcela {p} de {n}', { p: p.parcela || 1, n: p.parcelas || 1 })}{p.forma ? ` · ${p.forma}` : ''}</span>
+                                                    </td>
+                                                    <td className="px-3 py-2 text-right font-black text-slate-700 dark:text-slate-200 whitespace-nowrap">{dinheiro(p.valor)}</td>
+                                                    <td className="px-3 py-2 text-[10px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">{p.dataCadastro ? dataBR(p.dataCadastro) : '—'}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            ) : (
+                <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                    <table className="w-full text-left text-[11px]">
+                        <thead className="bg-slate-50 dark:bg-slate-800/60">
+                            <tr className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                                <th className="px-3 py-2">{tx('Venda em')}</th>
+                                <th className="px-3 py-2">{tx('Aluno')}</th>
+                                <th className="px-3 py-2">{tx('Item')}</th>
+                                <th className="px-3 py-2">{tx('Vendedor')}</th>
+                                <th className="px-3 py-2">{tx('No Tecace')}</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                            {vendasComAviso.map(v => (
+                                <tr key={v.id} className="align-top">
+                                    <td className="px-3 py-2 font-black text-slate-700 dark:text-slate-200 whitespace-nowrap">{dataBR(diaDaVenda(v))}</td>
+                                    <td className="px-3 py-2">
+                                        <p className="flex items-center gap-1 font-black uppercase text-slate-800 dark:text-white">{v.nome_aluno || v.nome || '—'}</p>
+                                        <p className="flex items-center gap-1 font-mono text-[10px] font-bold text-slate-400">{formatarCPF(v.cpf)}<CopyButton textToCopy={formatarCPF(v.cpf)} /></p>
+                                    </td>
+                                    <td className="px-3 py-2 font-black uppercase text-slate-700 dark:text-slate-200">{v.produto}</td>
+                                    <td className="px-3 py-2 font-bold uppercase text-slate-600 dark:text-slate-300">{v.vendedor || '—'}</td>
+                                    <td className={`px-3 py-2 font-black ${v.info.estado === 'MENSALIDADE' ? 'text-amber-700 dark:text-amber-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                                        {v.info.estado === 'MENSALIDADE'
+                                            ? tx('só mensalidade (parcela {p} de {n}, {dia})', { p: v.info.pagamento.parcela || 1, n: v.info.pagamento.parcelas || 1, dia: dataBR(v.info.pagamento.data) })
+                                            : tx('não achada')}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            )}
+        </Janela>
+    );
+};
+
+export default JanelaConferenciaTecace;

@@ -6,13 +6,15 @@ import { agruparDuplicidades } from './duplicidades/motorDuplicidades.js';
 import AbaDuplicidades from './duplicidades/AbaDuplicidades.jsx';
 import { carregarLegitimas, marcarComoLegitima, desfazerLegitima } from './duplicidades/legitimas.js';
 import AbaLixeira from './lixeira/AbaLixeira.jsx';
-import { History, ChevronUp, ChevronDown, ChevronsUpDown, User, Edit3, Trash2, Check, X, FilterX, Loader2, Copy } from 'lucide-react';
+import { History, ChevronUp, ChevronDown, ChevronsUpDown, User, Edit3, Trash2, Check, X, FilterX, Loader2, Copy, ShieldCheck } from 'lucide-react';
 import { avisar } from '../../components/avisar.js';
 import { tx } from '../../i18n/traduzir.js';
 import { podeVer, podeFazer } from '../../permissoes/catalogoPermissoes.js';
 import CopyButton from './CopyButton.jsx';
 import CartoesHistorico from './CartoesHistorico.jsx';
 import EtiquetaPlanoRepetido from './EtiquetaPlanoRepetido.jsx';
+import EtiquetaTecace from './tecace/EtiquetaTecace.jsx';
+import JanelaConferenciaTecace from './tecace/JanelaConferenciaTecace.jsx';
 import { usePlanosRepetidos } from './usePlanosRepetidos.js';
 import { consumirSubaba, avisarSubabaAtual, EVENTO_PEDIR_SUBABA } from '../../components/subAbas.js';
 import { chaveDocumento, documentoCompleto } from '../../components/documento.js';
@@ -29,9 +31,10 @@ const shortName = (name) => {
     return name;
 };
 
-const TabelaHistorico = ({ data, setData, vendasFiltradas, temVisaoGlobal, podeEditar, catalogoGeral, usuarioLogado, colaboradores = [], onAbrirAluno, unidadeHistorico, lixeira = [], lixeiraErro = '', carregandoLixeira = false, onLixeiraMudou, descricaoPeriodo }) => {
+const TabelaHistorico = ({ tecace = null, data, setData, vendasFiltradas, temVisaoGlobal, podeEditar, catalogoGeral, usuarioLogado, colaboradores = [], onAbrirAluno, unidadeHistorico, lixeira = [], lixeiraErro = '', carregandoLixeira = false, onLixeiraMudou, descricaoPeriodo }) => {
     // Clique no nome do aluno: acha o cadastro pelo CPF da venda e abre a ficha
     const [abrindoAlunoId, setAbrindoAlunoId] = useState(null);
+    const [vendoTecace, setVendoTecace] = useState(false);
     const abrirFichaDoAluno = async (vendaId, cpf) => {
         if (!onAbrirAluno || abrindoAlunoId) return;
         const cpfLimpo = chaveDocumento(cpf);
@@ -380,6 +383,23 @@ const TabelaHistorico = ({ data, setData, vendasFiltradas, temVisaoGlobal, podeE
                     </button>}
                 </div>
 
+                {visaoMostrada === 'registros' && tecace?.ativo && (
+                    <button type="button" onClick={() => setVendoTecace(true)}
+                        title={tx('Conferência com o Tecace: vendas de plano confirmadas, não achadas e pagos no Tecace sem venda lançada')}
+                        className="h-9 md:h-10 px-3 rounded-xl border border-slate-200 bg-white text-[10px] md:text-[11px] font-black uppercase tracking-widest flex items-center justify-center gap-2 whitespace-nowrap hover:border-blue-400 dark:bg-slate-900 dark:border-slate-700">
+                        <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                        <span className="text-slate-600 dark:text-slate-300">{tx('Tecace')}</span>
+                        <span className="text-emerald-600 dark:text-emerald-400">✓ {tecace.resumo.CONFIRMADA}</span>
+                        {(tecace.resumo.NAO_ACHADA + tecace.resumo.MENSALIDADE) > 0 && <span className="text-rose-600 dark:text-rose-400">✗ {tecace.resumo.NAO_ACHADA + tecace.resumo.MENSALIDADE}</span>}
+                        {tecace.semVenda === null
+                            ? <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-400" />
+                            : tecace.semVenda.length > 0 && <span className="bg-rose-600 text-white px-1.5 py-0.5 rounded-md">{tx('{qtd} sem venda', { qtd: tecace.semVenda.length })}</span>}
+                    </button>
+                )}
+                {vendoTecace && tecace && (
+                    <JanelaConferenciaTecace tecace={tecace} vendas={vendasFiltradas} onFechar={() => setVendoTecace(false)}
+                        onAbrirAluno={onAbrirAluno ? (p) => { setVendoTecace(false); abrirFichaDoAluno(`tecace-${p.cpf}`, p.cpf); } : null} />
+                )}
                 {visaoMostrada === 'registros' && (
                     <div className="bg-slate-100 text-slate-600 px-4 py-1.5 md:py-2 rounded-xl text-[11px] md:text-xs font-black uppercase tracking-widest border border-slate-200 shadow-inner text-center sm:text-right w-full sm:w-auto dark:bg-slate-800 dark:text-slate-300 dark:border-slate-800">
                         {vendasOrdenadas.length}{' '}{tx("de")}{' '}{data.length}{' '}{tx("Encontrados")}
@@ -564,6 +584,7 @@ const TabelaHistorico = ({ data, setData, vendasFiltradas, temVisaoGlobal, podeE
                                                     </div>
                                                 )}
                                                 {!isEditing && <EtiquetaPlanoRepetido anterior={repetidos[row.id]} />}
+                                                {!isEditing && <EtiquetaTecace info={tecace?.etiquetas?.[row.id]} />}
                                             </td>
 
                                             {/* COLUNA 4: VENDEDOR */}
@@ -647,7 +668,7 @@ const TabelaHistorico = ({ data, setData, vendasFiltradas, temVisaoGlobal, podeE
 
                     {/* Celular: cartões no lugar da tabela */}
                     <CartoesHistorico
-                        linhas={vendasPaginadas} repetidos={repetidos} vazio={vendasOrdenadas.length === 0} ordenacao={ordenacao} setOrdenacao={setOrdenacao}
+                        linhas={vendasPaginadas} repetidos={repetidos} tecaceEtiquetas={tecace?.etiquetas} vazio={vendasOrdenadas.length === 0} ordenacao={ordenacao} setOrdenacao={setOrdenacao}
                         temVisaoGlobal={temVisaoGlobal} podeEditar={podeEditar} podeEditarVenda={podeEditarVenda} podeExcluirVenda={podeExcluirVenda}
                         editandoId={editandoId} dadosEdicao={dadosEdicao} isSubmitting={isSubmitting} catalogoGeral={catalogoGeral} colaboradores={colaboradores}
                         onAbrirAluno={onAbrirAluno} abrirFichaDoAluno={abrirFichaDoAluno} abrindoAlunoId={abrindoAlunoId}

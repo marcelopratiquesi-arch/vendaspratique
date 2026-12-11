@@ -66,7 +66,7 @@ export const atualizarStatusTecace = async (linhas = []) => {
 };
 
 // Formas de CPF para consultar (o cadastro pode ter o CPF com ou sem pontos)
-const formasDoCpf = (cpf) => {
+export const formasDoCpf = (cpf) => {
     const chave = chaveDocumento(cpf);
     const mascara = /^\d{11}$/.test(chave) ? chave.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : '';
     return [...new Set([chave, mascara, String(cpf || '').trim()].filter(Boolean))];

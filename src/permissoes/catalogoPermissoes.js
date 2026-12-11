@@ -68,6 +68,7 @@ export const CATALOGO_PERMISSOES = [
     { codigo: '204', nome: 'Editar venda', tipo: 'fazer', padrao: GESTAO, banco: true, descricao: 'Histórico e Duplicidades, só nas unidades da pessoa.' },
     { codigo: '205', nome: 'Excluir venda (com motivo)', tipo: 'fazer', padrao: GESTAO, banco: true, descricao: 'A venda vai para a Lixeira, só nas unidades da pessoa.' },
     { codigo: '206', nome: 'Marcar "Não é duplicidade"', tipo: 'fazer', padrao: GESTAO, banco: true },
+    { codigo: '208', nome: 'Conferência com o Tecace', tipo: 'ver', padrao: GESTAO, descricao: 'Etiqueta "Tecace: confirmada / não achada" nas vendas de plano e a janela "Pago no Tecace sem venda" (só avisa). A Recepção não vê: a lista de pagos sem venda não pode virar venda lançada no nome errado.' },
     { codigo: '207', nome: 'Restaurar venda da lixeira', tipo: 'fazer', padrao: GLOBAL, travada: true, descricao: 'Por enquanto só Admin e Mentor (a função do banco que restaura ainda precisa ser conferida).' },
 
     // ---------- 3xx DASHBOARD ----------
