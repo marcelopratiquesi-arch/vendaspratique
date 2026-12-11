@@ -191,6 +191,22 @@ export const descreverDispositivo = (ua = '') => {
 
 const diasDesde = (quando, agora) => (quando ? Math.floor((agora - new Date(quando)) / 86400000) : null);
 
+// Situação de UMA pessoa na "Pergunta de atualização" (11/12/2026, pedido do dono). O sistema só guarda a data da resposta
+// (não guarda se a janela abriu na tela). Ordem para listar: quem precisa de atenção primeiro.
+export const situacaoPergunta = (l, agora = new Date()) => {
+    const dias = diasDesde(l.dados_confirmados_em, agora);
+    const semTelefone = !telefoneValido(l.telefone);
+    const entrou = !!l.ultimo_login;
+    let codigo;
+    if (!l.dados_confirmados_em) codigo = entrou ? 'nunca_mas_entrou' : 'nunca_nao_entrou';
+    else if (dias > DIAS_RECONFIRMAR) codigo = 'vencida';
+    else codigo = 'em_dia';
+    const venceEm = l.dados_confirmados_em ? new Date(new Date(l.dados_confirmados_em).getTime() + DIAS_RECONFIRMAR * 86400000) : null;
+    const respondeu = codigo === 'em_dia' && !semTelefone;
+    const ordem = { nunca_mas_entrou: 0, vencida: 1, nunca_nao_entrou: 2, em_dia: 3 }[codigo] - (semTelefone ? 0.5 : 0);
+    return { codigo, dias, semTelefone, respondeu, venceEm, ordem };
+};
+
 // Contas da seção "Acessos" da aba Pendências (painel = resposta de acesso_painel)
 export const montarPainelAcessos = ({ painel, unidades = [], agora = new Date(), temporarios = null }) => {
     const logins = (painel?.logins || []).filter(l => String(l.status || 'ATIVO').toUpperCase() === 'ATIVO');
@@ -211,6 +227,9 @@ export const montarPainelAcessos = ({ painel, unidades = [], agora = new Date(),
     const nomesUnidades = unidades.map(u => String(u?.nome || u || '').trim().toUpperCase()).filter(Boolean);
     const unidadesSemLider = nomesUnidades.filter(u => !(lideresPorUnidade.get(u) || []).length);
     const lideres = nomesUnidades.map(u => ({ unidade: u, lideres: lideresPorUnidade.get(u) || [] }));
+    const perguntaAtualizacao = comDados
+        .map(l => ({ ...l, pergunta: situacaoPergunta(l, agora) }))
+        .sort((a, b) => (a.pergunta.ordem - b.pergunta.ordem) || String(a.nome).localeCompare(String(b.nome)));
     const naoConfirmados = comDados.filter(l => precisaConfirmarDados({ ...l, status: 'ATIVO' }, agora));
     // Adesão ao login novo: Líder/Recepção ativos que ainda não entraram pelo Google
     const semGoogle = logins.filter(l => ['LIDER', 'RECEPCAO'].includes(String(l.role || '').toUpperCase()) && l.ultimo_metodo !== 'google');
@@ -238,6 +257,7 @@ export const montarPainelAcessos = ({ painel, unidades = [], agora = new Date(),
         lideres,
         recentes: painel?.recentes || [],
         naoConfirmados,
+        perguntaAtualizacao,
         alertas: painel?.alertas || [],
         semGoogle,
         total: (painel?.pedidos || []).length + semAcesso.length + unidadesSemLider.length + naoConfirmados.length + (painel?.alertas || []).length,

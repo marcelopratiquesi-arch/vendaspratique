@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-    UserPlus, LogIn, ShieldAlert, Crown, UserCheck, AlertOctagon, Users, RefreshCw, Loader2, Globe,
+    UserPlus, LogIn, ShieldAlert, Crown, UserCheck, AlertOctagon, Users, RefreshCw, Loader2, Globe, MessageCircleQuestion, CheckCircle2, Clock, Copy,
 } from 'lucide-react';
 import { tx, localeAtual } from '../../i18n/traduzir.js';
 import { avisar } from '../../components/avisar.js';
@@ -13,7 +13,7 @@ import LideresUnidades from '../../components/acesso/LideresUnidades.jsx';
 import JanelaMoverUnidade from '../../components/acesso/JanelaMoverUnidade.jsx';
 import PedidosMudanca from '../../components/acesso/PedidosMudanca.jsx';
 import JanelaFuncaoLider from '../../components/acesso/JanelaFuncaoLider.jsx';
-import { telefoneBonito } from '../../components/acesso/regrasAcesso.js';
+import { telefoneBonito, DIAS_RECONFIRMAR } from '../../components/acesso/regrasAcesso.js';
 import { sistemaPausado } from '../../components/pausaSistema.js';
 
 // ==========================================
@@ -62,6 +62,7 @@ const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = 
     const [filtroPapel, setFiltroPapel] = useState('');
     const [soSemGoogle, setSoSemGoogle] = useState(false);
     const [filtroEvento, setFiltroEvento] = useState('');
+    const [filtroResp, setFiltroResp] = useState('');
     const [mudanca, setMudanca] = useState(null); // janela "mudar a função": { unidade, pessoa, de, destino, lideres }
     const [movendo, setMovendo] = useState(null); // janela "mover de unidade" ou "aprovar mudança"
     const [atualizadoEm, setAtualizadoEm] = useState(new Date());
@@ -148,12 +149,33 @@ const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = 
     const recentes = filtrar(contas.recentes).filter(r => !filtroEvento || r.evento === filtroEvento);
     const qtdGoogle = logins.filter(l => String(l.status || 'ATIVO') === 'ATIVO' && l.ultimo_metodo === 'google').length;
     const qtdAtivos = logins.filter(l => String(l.status || 'ATIVO') === 'ATIVO').length;
+    const perguntas = contas.perguntaAtualizacao || [];
+    const dataCurta = (v) => { const d = new Date(v); return isNaN(d) ? '—' : d.toLocaleDateString(localeAtual(), { day: '2-digit', month: '2-digit', year: 'numeric' }); };
+    const textoSituacao = (l) => {
+        const p = l.pergunta;
+        const partes = [];
+        if (p.codigo === 'em_dia') partes.push(tx('Respondeu há {qtd} dias. Vence em {data}.', { qtd: p.dias, data: dataCurta(p.venceEm) }));
+        else if (p.codigo === 'vencida') partes.push(tx('Respondeu há {qtd} dias (passou de {max}). A pergunta aparece de novo na próxima entrada.', { qtd: p.dias, max: DIAS_RECONFIRMAR }));
+        else if (p.codigo === 'nunca_mas_entrou') partes.push(tx('Nunca respondeu, mas já entrou no sistema. A janela deveria ter aparecido: vale conferir com a pessoa.'));
+        else partes.push(tx('Nunca respondeu e ainda não entrou. Vai ver a pergunta quando entrar.'));
+        if (p.semTelefone) partes.push(tx('Sem telefone (obrigatório).'));
+        return partes.join(' ');
+    };
+    const perguntasMostradas = filtrar(perguntas).filter(l => !filtroResp || (filtroResp === 'sim' ? l.pergunta.respondeu : !l.pergunta.respondeu));
+    const copiarQuemFalta = async () => {
+        const falta = perguntas.filter(l => !l.pergunta.respondeu);
+        if (!falta.length) { avisar(tx('Todo mundo respondeu.'), 'sucesso'); return; }
+        const texto = falta.map(l => `${l.nome || l.email} — ${l.unidade || '—'}`).join('\n');
+        try { await navigator.clipboard.writeText(texto); avisar(tx('Lista copiada: {qtd} pessoas.', { qtd: falta.length }), 'sucesso'); }
+        catch { avisar(tx('Não foi possível copiar.'), 'erro'); }
+    };
     const ABAS_TODAS = [
         ['pedidos', 'Pedidos', UserPlus, contas.pedidos.length + (mudancas?.pedidos || []).filter(x => x.pode_decidir).length, 'rose'],
         ['recentes', 'Entradas recentes', LogIn, contas.recentes.filter(r => r.evento === 'LOGIN').length, 'azul'],
         ['sem', 'Sem acesso', ShieldAlert, contas.semAcesso.length, 'rose'],
         ['lideres', 'Líderes por unidade', Crown, contas.unidadesSemLider.length, 'amarelo'],
         ['dados', 'Dados não confirmados', UserCheck, contas.naoConfirmados.length, 'amarelo'],
+        ['pergunta', 'Pergunta de atualização', MessageCircleQuestion, perguntas.filter(l => !l.pergunta.respondeu).length, 'amarelo'],
         ['alertas', '"Não fui eu"', AlertOctagon, contas.alertas.length, 'rose'],
         ['logins', 'Entradas e senha', Users, qtdAtivos, 'cinza'],
     ];
@@ -188,8 +210,8 @@ const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = 
             </div>}
 
             {/* FILTROS E BUSCA */}
-            {['sem', 'dados', 'logins'].includes(aba) && (
-                <Filtros chips={chipsPapel(aba === 'sem' ? contas.semAcesso : aba === 'dados' ? contas.naoConfirmados : logins)} valor={filtroPapel} onValor={setFiltroPapel}
+            {['sem', 'dados', 'logins', 'pergunta'].includes(aba) && (
+                <Filtros chips={chipsPapel(aba === 'sem' ? contas.semAcesso : aba === 'dados' ? contas.naoConfirmados : aba === 'pergunta' ? perguntas : logins)} valor={filtroPapel} onValor={setFiltroPapel}
                     busca={busca} onBusca={setBusca} placeholder={tx('Buscar nome, e-mail ou unidade...')}>
                     {aba === 'logins' && (
                         <button type="button" onClick={() => setSoSemGoogle(v => !v)} aria-pressed={soSemGoogle}
@@ -264,6 +286,34 @@ const PaginaAcessos = ({ acessos, ehAdmin = false, unidades = [], somenteAbas = 
                     )) : <Vazio />}
                 </Tabela>
                 <p className="px-1 text-[12px] font-semibold text-slate-400">{tx('A pessoa confirma sozinha na próxima vez que entrar (a janela é obrigatória).')}</p>
+            </>)}
+
+            {/* PERGUNTA DE ATUALIZAÇÃO (11/12/2026): quem respondeu e quem não respondeu a confirmação dos dados a cada 30 dias */}
+            {aba === 'pergunta' && (<>
+                <div className="flex flex-wrap items-center gap-2 px-1">
+                    <p className="text-[13px] font-bold text-slate-600 dark:text-slate-300">
+                        <span className="text-emerald-600 dark:text-emerald-400">{tx('{qtd} responderam', { qtd: perguntas.filter(l => l.pergunta.respondeu).length })}</span> · <span className="text-amber-700 dark:text-amber-300">{tx('{qtd} não responderam', { qtd: perguntas.filter(l => !l.pergunta.respondeu).length })}</span>
+                    </p>
+                    {[['', 'Todos'], ['sim', 'Responderam'], ['nao', 'Não responderam']].map(([id, r]) => (
+                        <button key={id} type="button" onClick={() => setFiltroResp(id)} aria-pressed={filtroResp === id}
+                            className={`h-8 max-md:h-10 px-3 rounded-full text-[12px] font-black ${filtroResp === id ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>{tx(r)}</button>
+                    ))}
+                    <button type="button" onClick={copiarQuemFalta} className="h-8 max-md:h-10 px-3 rounded-full text-[12px] font-black inline-flex items-center gap-1.5 bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"><Copy className="w-3.5 h-3.5" />{tx('Copiar lista de quem não respondeu')}</button>
+                </div>
+                <Tabela grade="lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1.1fr)_130px_150px_minmax(0,1.8fr)]" titulos={[tx('Pessoa'), tx('Unidade'), tx('Respondeu?'), tx('Último login'), tx('Situação')]}>
+                    {perguntasMostradas.length ? perguntasMostradas.map(l => (
+                        <LinhaTabela key={l.email} grade="lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1.1fr)_130px_150px_minmax(0,1.8fr)]">
+                            <Cartao pessoa={l} />
+                            {papelUnidade(l)}
+                            {l.pergunta.respondeu
+                                ? <span className="text-[13px] font-black text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1"><CheckCircle2 className="w-4 h-4" />{tx('Respondeu')}<span className="text-[11px] font-semibold text-slate-400">{dataCurta(l.dados_confirmados_em)}</span></span>
+                                : <span className="text-[13px] font-black text-amber-700 dark:text-amber-300 inline-flex items-center gap-1"><Clock className="w-4 h-4" />{tx('Não respondeu')}</span>}
+                            {ultimoLogin(l)}
+                            <span className={`text-[12px] font-semibold ${l.pergunta.semTelefone || l.pergunta.codigo === 'nunca_mas_entrou' ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'}`}>{textoSituacao(l)}</span>
+                        </LinhaTabela>
+                    )) : <Vazio texto={perguntas.length ? tx('Nada encontrado.') : tx('Ninguém para responder.')} />}
+                </Tabela>
+                <p className="px-1 text-[12px] font-semibold text-slate-400">{tx('Recebem a pergunta: Líder, Aspira, Mentor e Admin ativos (a Recepção não recebe). O sistema só guarda a data da resposta, não guarda se a janela abriu na tela.')}</p>
             </>)}
 
             {/* NÃO FUI EU */}

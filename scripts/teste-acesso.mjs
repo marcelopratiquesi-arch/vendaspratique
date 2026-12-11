@@ -1,7 +1,7 @@
 // Teste das regras do acesso pessoal com Google (12/11/2026): node scripts/teste-acesso.mjs
 import {
     telefoneValido, juntarTelefone, telefoneParaEquipe, telefoneBonito, precisaConfirmarDados, situacaoDaEntrada,
-    senhaLiberada, metodoDoToken, descreverDispositivo, montarPainelAcessos,
+    senhaLiberada, metodoDoToken, situacaoPergunta, descreverDispositivo, montarPainelAcessos,
 } from '../src/components/acesso/regrasAcesso.js';
 
 let falhas = 0;
@@ -70,6 +70,24 @@ igual('adesão: Líder/Recepção ainda sem Google', c.semGoogle.map(l => l.emai
 const c2 = montarPainelAcessos({ painel: { ...painel, lideres: [{ unidade: 'VENEZA', email: 'adm', nome: 'DONO', role: 'ADMIN' }] }, unidades: [{ nome: 'PRADO' }, { nome: 'NEVES' }, { nome: 'VENEZA' }], agora });
 igual('Admin como líder da unidade conta como líder', c2.unidadesSemLider, []);
 igual('lista de líderes por unidade', c2.lideres.map(l => [l.unidade, l.lideres.map(x => x.email)]), [['PRADO', ['a']], ['NEVES', ['b']], ['VENEZA', ['adm']]]);
+
+
+// Pergunta de atualização (11/12/2026)
+{
+    const base = { telefone: '5531999990000', ultimo_login: diasAtras(1) };
+    igual('pergunta: respondeu há 5 dias = em dia', situacaoPergunta({ ...base, dados_confirmados_em: diasAtras(5) }, agora).respondeu, true);
+    igual('pergunta: respondeu há 40 dias = vencida', situacaoPergunta({ ...base, dados_confirmados_em: diasAtras(40) }, agora).codigo, 'vencida');
+    igual('pergunta: nunca respondeu e já entrou', situacaoPergunta({ ...base, dados_confirmados_em: null }, agora).codigo, 'nunca_mas_entrou');
+    igual('pergunta: nunca respondeu e nunca entrou', situacaoPergunta({ ...base, ultimo_login: null, dados_confirmados_em: null }, agora).codigo, 'nunca_nao_entrou');
+    igual('pergunta: sem telefone não conta como respondeu', situacaoPergunta({ ...base, telefone: '', dados_confirmados_em: diasAtras(2) }, agora).respondeu, false);
+    const painel = montarPainelAcessos({ painel: { logins: [
+        { email: 'a@x', nome: 'A', role: 'LIDER', status: 'ATIVO', telefone: '5531999990000', dados_confirmados_em: diasAtras(3) },
+        { email: 'b@x', nome: 'B', role: 'RECEPCAO', status: 'ATIVO' },
+        { email: 'c@x', nome: 'C', role: 'MENTOR', status: 'INATIVO' },
+        { email: 'd@x', nome: 'D', role: 'ADMIN', status: 'ATIVO', telefone: '5531999990001' },
+    ] }, agora });
+    igual('pergunta: lista só líder/mentor/admin ativos, quem falta primeiro', painel.perguntaAtualizacao.map(l => l.email), ['d@x', 'a@x']);
+}
 
 console.log(falhas ? `\n${falhas} teste(s) falharam` : '\nTodos os testes passaram');
 process.exit(falhas ? 1 : 0);

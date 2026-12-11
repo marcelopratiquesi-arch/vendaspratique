@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { KeyRound, Crown, Users, UserPlus, ShieldCheck, History } from 'lucide-react';
+import { KeyRound, Crown, Users, UserPlus, ShieldCheck, History, MessageCircleQuestion } from 'lucide-react';
 import { tx } from '../../i18n/traduzir.js';
 import PaginaAcessos from './index.jsx';
 import GestaoLogins from './GestaoLogins.jsx';
@@ -21,6 +21,7 @@ const CentralAcessos = ({ usuario, acessos, ehAdmin = false, unidades = [], toda
         ['pendentes', tx('Pendentes'), UserPlus, true],
         ['permissoes', tx('Permissões'), ShieldCheck, verPermissoes],
         ['historico', tx('Histórico'), History, true],
+        ['pergunta', tx('Pergunta de atualização'), MessageCircleQuestion, true],
     ].filter(g => g[3]);
     const [grupo, setGrupo] = useState(() => consumirSubaba('acessos') || (pendentes > 0 ? 'pendentes' : 'lideranca'));
     const [dentroLogins, setDentroLogins] = useState(verCadastro ? 'cadastro' : 'entradas');
@@ -54,6 +55,7 @@ const CentralAcessos = ({ usuario, acessos, ehAdmin = false, unidades = [], toda
             {mostrado === 'lideranca' && <PaginaAcessos key="lideranca" {...comum} somenteAbas={['lideres']} />}
             {mostrado === 'pendentes' && <PaginaAcessos key="pendentes" {...comum} somenteAbas={['pedidos', 'alertas']} />}
             {mostrado === 'historico' && <PaginaAcessos key="historico" {...comum} somenteAbas={['recentes']} />}
+            {mostrado === 'pergunta' && <PaginaAcessos key="pergunta" {...comum} somenteAbas={['pergunta']} />}
             {mostrado === 'logins' && (<>
                 {verCadastro && (
                     <div className="flex w-fit max-w-full overflow-x-auto bg-white border border-slate-200 p-1 rounded-xl gap-1 dark:bg-slate-900 dark:border-slate-800" role="tablist" aria-label={tx('Logins')}>
