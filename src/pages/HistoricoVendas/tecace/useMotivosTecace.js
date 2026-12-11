@@ -73,8 +73,9 @@ export const useMotivosTecace = (vendas = [], etiquetas = {}) => {
     }, [chaveUnidades]);
 
     return useMemo(() => {
-        const temPistas = pistas.chave === chaveAlertas && !pistas.erro;
-        const listaEquipe = equipe.chave === chaveUnidades ? equipe.lista : null;
+        // Relendo: usa as pistas anteriores (a venda que saiu do ⚠️ some sozinha; a tela não pisca)
+        const temPistas = Boolean(pistas.chave) && !pistas.erro;
+        const listaEquipe = equipe.chave ? equipe.lista : null;
         if (!temPistas && !listaEquipe) return etiquetas;
         const porCpf = new Map();
         pistas.pagamentos.forEach(p => {
@@ -95,5 +96,5 @@ export const useMotivosTecace = (vendas = [], etiquetas = {}) => {
             r[v.id] = Object.keys(extra).length ? { ...info, ...extra } : info;
         });
         return r;
-    }, [vendas, etiquetas, pistas, chaveAlertas, equipe, chaveUnidades]);
+    }, [vendas, etiquetas, pistas, equipe]);
 };

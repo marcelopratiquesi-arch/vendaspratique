@@ -55,11 +55,16 @@ const lerHistoricoECadastro = async (cpfs, antesDe) => {
 };
 
 // Primeiro dia importado de cada unidade (para avisar "histórico curto": sem o mês anterior, a renovação não é reconhecida)
+const primeiraImportacao = new Map(); // guardada: muda só quando alguém importa um mês mais antigo
 const lerPrimeiraImportacao = async (unidades) => {
     const r = {};
     await Promise.all(unidades.map(async u => {
-        const { data } = await supabase.from(TABELA).select('data').eq('unidade', u).order('data', { ascending: true }).limit(1);
-        if (data?.[0]?.data) r[u] = data[0].data;
+        if (!primeiraImportacao.has(u)) {
+            primeiraImportacao.set(u, supabase.from(TABELA).select('data').eq('unidade', u).order('data', { ascending: true }).limit(1)
+                .then(({ data }) => data?.[0]?.data || null).catch(() => { primeiraImportacao.delete(u); return null; }));
+        }
+        const d = await primeiraImportacao.get(u);
+        if (d) r[u] = d;
     }));
     return r;
 };
@@ -92,8 +97,11 @@ export const useConferenciaTecace = ({ vendasPeriodo, todasVendas, mapCatalogo, 
         // a chave resume unidades e faixa
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [chaveLeitura]);
-    const pagamentos = useMemo(() => (leitura.chave === chaveLeitura ? leitura.pagamentos : SEM_PAGAMENTOS), [leitura, chaveLeitura]);
-    const carregando = Boolean(chaveLeitura) && leitura.chave !== chaveLeitura;
+    // Enquanto relê (ex.: entrou uma venda nova e a faixa mudou), continua mostrando a leitura anterior das MESMAS
+    // unidades: a tela não pisca nem volta a "carregando" (11/12/2026, o dono esperava ~3 min depois de lançar)
+    const mesmasUnidades = leitura.chave && leitura.chave.split('|')[0] === unidades.join(',');
+    const pagamentos = useMemo(() => (leitura.chave === chaveLeitura || mesmasUnidades ? leitura.pagamentos : SEM_PAGAMENTOS), [leitura, chaveLeitura, mesmasUnidades]);
+    const carregando = Boolean(chaveLeitura) && !leitura.chave;
     const cobertura = useMemo(() => coberturaPorUnidade(pagamentos), [pagamentos]);
 
     const vendasComTipo = useMemo(() => vendasPeriodo.map(v => ({ ...v, tipoCatalogo: tipoDe(v) })),
@@ -177,10 +185,11 @@ export const useConferenciaTecace = ({ vendasPeriodo, todasVendas, mapCatalogo, 
         erro: leitura.chave === chaveLeitura ? leitura.erro : '',
         etiquetas,
         resumo,
-        semVenda: semVenda.chave === chaveSemVenda ? semVenda.lista.filter(p => !ignorados.ids.has(Number(p.id))) : null,
+        // Recalculando (venda nova, etc.): mostra a lista anterior até a nova chegar (null só na primeira vez)
+        semVenda: semVenda.chave && semVenda.chave.split('|')[0] === unidades.join(',') ? semVenda.lista.filter(p => !ignorados.ids.has(Number(p.id))) : null,
         recarregarIgnorados,
-        renovacoes: semVenda.chave === chaveSemVenda ? semVenda.renovacoes : 0,
-        inicioImportacao: semVenda.chave === chaveSemVenda ? semVenda.inicioImportacao : {},
+        renovacoes: semVenda.chave ? semVenda.renovacoes : 0,
+        inicioImportacao: semVenda.inicioImportacao,
         itensSemVenda,
         cobertura,
     };

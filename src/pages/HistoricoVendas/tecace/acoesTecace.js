@@ -68,14 +68,71 @@ export const lancarVendaDoPagamento = async ({ pagamento, aluno, item, vendedor,
     };
     const { error } = await supabase.from('vendas').insert([linha]);
     if (error) return { ok: false, erro: mensagemDaTrava(error) || error.message || String(error) };
-    // CRM: igual à Nova Venda (contato com este CPF fecha sozinho). Nunca atrapalha a venda.
-    try {
-        await fecharContatosPelaVenda({ cpf: linha.cpf, unidade: linha.unidade, itens: [{ nomeItem: item.nome, tipo: item.tipo }], dia: linha.data });
-    } catch (e) { console.warn('Lançar venda do Tecace: CRM', e?.message || e); }
+    // CRM: igual à Nova Venda (contato com este CPF fecha sozinho). Roda por trás: a tela não espera (11/12/2026).
+    Promise.resolve()
+        .then(() => fecharContatosPelaVenda({ cpf: linha.cpf, unidade: linha.unidade, itens: [{ nomeItem: item.nome, tipo: item.tipo }], dia: linha.data }))
+        .catch(e => console.warn('Lançar venda do Tecace: CRM', e?.message || e));
     return { ok: true };
 };
 
+// ---------- Completar o cadastro na linha (11/12/2026) ----------
+const limparTelefone = (t) => {
+    let n = String(t || '').replace(/\D/g, '');
+    if (n.length >= 12 && n.startsWith('55')) n = n.slice(2); // sem o 55 do Brasil (padrão do banco)
+    return n;
+};
+
+/** Grava só os campos que faltavam. Devolve { ok, aluno } ou { ok: false, erro }. */
+export const completarCadastroAluno = async (aluno, campos, falta = []) => {
+    const mudar = {};
+    if (falta.includes('nome')) {
+        const nome = String(campos.nome || '').replace(/\s+/g, ' ').trim().toUpperCase();
+        if (nome.split(' ').length < 2) return { ok: false, erro: tx('Escreva o nome completo.') };
+        mudar.nome = nome;
+    }
+    if (falta.includes('data de nascimento')) {
+        const d = String(campos.data_nascimento || '');
+        const ano = Number(d.slice(0, 4));
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || ano < 1900 || d > new Date().toISOString().slice(0, 10)) return { ok: false, erro: tx('Data de nascimento inválida.') };
+        mudar.data_nascimento = d;
+    }
+    if (falta.includes('telefone')) {
+        const t = limparTelefone(campos.telefone);
+        if (t.length < 10 || t.length > 11) return { ok: false, erro: tx('Telefone inválido: DDD + número.') };
+        mudar.telefone = t;
+    }
+    if (falta.includes('e-mail')) {
+        const e = String(campos.email || '').trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return { ok: false, erro: tx('E-mail inválido.') };
+        mudar.email = e;
+    }
+    if (!Object.keys(mudar).length) return { ok: false, erro: tx('Preencha o que falta.') };
+    const { data, error } = await supabase.from('alunos').update(mudar).eq('id', aluno.id).select().single();
+    if (error) {
+        if (error.code === '23505') {
+            const qual = /telefone/i.test(error.message || '') ? tx('telefone') : /email/i.test(error.message || '') ? tx('e-mail') : tx('dado');
+            return { ok: false, erro: tx('Este {qual} já é de outro aluno: confira.', { qual }) };
+        }
+        return { ok: false, erro: error.message || String(error) };
+    }
+    return { ok: true, aluno: data || { ...aluno, ...mudar } };
+};
+
+// Equipe ativa de cada unidade, lida uma vez (antes era uma leitura por linha da lista)
+const equipes = new Map();
+export const equipeDaUnidade = (unidade) => {
+    const u = norm(unidade);
+    if (!equipes.has(u)) {
+        equipes.set(u, supabase.from('colaboradores').select('nome, ativo').eq('unidade', u)
+            .then(({ data }) => (data || []).filter(c => c.ativo !== false).map(c => norm(c.nome)).sort((a, b) => a.localeCompare(b, 'pt-BR')))
+            .catch(() => { equipes.delete(u); return []; }));
+    }
+    return equipes.get(u);
+};
+
 // ---------- Não é venda (4-A) ----------
+// Vale só para ESTE pagamento (decisão do dono, 11/12/2026). Motivos prontos; "Outro" escreve.
+export const MOTIVOS_NAO_E_VENDA = ['Comprou pelo site', 'Renovação', 'Cortesia', 'Pagamento de outro aluno', 'Lançado duas vezes no Tecace'];
 const TABELA_IGNORADOS = 'tecace_pagamentos_ignorados';
 const faltaTabela = (e) => Boolean(e) && (e.code === '42P01' || e.code === 'PGRST205' || /tecace_pagamentos_ignorados/i.test(e.message || ''));
 
