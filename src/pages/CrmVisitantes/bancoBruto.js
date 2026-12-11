@@ -9,7 +9,7 @@ export const ehEstoque = (lead) => String(lead?.origem || '') === 'CRM' && !lead
     && lead?.status === 'Novo' && !ehContatoDeFila(lead);
 
 // A mesma regra, na busca do Supabase ("or" = basta uma para NÃO ser estoque)
-export const FILTRO_FORA_DO_ESTOQUE = 'origem.is.null,origem.neq.CRM,puxado_em.not.is.null,puxado_por.not.is.null,status.is.null,status.neq.Novo,tipo_lead.in.("MIGRACAO","RESGATE","WELLHUB")';
+export const FILTRO_FORA_DO_ESTOQUE = 'origem.is.null,origem.neq.CRM,puxado_em.not.is.null,puxado_por.not.is.null,status.is.null,status.neq.Novo,tipo_lead.in.("MIGRACAO","RESGATE","WELLHUB","RENOVACAO")';
 
 export const consultarBancoBruto = async ({ unidade, busca = '', filtro = 'TODOS', antigos = false, limite = 50, offset = 0, soIds = false }) => {
     const { data, error } = await supabase.rpc('crm_banco_bruto', {

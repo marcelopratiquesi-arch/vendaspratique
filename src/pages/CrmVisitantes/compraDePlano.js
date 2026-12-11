@@ -61,7 +61,8 @@ export const decidirPelasCompras = (leads, compras) => {
         const fase = normalizarStatus(lead.status);
         // Resgate (27/11/2026): o contato pode ser um ANTIGO reaberto (ex-aluno que já tinha fechado). Conta a compra feita
         // depois de ele ser puxado de novo; senão a compra velha fecharia na hora. Sem dona (voltou para a aba): a aba cuida.
-        const resgate = String(lead.tipo_lead || '').toUpperCase() === 'RESGATE';
+        // Renovação (10/12/2026): é aluno ativo, a compra antiga dele não pode fechar o contato; conta só a feita depois de puxado.
+        const resgate = ['RESGATE', 'RENOVACAO'].includes(String(lead.tipo_lead || '').toUpperCase());
         if (resgate && !lead.puxado_em) return;
         const entrou = dataLocalISO(resgate ? lead.puxado_em : dataDoLead(lead)) || '0000-00-00';
         const depois = (porCpf.get(cpf) || []).filter(c => String(c.dia || '') >= entrou);

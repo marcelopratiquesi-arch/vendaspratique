@@ -23,6 +23,7 @@ const TIPOS = [
     { chave: 'VISITANTE_48H', rotulo: 'Visitante 48h', cor: 'text-amber-600 dark:text-amber-400' },
     { chave: 'MIGRACAO', rotulo: 'Migração', cor: 'text-emerald-600 dark:text-emerald-400' },
     { chave: 'RESGATE', rotulo: 'Resgate', cor: 'text-teal-600 dark:text-teal-400' },
+    { chave: 'RENOVACAO', rotulo: 'Renovação', cor: 'text-lime-700 dark:text-lime-400', soSeTiver: true },
     { chave: 'CANCELADO', rotulo: 'Cancelados', cor: 'text-rose-600 dark:text-rose-400' },
     { chave: 'INATIVO', rotulo: 'Inativos', cor: 'text-orange-600 dark:text-orange-400' },
     { chave: 'CANCELADO_INATIVO_ANTIGO', rotulo: 'Cancelado/Inativo (antigo)', cor: 'text-orange-500 dark:text-orange-300', soSeTiver: true },
@@ -38,6 +39,7 @@ const tipoDoLead = (tipoLead) => {
     if (t === 'CANCELADO') return 'CANCELADO';
     if (t === 'INATIVO') return 'INATIVO';
     if (t === 'RESGATE') return 'RESGATE';
+    if (t === 'RENOVACAO') return 'RENOVACAO';
     return 'CANCELADO_INATIVO_ANTIGO';
 };
 

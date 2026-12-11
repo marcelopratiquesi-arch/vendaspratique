@@ -9,6 +9,7 @@ import { useState, useMemo, useCallback } from 'react';
 import { supabase } from '../../supabaseClient.js';
 import { chaveCpf } from './utils';
 import { consultarCpfs, escolherPuxaveis, carregarForaDaFila, cpfsNoWellhub, motivoImpedimento, PODE_PUXAR } from './contatosPorCpf.js';
+import { MOTIVO_JA_ALUNO } from './foraDaFila.js';
 import { avisar } from '../../components/avisar.js';
 import { tx } from '../../i18n/traduzir.js';
 
@@ -25,7 +26,7 @@ export const avisarPulados = (pulados) => {
         : tx("{qtd} aluno(s) foram pulados porque o CPF não pode ser puxado. O motivo aparece em cada um, no filtro \"Todos\".", { qtd: pulados.length }), 'atenção');
 };
 
-const useImpedidos = ({ unidade, operador, leads }) => {
+const useImpedidos = ({ unidade, operador, leads, aceitarJaAluno = false }) => {
     const [impedidos, setImpedidos] = useState(() => new Map()); // aluno_id → decisão
     const [foraDaFila, setForaDaFila] = useState(() => new Map()); // cpf → motivo
     const wellhub = useMemo(() => cpfsNoWellhub(leads, unidade), [leads, unidade]);
@@ -37,10 +38,10 @@ const useImpedidos = ({ unidade, operador, leads }) => {
 
     const impedimentoDe = useCallback((alunoId, cpfBruto) => {
         const cpf = chaveCpf(cpfBruto);
-        if (cpf && foraDaFila.has(cpf)) return { acao: 'FORA_DA_FILA', motivo: foraDaFila.get(cpf) };
+        if (cpf && foraDaFila.has(cpf) && !(aceitarJaAluno && foraDaFila.get(cpf) === MOTIVO_JA_ALUNO)) return { acao: 'FORA_DA_FILA', motivo: foraDaFila.get(cpf) };
         if (cpf && wellhub.has(cpf)) return { acao: 'WELLHUB' };
         return impedidos.get(alunoId) || null;
-    }, [foraDaFila, wellhub, impedidos]);
+    }, [foraDaFila, wellhub, impedidos, aceitarJaAluno]);
 
     // Ao abrir (ou recarregar) a aba: lê os "Fora da fila" e confere quem está "puxado" sem ter contato ({ aluno_id, cpf })
     const conferirAoAbrir = useCallback(async (presos) => {
@@ -48,19 +49,19 @@ const useImpedidos = ({ unidade, operador, leads }) => {
         setForaDaFila(await carregarForaDaFila(supabase, unidade));
         if (!presos.length) return;
         try {
-            const decisoes = await consultarCpfs(supabase, presos.map(p => p.cpf), { unidade, operador });
+            const decisoes = await consultarCpfs(supabase, presos.map(p => p.cpf), { unidade, operador, aceitarJaAluno });
             marcar(presos.map(p => [p.aluno_id, decisoes.get(chaveCpf(p.cpf))]).filter(([, d]) => d && !PODE_PUXAR.includes(d.acao)));
         } catch (err) {
             console.warn('Não foi possível conferir os alunos que estavam na fila:', err?.message || err);
         }
-    }, [unidade, operador, marcar]);
+    }, [unidade, operador, aceitarJaAluno, marcar]);
 
     // Da lista em ordem, quem dá para puxar até completar a quantidade (quem não pode é pulado)
     const separar = useCallback(async (ordenados, quantidade) => {
-        const r = await escolherPuxaveis(supabase, ordenados, quantidade, { unidade, operador });
+        const r = await escolherPuxaveis(supabase, ordenados, quantidade, { unidade, operador, aceitarJaAluno });
         marcar(r.impedidos.map(i => [i.linha.aluno_id, i.decisao]));
         return r;
-    }, [unidade, operador, marcar]);
+    }, [unidade, operador, aceitarJaAluno, marcar]);
 
     const marcarForaDaFila = useCallback((cpfBruto, motivo) => {
         const cpf = chaveCpf(cpfBruto);

@@ -12,7 +12,7 @@
 // Sem importações do banco de propósito: o "supabase" chega por parâmetro (o teste roda sem o site).
 // ==========================================
 import { chaveCpf, cpfCompleto, normalizarStatus, FASES_EM_ATENDIMENTO, mesmoNome } from './utils.js';
-import { MOTIVOS_FORA_DA_FILA } from './foraDaFila.js';
+import { MOTIVOS_FORA_DA_FILA, MOTIVO_JA_ALUNO } from './foraDaFila.js';
 
 export const PODE_PUXAR = ['CRIAR', 'REABRIR', 'JA_MEU'];
 
@@ -31,7 +31,8 @@ const peso = (c) => {
 };
 
 /** contatos = os contatos desse CPF que o banco deixou ler; existeNaRede = o CPF está no CRM em alguma unidade. */
-export const decidirPuxada = (contatos, { unidade, operador, existeNaRede = false } = {}) => {
+// aceitarJaAluno (aba Renovação, 10/12/2026): quem está "Fora da fila: Já é aluno" pode ser puxado (na Renovação todos são alunos).
+export const decidirPuxada = (contatos, { unidade, operador, existeNaRede = false, aceitarJaAluno = false } = {}) => {
     const lista = contatos || [];
     if (lista.some(ehBloqueado)) return { acao: 'NAO_CONTATAR', lead: null };
     const daUnidade = lista.filter(c => mesmaUnidade(c.unidade, unidade));
@@ -41,7 +42,7 @@ export const decidirPuxada = (contatos, { unidade, operador, existeNaRede = fals
         return { acao: mesmoNome(lead.puxado_por, operador) ? 'JA_MEU' : 'COM_OUTRA', lead };
     }
     const motivo = motivoForaDaFila(lead);
-    if (motivo) return { acao: 'FORA_DA_FILA', lead, motivo };
+    if (motivo && !(aceitarJaAluno && motivo === MOTIVO_JA_ALUNO)) return { acao: 'FORA_DA_FILA', lead, motivo };
     return { acao: 'REABRIR', lead };
 };
 
@@ -51,7 +52,7 @@ const formatado = (cpf) => cpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3
  * Decisão de cada CPF, consultando o banco (só leitura). Devolve Map cpf → { acao, lead, motivo }.
  * Dá erro (throw) se não conseguir ler os contatos: melhor não puxar do que puxar às cegas.
  */
-export const consultarCpfs = async (supabase, cpfs, { unidade, operador }) => {
+export const consultarCpfs = async (supabase, cpfs, { unidade, operador, aceitarJaAluno = false }) => {
     const unicos = [...new Set((cpfs || []).map(chaveCpf).filter(cpfCompleto))];
     const decisoes = new Map();
     for (let i = 0; i < unicos.length; i += 100) {
@@ -71,7 +72,7 @@ export const consultarCpfs = async (supabase, cpfs, { unidade, operador }) => {
             if (r.error) console.warn('Consulta segura crm_cpfs_existentes indisponível:', r.error.message || r.error);
             (r.data || []).forEach(a => naRede.add(chaveCpf(a.cpf)));
         }
-        fatia.forEach(cpf => decisoes.set(cpf, decidirPuxada(porCpf.get(cpf), { unidade, operador, existeNaRede: naRede.has(cpf) })));
+        fatia.forEach(cpf => decisoes.set(cpf, decidirPuxada(porCpf.get(cpf), { unidade, operador, existeNaRede: naRede.has(cpf), aceitarJaAluno })));
     }
     return decisoes;
 };

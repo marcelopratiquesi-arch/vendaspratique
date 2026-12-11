@@ -12,6 +12,10 @@ import PainelInicialCrm from './PainelInicialCrm';
 import ContatosDeHoje from './ContatosDeHoje';
 import AbaMigracao from './AbaMigracao';
 import AbaResgate from './AbaResgate';
+import AbaRenovacao from './AbaRenovacao';
+import { TIPO_RENOVACAO, renovadosNoFunil } from './renovacaoTecace.js';
+import { buscarPlanosTecace } from '../Alunos/pagamentosTecace.js';
+import { nomePlanoResumo } from '../Alunos/faturamentoTecace.js';
 import AbaNaoContatar from './AbaNaoContatar';
 import AbaForaDaFila from './AbaForaDaFila';
 import { MOTIVO_TELEFONE, MOTIVO_JA_ALUNO, MOTIVO_PERSONAL, camposVoltaBanco } from './foraDaFila.js';
@@ -27,7 +31,7 @@ import JanelaResultadoContato from './JanelaResultadoContato';
 import { carregarNaoContatar, estaNaoContatar, incluirNaoContatar, carregarMensagensProntas, colocarNaoContatar } from './contatosFeitos';
 import { FASE_ESPERA, estaEmEspera, ocupaVaga, DIAS_SEM_CAMINHO, diaISO, contarPessoasDaMeta, ehMudancaPorCompra, LIMITE_CARTEIRA, FASES_EM_ATENDIMENTO, ORDENS_CONTATOS, lerOrdemContatos, salvarOrdemContatos, ehVisitanteRecepcao, dataDaVisita, somarDiasISO, prioridadeContato, dataLocalISO, ehContatoDeFila } from './utils';
 import { parseSmartPaste } from '../CadastroGeral/utilsAlunos.js';
-import { Repeat, Ban, PhoneCall, CalendarClock, Search, X, ChevronLeft, ChevronRight, Send, MessagesSquare, MoreHorizontal, ChevronDown, LifeBuoy, ArrowRight } from 'lucide-react';
+import { Repeat, Ban, PhoneCall, CalendarClock, Search, X, ChevronLeft, ChevronRight, Send, MessagesSquare, MoreHorizontal, ChevronDown, LifeBuoy, ArrowRight, RefreshCcw } from 'lucide-react';
 import { Database, ClipboardPaste, Trash2, CheckCircle2, Info, AlertTriangle, Snowflake, RotateCcw, Table, Trophy, Target, LogOut, FileText, Kanban as KanbanIcon, List, PieChart, Loader2, CalendarCheck } from 'lucide-react';
 import { avisar } from '../../components/avisar.js';
 import { EVENTO_CONTATOS, EVENTO_CONTATOS_RECARREGAR } from '../../components/aoVivoContatos.js';
@@ -196,6 +200,7 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
         geladeira: podeVer(usuarioLogado, '509'),
         migracao: podeVer(usuarioLogado, '510'),
         resgate: podeVer(usuarioLogado, '521'),
+        renovacao: podeVer(usuarioLogado, '523'),
         naocontatar: podeVer(usuarioLogado, '511'),
         foradafila: podeVer(usuarioLogado, '522'),
         dashboard: podeVer(usuarioLogado, '512'),
@@ -1276,6 +1281,41 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
         // eslint-disable-next-line react-hooks/exhaustive-deps -- roda quando os contatos chegam (no máximo a cada 2 minutos)
     }, [unidadeOperacao, visitantes.length, listaCompleta]);
 
+    // RENOVAÇÃO (10/12/2026, decisão 2-A do dono; regras em renovacaoTecace.js): contato com a etiqueta RENOVACAO cujo aluno pagou
+    // no Tecace um plano NOVO (parcela 1) depois de entrar na Renovação vai sozinho para "Fechado", em nome de "Sistema"
+    // ("automático: comprou ...": não conta como venda nem na meta de ninguém, igual à compra pelo sistema). Depende da planilha
+    // do Tecace importada (Alunos → Smart Paste). Confere ao abrir o CRM, no máximo a cada 2 minutos por unidade.
+    const ultimaConferenciaRenovacao = useRef({});
+    useEffect(() => {
+        if (!unidadeOperacao || !listaCompleta) return;
+        const agora = Date.now();
+        if (agora - (ultimaConferenciaRenovacao.current[unidadeOperacao] || 0) < 120000) return;
+        const candidatos = visitantes.filter(v => daUnidadeOperacao(v) && String(v.tipo_lead || '').toUpperCase() === TIPO_RENOVACAO
+            && ['Novo', 'Em Contato', 'Perdido'].includes(normalizarStatus(v.status)) && cpfCompleto(v.cpf));
+        if (!candidatos.length) return;
+        ultimaConferenciaRenovacao.current[unidadeOperacao] = agora;
+        (async () => {
+            let porCpf;
+            try { ({ porCpf } = await buscarPlanosTecace(candidatos.map(v => v.cpf))); } catch (err) { console.warn('Renovação: não foi possível ler o Tecace', err?.message || err); return; }
+            const renovados = renovadosNoFunil(candidatos, porCpf);
+            const feitos = [];
+            for (const { lead, resumo } of renovados) {
+                const campos = { status: 'Fechado', perdido_em: null, motivo_perda: null, proximo_contato: null };
+                const { error } = await atualizarLeads([lead.id], campos);
+                if (error) { console.warn('Renovação: não foi possível fechar o contato', lead.id, error.message); continue; }
+                const quando = String(resumo.ultimoPagamento || '').split('-').reverse().join('/');
+                await supabase.from('historico_leads').insert([{ lead_id: String(lead.id), tipo_acao: 'Mudança de Fase', consultor: 'Sistema',
+                    observacao: `Movido de "${normalizarStatus(lead.status)}" para "Fechado" (automático: comprou ${nomePlanoResumo(resumo)} em ${quando} · renovou no Tecace)` }]);
+                feitos.push({ id: lead.id, campos });
+            }
+            if (!feitos.length) return;
+            const mapa = new Map(feitos.map(f => [f.id, f.campos]));
+            setVisitantes(prev => prev.map(v => mapa.has(v.id) ? { ...v, ...mapa.get(v.id) } : v));
+            avisar(tx("{qtd} contato(s) da Renovação foram para \"Fechado\": renovaram o plano no Tecace.", { qtd: feitos.length }), 'sucesso');
+        })();
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- roda quando os contatos chegam (no máximo a cada 2 minutos)
+    }, [unidadeOperacao, visitantes.length, listaCompleta]);
+
     // Mover: só contatos ainda não trabalhados (fase Novo) da recepcionista de origem
     const contatosParaMover = (nome) => visitantes.filter(v => v.puxado_em && mesmoNome(v.puxado_por, nome) && normalizarStatus(v.status) === 'Novo' && daUnidadeOperacao(v));
     const moverEntre = async () => {
@@ -1556,13 +1596,14 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
         const operador = consultorAtivo?.nome;
         if (!operador || !unidadeOperacao || !linhas?.length) return resultado;
         const agora = new Date().toISOString();
-        const rotulo = origem === 'RESGATE' ? 'Resgate' : origem === 'WELLHUB' ? 'Wellhub / Gympass' : 'Migração';
+        const rotulo = origem === 'RESGATE' ? 'Resgate' : origem === 'WELLHUB' ? 'Wellhub / Gympass' : origem === TIPO_RENOVACAO ? 'Renovação' : 'Migração';
         const reabrir = [];
         const novos = [];
         const alunoPorCpf = new Map();
         const falhou = (a) => { resultado.falhas.push(a.nome); if (a.aluno_id) resultado.alunosFalhos.push(a.aluno_id); };
         // O contato que já existe pode não estar na tela (Arquivado, Fechado antigo, outra unidade): o banco decide (27/11/2026)
-        const decisoes = await consultarCpfs(supabase, linhas.filter(a => !a.lead_id).map(a => a.cpf), { unidade: unidadeOperacao, operador });
+        // Renovação: todos são alunos, então "Fora da fila: Já é aluno" não impede (10/12/2026)
+        const decisoes = await consultarCpfs(supabase, linhas.filter(a => !a.lead_id).map(a => a.cpf), { unidade: unidadeOperacao, operador, aceitarJaAluno: origem === TIPO_RENOVACAO });
         linhas.forEach(a => {
             const cpf = chaveCpf(a.cpf);
             const decisao = a.lead_id ? null : decisoes.get(cpf);
@@ -1761,6 +1802,7 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
     };
     // Abas que ficam no menu "Mais" (pouco usadas no dia a dia; nada foi tirado)
     const abasMais = [
+        visaoLiberada.renovacao && ['renovacao', RefreshCcw, tx("Renovação"), tx("Alunos na última parcela ou que renovam em 30 dias (Tecace)")],
         visaoLiberada.geladeira && ['geladeira', Snowflake, `${tx("Geladeira")} (${meusLeadsGeladeira.length})`, tx("Perdidos: esperam 30 dias e podem voltar para o Kanban")],
         visaoLiberada.naocontatar && ['naocontatar', Ban, tx("Não contatar"), tx("Pediram para não receber mais contato")],
         visaoLiberada.foradafila && ['foradafila', PhoneCall, tx("Fora da fila"), tx("Telefone com problema, já é aluno e personal")],
@@ -2671,6 +2713,20 @@ const CrmVisitantes = ({ usuarioLogado, setVisitantes: setVisitantesRecentes, co
                     onDestinar={(aluno, tipo) => destinarAlunoDaAba(aluno, tipo, 'RESGATE')}
                     vagaCarteira={vagaDe(consultorLogado)}
                     onPuxados={(linhas) => levarPuxadosParaFunil(linhas, 'RESGATE')}
+                    onAbrirNoCrm={abrirNoCrm}
+                />
+            )}
+
+            {visaoMostrada === 'renovacao' && (
+                <AbaRenovacao
+                    unidade={unidadeOperacao}
+                    operador={consultorLogado}
+                    usuarioLogado={usuarioLogado}
+                    naoContatar={naoContatar}
+                    leads={visitantes}
+                    onNaoContatar={aoColocarNaoContatar}
+                    vagaCarteira={vagaDe(consultorLogado)}
+                    onPuxados={(linhas) => levarPuxadosParaFunil(linhas, TIPO_RENOVACAO)}
                     onAbrirNoCrm={abrirNoCrm}
                 />
             )}

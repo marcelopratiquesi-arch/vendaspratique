@@ -44,6 +44,7 @@ const PUBLICOS = {
     VISITANTE: { rotulo: 'Visitantes', cor: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/10 dark:text-sky-300 dark:border-sky-500/30' },
     MIGRACAO: { rotulo: 'Migração', cor: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30' },
     RESGATE: { rotulo: 'Resgate', cor: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-500/10 dark:text-teal-300 dark:border-teal-500/30' },
+    RENOVACAO: { rotulo: 'Renovação', cor: 'bg-lime-50 text-lime-800 border-lime-200 dark:bg-lime-500/10 dark:text-lime-300 dark:border-lime-500/30' },
     CANCELADO: { rotulo: 'Cancelados', cor: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/30' },
     INATIVO: { rotulo: 'Inativos', cor: 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-500/10 dark:text-orange-300 dark:border-orange-500/30' },
     ANIVERSARIO: { rotulo: 'Aniversário', cor: 'bg-pink-50 text-pink-700 border-pink-200 dark:bg-pink-500/10 dark:text-pink-300 dark:border-pink-500/30' },
@@ -55,6 +56,7 @@ const publicoDoLead = (tipoLead) => {
     if (t === 'VISITANTE') return 'VISITANTE';
     if (t === 'MIGRACAO' || t === 'WELLHUB') return 'MIGRACAO';
     if (t === 'RESGATE') return 'RESGATE';
+    if (t === 'RENOVACAO') return 'RENOVACAO';
     return null;
 };
 

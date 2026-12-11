@@ -26,6 +26,7 @@ export const ROTULOS_MENSAGENS = {
     ANIVERSARIO: 'Aniversário',
     MIGRACAO: 'Migração (Nutri)',
     WELLHUB: 'Wellhub / Gympass (Nutri)',
+    RENOVACAO: 'Renovação do plano',
     VISITANTE_BOAS_VINDAS: 'Boas-vindas (visitante)'
 };
 
@@ -174,6 +175,20 @@ export const MENSAGENS_PADRAO = {
         'E aí, {nome}! 💪 Bora turbinar seus treinos? Com a nutricionista da Pratique {unidade} você treina e come do jeito certo. 🥗 Quer saber como funciona?',
         'Oi, {nome}! 😊 Sua dedicação nos treinos merece ainda mais resultado! Dá para incluir o Nutri no seu acesso pelo Wellhub. Posso te contar como?',
         '{saudacao}, {nome}! 🥗✨ Já pensou em ter um cardápio feito para o seu objetivo? Na Pratique {unidade} você pode ter, mesmo treinando pelo Wellhub! Quer que eu te explique?'
+    ),
+    // Renovação (10/12/2026, textos aprovados pelo dono): aluno ativo na última parcela ou que renova em 30 dias.
+    // Não fala de preço nem de data (a data vem da última planilha do Tecace importada e pode estar atrasada).
+    RENOVACAO: v(
+        'Oi, {nome}! Tudo bem? Aqui é da equipe da Pratique {unidade}. 😊 Vi que o seu plano está chegando na hora da renovação. Quer que eu já deixe tudo certinho para você continuar treinando sem parar? 💪',
+        '{saudacao}, {nome}! 💙 Passando para avisar que o seu plano na Pratique {unidade} está perto de renovar. Posso te ajudar com isso para você não ficar nenhum dia sem treinar?',
+        'Oi, {nome}! ✨ Seu plano está quase completando o ciclo aqui na Pratique {unidade}. Que tal já garantir a renovação e manter o ritmo dos treinos? Posso te explicar como fica?',
+        '{nome}, tudo bem? 😄 Aqui é da Pratique {unidade}! A renovação do seu plano está chegando e eu queria te ajudar a continuar com a gente. Posso te chamar para conversar sobre isso?',
+        'Olá, {nome}! 🙌 Você está chegando no fim do seu plano aqui na Pratique {unidade}. Foi muito bom ter você treinando com a gente! Bora renovar e seguir firme? Te explico como funciona.',
+        'Oi, {nome}! 💪 Sua dedicação nos treinos está fazendo diferença! Seu plano está perto da renovação. Quer que eu te passe as opções para continuar na Pratique {unidade}?',
+        '{saudacao}, {nome}! 🌟 Tudo certo por aí? Seu plano na Pratique {unidade} está chegando na renovação. Se tiver qualquer dúvida, estou aqui para te ajudar a continuar!',
+        'E aí, {nome}! 😊 Aqui é da Pratique {unidade}. Seu plano está quase no fim, e a gente quer muito que você continue evoluindo com a gente. Posso te ajudar com a renovação?',
+        'Oi, {nome}! 🔥 Não deixa o ritmo cair! Seu plano está chegando na renovação aqui na Pratique {unidade}. Quer que eu já veja isso para você?',
+        '{saudacao}, {nome}! 💙 Aqui é da recepção da Pratique {unidade}. Passando para lembrar que o seu plano está perto de renovar. Quer conversar sobre as opções para continuar treinando com a gente?'
     ),
     // Cadastro de Visitante (07/11/2026, decisão do dono): só recepcionar e colocar-se à disposição.
     // Não oferecer valores nem planos.
