@@ -109,6 +109,14 @@ igual('troca guarda o pagamento anterior para mostrar Antes → Agora', pagosSem
     historico: new Map([[E, [pg(E, '2026-11-08', 'MENSALIDADE FIT', 5)]]]), cadastro: new Map([[E, '2025-01-10']]) })[0].anterior.plano, 'MENSALIDADE FIT');
 igual('sem histórico e sem data de cadastro: aviso "pode ser troca"', pagosSemVenda([pg(E, '2026-12-08', 'PLUS SLIM', 1)], [], { historico: new Map(), cadastro: new Map([[E, null]]) })[0].podeSerTroca, true);
 igual('aluno novo de verdade (cadastro recente) não leva o aviso', pagosSemVenda([pg(E, '2026-12-08', 'PLUS SLIM', 1)], [], { historico: new Map(), cadastro: new Map([[E, '2026-12-01']]) })[0].podeSerTroca, false);
+// Sinais de "pode ser troca": matrícula antiga e venda anterior no sistema (11/12/2026)
+const refMat = Array.from({ length: 9 }, (_, i) => ({ ...pg(`9000000000${i}`, '2026-12-05', 'PLUS SLIM', 1), matricula: String(312000 + i * 400) }));
+const antigo = { ...pg(E, '2026-12-08', 'PLUS SLIM', 1), matricula: '135597' };
+const rA = pagosSemVenda([...refMat, antigo], [], { historico: new Map(), cadastro: new Map([[E, '2024-07-09']]) }).find(x => x.cpf === E);
+igual('matrícula bem menor que a típica da unidade avisa', rA.sinaisTroca.includes('MATRICULA_ANTIGA'), true);
+igual('matrícula normal não avisa', pagosSemVenda(refMat, [], { historico: new Map(), cadastro: new Map(refMat.map(x => [x.cpf, '2026-12-01'])) }).every(x => !x.podeSerTroca), true);
+igual('poucos contratos na unidade: não compara matrícula', pagosSemVenda([antigo], [], { historico: new Map(), cadastro: new Map([[E, '2024-07-09']]) })[0].sinaisTroca.includes('MATRICULA_ANTIGA'), false);
+igual('venda de plano anterior no sistema avisa', pagosSemVenda([pg(E, '2026-12-08', 'PLUS SLIM', 1)], [venda(77, E, '2026-08-10', 'MENSALIDADE FIT')], { historico: new Map(), cadastro: new Map([[E, '2025-01-10']]) })[0].sinaisTroca.includes('VENDA_ANTERIOR'), true);
 igual('faixa de leitura com folga', faixaDeLeitura(['2026-12-10', '2026-12-01']), { de: '2026-11-30', ate: '2026-12-11' });
 
 console.log(falhas ? `\n❌ ${falhas} falha(s)` : '\n✅ Tudo certo');

@@ -42,6 +42,9 @@ export const DIAS_ALUNO_NOVO = 60;
 const DIAS_CONTRATO_ANTERIOR = 7;
 // Pagou contrato do mesmo tipo até 45 dias antes da parcela 1 nova = renovação (o aluno não parou)
 export const DIAS_RENOVACAO = 45;
+const MIN_MATRICULAS_REFERENCIA = 8; // precisa de pelo menos 8 contratos novos na unidade para comparar a matrícula
+const FATOR_MATRICULA_ANTIGA = 0.7; // matrícula abaixo de 70% da típica = aluno antigo
+const DIAS_HISTORICO_VENDAS = 400; // venda de plano anterior no sistema, até 400 dias antes
 
 const normalizar = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim();
 // Chave da unidade na cobertura (a mesma de coberturaPorUnidade)
@@ -186,6 +189,20 @@ export const pagosSemVenda = (pagamentosDoPeriodo = [], vendasRede = [], { histo
         if (!vendasPorCpf.has(cpf)) vendasPorCpf.set(cpf, []);
         vendasPorCpf.get(cpf).push({ dia, tipo });
     });
+    // Matrícula típica dos contratos novos de cada unidade no período (mediana): matrícula bem menor = aluno antigo
+    const matriculasPorUnidade = new Map();
+    pagamentosDoPeriodo.forEach(p => {
+        const t = tipoPagamentoPlano(p);
+        const m = Number(String(p.matricula || '').replace(/\D/g, ''));
+        if (!t || !t.inicio || !m) return;
+        const u = normalizar(p.unidade);
+        if (!matriculasPorUnidade.has(u)) matriculasPorUnidade.set(u, []);
+        matriculasPorUnidade.get(u).push(m);
+    });
+    const medianaMatricula = (u) => {
+        const l = (matriculasPorUnidade.get(normalizar(u)) || []).slice().sort((a, b) => a - b);
+        return l.length >= MIN_MATRICULAS_REFERENCIA ? l[Math.floor(l.length / 2)] : 0;
+    };
     const lista = [];
     pagamentosDoPeriodo.forEach(p => {
         const t = tipoPagamentoPlano(p);
@@ -211,8 +228,20 @@ export const pagosSemVenda = (pagamentosDoPeriodo = [], vendasRede = [], { histo
         else tipoAluno = 'NOVO'; // cadastrado no sistema sem a data do Tecace: trata como novo (conferir)
         // Sem nenhum pagamento antigo guardado e sem data de cadastro do Tecace: não dá para saber se é aluno novo
         // ou troca/renovação (11/12/2026, decisão do dono 8): avisa em amarelo para conferir no Tecace.
-        const podeSerTroca = !renovacao && anteriores.length === 0 && !dataCadastro;
-        lista.push({ ...p, cpfChave: cpf, nutri: t.nutri && !t.base, tipoAluno, dataCadastro: dataCadastro || null, anterior: anterior || null, podeSerTroca });
+        // Sinais de que pode ser troca/renovação (decisão do dono, 11/12/2026): só avisam, nunca decidem sozinhos.
+        const sinaisTroca = [];
+        let vendaAnteriorDia = null;
+        if (!renovacao) {
+            if (anteriores.length === 0 && !dataCadastro) sinaisTroca.push('SEM_HISTORICO');
+            const mat = Number(String(p.matricula || '').replace(/\D/g, ''));
+            const med = medianaMatricula(p.unidade);
+            if (mat && med && mat < med * FATOR_MATRICULA_ANTIGA) sinaisTroca.push('MATRICULA_ANTIGA');
+            const vendaAntes = (vendasPorCpf.get(cpf) || []).filter(v => { const d = diasEntre(p.data, v.dia); return d > DIAS_JANELA_TECACE && d <= DIAS_HISTORICO_VENDAS; }).sort((a, b) => b.dia.localeCompare(a.dia))[0];
+            if (vendaAntes) sinaisTroca.push('VENDA_ANTERIOR');
+            vendaAnteriorDia = vendaAntes?.dia || null;
+        }
+        const podeSerTroca = sinaisTroca.length > 0;
+        lista.push({ ...p, cpfChave: cpf, nutri: t.nutri && !t.base, tipoAluno, dataCadastro: dataCadastro || null, anterior: anterior || null, podeSerTroca, sinaisTroca, vendaAnteriorDia });
     });
     const ordem = { NOVO: 0, SEM_CADASTRO: 1, JA_ERA: 2, RENOVACAO: 3 };
     return lista.sort((a, b) => (ordem[a.tipoAluno] - ordem[b.tipoAluno]) || String(b.data).localeCompare(String(a.data)));

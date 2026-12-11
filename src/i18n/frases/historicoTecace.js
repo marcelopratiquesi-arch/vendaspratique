@@ -137,6 +137,10 @@ export default {
         "Sem nenhum pagamento antigo guardado: pode ser troca de plano ou renovação. Confira no Tecace antes de lançar.": "No old payment saved: it may be a plan change or renewal. Check in Tecace before posting.",
         "1 troca ou renovação (não precisa de venda): veja na aba \"Trocas de plano\".": "1 plan change or renewal (no sale needed): see the \"Plan changes\" tab.",
         "{qtd} trocas ou renovações (não precisam de venda): veja na aba \"Trocas de plano\".": "{qtd} plan changes or renewals (no sale needed): see the \"Plan changes\" tab.",
+        "Pode ser troca de plano ou renovação. Confira no Tecace antes de lançar:": "It may be a plan change or renewal. Check in Tecace before posting:",
+        "matrícula antiga (bem menor que a dos alunos novos da unidade)": "old enrollment number (much lower than the unit's new students)",
+        "já tem venda de plano no sistema em {dia}": "a plan sale already exists in the system on {dia}",
+        "nenhum pagamento antigo guardado e cadastro sem data do Tecace": "no old payment saved and registration without Tecace date",
     },
     'es-AR': {
         'Etiqueta "Tecace: confirmada / não achada" nas vendas de plano e a janela "Pago no Tecace sem venda" (só avisa). A Recepção não vê: a lista de pagos sem venda não pode virar venda lançada no nome errado.': 'Etiqueta "Tecace: confirmada / no encontrada" en las ventas de plan y la ventana "Pagado en Tecace sin venta" (solo avisa). Recepción no la ve: la lista de pagos sin venta no puede convertirse en ventas cargadas a nombre equivocado.',
@@ -274,5 +278,9 @@ export default {
         "Sem nenhum pagamento antigo guardado: pode ser troca de plano ou renovação. Confira no Tecace antes de lançar.": "Sin ningún pago antiguo guardado: puede ser cambio de plan o renovación. Revisá en Tecace antes de cargar.",
         "1 troca ou renovação (não precisa de venda): veja na aba \"Trocas de plano\".": "1 cambio de plan o renovación (no necesita venta): mirá la pestaña \"Cambios de plan\".",
         "{qtd} trocas ou renovações (não precisam de venda): veja na aba \"Trocas de plano\".": "{qtd} cambios de plan o renovaciones (no necesitan venta): mirá la pestaña \"Cambios de plan\".",
+        "Pode ser troca de plano ou renovação. Confira no Tecace antes de lançar:": "Puede ser cambio de plan o renovación. Revisá en Tecace antes de cargar:",
+        "matrícula antiga (bem menor que a dos alunos novos da unidade)": "matrícula antigua (mucho menor que la de los socios nuevos de la sede)",
+        "já tem venda de plano no sistema em {dia}": "ya hay una venta de plan en el sistema el {dia}",
+        "nenhum pagamento antigo guardado e cadastro sem data do Tecace": "ningún pago antiguo guardado y registro sin fecha de Tecace",
     },
 };
