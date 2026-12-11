@@ -35,7 +35,7 @@ const GRUPOS_ITEM = [
 ];
 
 // O que fazer com um pagamento sem venda: corrigir a venda que já existe (outro dia / outro CPF) ou lançar
-const AcaoPagoSemVenda = ({ pagamento, todasVendas, nomeUsuario, onAbrirAluno, comNaoEVenda, onFeito, onNaoEVenda }) => {
+const AcaoPagoSemVenda = ({ pagamento, todasVendas, nomeUsuario, onAbrirAluno, comSite = false, onFeito }) => {
     const acoes = useAcoesTecace();
     const motivo = useMemo(() => motivoDoPagoSemVenda(pagamento, todasVendas), [pagamento, todasVendas]);
     if (!acoes) return null;
@@ -59,7 +59,7 @@ const AcaoPagoSemVenda = ({ pagamento, todasVendas, nomeUsuario, onAbrirAluno, c
         );
     }
     if (!acoes.podeEditar({ unidade: pagamento.unidade })) return <span className="text-[10px] font-bold text-slate-400">{tx('Sem venda lançada.')}</span>;
-    return <LancarVendaTecace pagamento={pagamento} catalogo={acoes.catalogo} nomeUsuario={nomeUsuario} onAbrirAluno={onAbrirAluno} onLancou={onFeito} comNaoEVenda={comNaoEVenda} onNaoEVenda={onNaoEVenda} />;
+    return <LancarVendaTecace pagamento={pagamento} catalogo={acoes.catalogo} nomeUsuario={nomeUsuario} onAbrirAluno={onAbrirAluno} onLancou={onFeito} comSite={comSite} />;
 };
 
 const JanelaConferenciaTecace = ({ tecace, vendas = [], todasVendas = [], nomeUsuario, onFechar, onAbrirAluno }) => {
@@ -177,8 +177,8 @@ const JanelaConferenciaTecace = ({ tecace, vendas = [], todasVendas = [], nomeUs
                                                     <td className="px-3 py-2 font-bold uppercase text-slate-600 dark:text-slate-300">{p.itemNosso || '—'}</td>
                                                     <td className="px-3 py-2 text-right font-black text-slate-700 dark:text-slate-200 whitespace-nowrap">{dinheiro(p.valor)}</td>
                                                     <td className="px-3 py-2 min-w-[260px]">
-                                                        <AcaoPagoSemVenda pagamento={p} todasVendas={todasVendas} nomeUsuario={nomeUsuario} onAbrirAluno={onAbrirAluno} comNaoEVenda
-                                                            onFeito={() => marcarFeito(p)} onNaoEVenda={() => { marcarFeito(p); tecace.recarregarIgnorados?.(); }} />
+                                                        <AcaoPagoSemVenda pagamento={p} todasVendas={todasVendas} nomeUsuario={nomeUsuario} onAbrirAluno={onAbrirAluno}
+                                                            onFeito={() => marcarFeito(p)} />
                                                     </td>
                                                 </tr>
                                             ))}
@@ -233,7 +233,7 @@ const JanelaConferenciaTecace = ({ tecace, vendas = [], todasVendas = [], nomeUs
                                                     <td className="px-3 py-2 text-right font-black text-slate-700 dark:text-slate-200 whitespace-nowrap">{dinheiro(p.valor)}</td>
                                                     <td className="px-3 py-2 text-[10px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">{p.dataCadastro ? dataBR(p.dataCadastro) : '—'}</td>
                                                     <td className="px-3 py-2 min-w-[260px]">
-                                                        <AcaoPagoSemVenda pagamento={p} todasVendas={todasVendas} nomeUsuario={nomeUsuario} onAbrirAluno={onAbrirAluno}
+                                                        <AcaoPagoSemVenda pagamento={p} todasVendas={todasVendas} nomeUsuario={nomeUsuario} onAbrirAluno={onAbrirAluno} comSite
                                                             onFeito={() => marcarFeito(p)} />
                                                     </td>
                                                 </tr>

@@ -2,7 +2,8 @@
 // vendedor e funciona"). Data e unidade do pagamento, item pela ligação Tecace × Catálogo (ou pela palavra em comum),
 // comissão do catálogo. Precisa do cadastro completo do aluno (a mesma trava da Nova Venda).
 // Desde 11/12/2026 (pedido do dono): o que falta no cadastro (nascimento, telefone, e-mail, nome) é preenchido NA PRÓPRIA
-// LINHA, sem sair da conferência; e "Não é venda" vale só para ESTE pagamento, com motivo da lista ("Comprou pelo site").
+// LINHA, sem sair da conferência. "Compra no site" (comissão R$ 0) só para PLANO (comSite); diária, reavaliação e produto
+// sempre têm alguém que vendeu (decisão do dono: "tudo que foi vendido tem que ir para algum lugar").
 import React, { useEffect, useMemo, useState } from 'react';
 import { Loader2, Plus, Ban, Save } from 'lucide-react';
 import { avisar } from '../../../components/avisar.js';
@@ -50,7 +51,7 @@ const CompletarCadastro = ({ aluno, falta, onCompletou }) => {
     );
 };
 
-const LancarVendaTecace = ({ pagamento, catalogo = [], nomeUsuario, onLancou, comNaoEVenda = false, onNaoEVenda }) => {
+const LancarVendaTecace = ({ pagamento, catalogo = [], nomeUsuario, onLancou, comSite = false, comNaoEVenda = false, onNaoEVenda }) => {
     const [aluno, setAluno] = useState({ carregando: true, dados: null, falta: [] });
     const [equipe, setEquipe] = useState(null);
     const [vendedor, setVendedor] = useState('');
@@ -146,7 +147,7 @@ const LancarVendaTecace = ({ pagamento, catalogo = [], nomeUsuario, onLancou, co
             </select>
             <select value={vendedor} onChange={e => setVendedor(e.target.value)} className={`${caixa} max-w-[190px]`} title={tx('Quem vendeu (o Tecace não informa)')}>
                 <option value="">{equipe === null ? tx('Carregando...') : tx('Quem vendeu?')}</option>
-                <option value={VENDEDOR_SITE}>{tx('🌐 Compra no site (sem comissão)')}</option>
+                {comSite && <option value={VENDEDOR_SITE}>{tx('🌐 Compra no site (sem comissão)')}</option>}
                 <optgroup label={tx('Equipe da unidade')}>{(equipe || []).map(n => <option key={n} value={n}>{n}</option>)}</optgroup>
             </select>
             <button type="button" onClick={lancar} disabled={!item || !vendedor || salvando}
