@@ -4776,4 +4776,9 @@ export default {
     "Nunca respondeu e ainda não entrou. Vai ver a pergunta quando entrar.": "Never answered and has not logged in yet. Will see the question on login.",
     "Sem telefone (obrigatório).": "No phone (required).",
     "Recebem a pergunta: Líder, Aspira, Mentor e Admin ativos (a Recepção não recebe). O sistema só guarda a data da resposta, não guarda se a janela abriu na tela.": "Who gets the question: active Leaders, Aspiras, Mentors and Admins (Reception does not). The system only stores the answer date, not whether the window opened on screen.",
+    "Vende em": "Sold in",
+    "Só em algumas": "Only some",
+    "Só a Nova Venda esconde o item nas outras unidades. Vendas já lançadas, relatórios, metas e comissões não mudam.": "Only New Sale hides the item in other locations. Sales already entered, reports, goals and commissions do not change.",
+    "Marque pelo menos uma unidade, ou escolha \"Todas as unidades\".": "Select at least one location, or choose \"All locations\".",
+    "Só em": "Only in",
 };

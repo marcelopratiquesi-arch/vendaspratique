@@ -8,6 +8,7 @@ import ModalAluno from '../../components/Modals/ModalAluno.jsx';
 import EtiquetasUnidade from '../../components/EtiquetasUnidade.jsx';
 import { buscarUnidadesDoAluno, moverVinculoAlunos, mesmaUnidade, pendenciasCadastroAluno } from '../Alunos/utils.js';
 import AvisoCadastroIncompleto from '../../components/AvisoCadastroIncompleto.jsx';
+import { itemDisponivelNaUnidade } from '../CadastroGeral/unidadesDoItem.js';
 import SeletorCatalogo from './seletores/SeletorCatalogo.jsx';
 import SeletorConsultor from './seletores/SeletorConsultor.jsx';
 import { RodapeFixo } from './celular/camada.jsx';
@@ -118,9 +119,28 @@ const FormVenda = ({
         return isAtivo && matchUnidade;
     });
 
-    const planosAtivos = planos.filter(p => p.ativo !== false);
-    const produtosAtivos = produtos.filter(p => p.ativo !== false);
-    const servicosAtivos = servicos.filter(s => s.ativo !== false);
+    // Item com "Vende em" (catalogo.unidades_permitidas) só aparece na unidade da venda (decisão do dono, 11/12/2026)
+    const planosAtivos = planos.filter(p => p.ativo !== false && itemDisponivelNaUnidade(p, formData.unidade));
+    const produtosAtivos = produtos.filter(p => p.ativo !== false && itemDisponivelNaUnidade(p, formData.unidade));
+    const servicosAtivos = servicos.filter(s => s.ativo !== false && itemDisponivelNaUnidade(s, formData.unidade));
+
+    // Trocou a unidade (Admin/Mentor) e o item escolhido não vale lá: limpa o item para não lançar errado
+    useEffect(() => {
+        const todos = [...planos, ...produtos, ...servicos];
+        setItensForm(prev => {
+            let mudou = false;
+            const novo = prev.map(it => {
+                if (!it.nomeItem) return it;
+                const achado = todos.find(c => String(c.nome).toUpperCase() === String(it.nomeItem).toUpperCase());
+                if (achado && !itemDisponivelNaUnidade(achado, formData.unidade)) {
+                    mudou = true;
+                    return { ...it, nomeItem: '', valor: 'R$ 0,00', valorUnitario: 0, valorCalculado: 0 };
+                }
+                return it;
+            });
+            return mudou ? novo : prev;
+        });
+    }, [formData.unidade, planos, produtos, servicos]);
 
     const cpfConfere = Boolean(alunoEncontrado) && apenasDigitos(alunoEncontrado.cpf) === chaveBusca;
     // Decisão do dono: venda só com cadastro completo (telefone, e-mail, nascimento...)

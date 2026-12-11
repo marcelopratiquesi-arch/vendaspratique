@@ -9,6 +9,7 @@ import { loginDoDesligado } from './loginDoDesligado.js';
 import { mudarSituacao } from '../../components/acesso/acessoBanco.js';
 import TabCatalogo from './TabCatalogo.jsx';
 import ModalCatalogo from './ModalCatalogo.jsx';
+import { bancoTemUnidadesDoItem } from './unidadesDoItem.js';
 import TabSetores from './TabSetores.jsx';
 import ModalSetor from './ModalSetor.jsx';
 import TabUnidades from './TabUnidades.jsx';
@@ -381,7 +382,7 @@ const CadastroGeral = ({ usuarioLogado, usuarioVirtual, unidades = [], todasUnid
         <div className="space-y-4 animate-[fadeIn_0.3s_ease-out] max-w-[1400px] mx-auto relative pb-10">
             <ModalColaborador isOpen={modalColabAberto} onClose={() => setModalColabAberto(false)} onSave={handleSaveColaborador} isSubmitting={isSubmitting} dadosEdicao={colabEditando} listaSetores={listaSetores} unidades={unidades} temVisaoGlobal={temVisaoGlobal} />
             <JanelaDesligamento key={desligando?.id || 'nenhum'} acesso={acessoDoDesligado} podeTirarAcesso={['ADMIN', 'MENTOR'].includes(String(usuarioLogado?.roleReal || roleBaseApp).toUpperCase())} colaborador={desligando} salvando={isSubmitting} onConfirmar={confirmarDesligamento} onCancelar={() => setDesligando(null)} />
-            <ModalCatalogo isOpen={modalCatAberto} onClose={() => setModalCatAberto(false)} onSave={handleSaveCatalogo} isSubmitting={isSubmitting} dadosEdicao={catEditando} grupos={gruposCatalogo} />
+            <ModalCatalogo isOpen={modalCatAberto} onClose={() => setModalCatAberto(false)} onSave={handleSaveCatalogo} isSubmitting={isSubmitting} dadosEdicao={catEditando} grupos={gruposCatalogo} unidadesRede={todasUnidades || unidades || []} temUnidades={bancoTemUnidadesDoItem(catalogoCompleto)} />
             <ModalSetor isOpen={modalSetorAberto} onClose={() => setModalSetorAberto(false)} onSave={handleSaveSetor} isSubmitting={isSubmitting} dadosEdicao={setorEditando} />
 
             {/* Topo compacto (09/11/2026): título + abas pequenas; a aba Unidades veio de Configurações (só o Admin) */}

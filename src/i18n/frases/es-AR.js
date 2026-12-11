@@ -4776,4 +4776,9 @@ export default {
     "Nunca respondeu e ainda não entrou. Vai ver a pergunta quando entrar.": "Nunca respondió y todavía no ingresó. Verá la pregunta al ingresar.",
     "Sem telefone (obrigatório).": "Sin teléfono (obligatorio).",
     "Recebem a pergunta: Líder, Aspira, Mentor e Admin ativos (a Recepção não recebe). O sistema só guarda a data da resposta, não guarda se a janela abriu na tela.": "Reciben la pregunta: Líder, Aspira, Mentor y Admin activos (la Recepción no). El sistema solo guarda la fecha de la respuesta, no si la ventana se abrió en pantalla.",
+    "Vende em": "Se vende en",
+    "Só em algumas": "Solo en algunas",
+    "Só a Nova Venda esconde o item nas outras unidades. Vendas já lançadas, relatórios, metas e comissões não mudam.": "Solo Nueva Venta oculta el ítem en las otras sedes. Las ventas ya cargadas, los informes, las metas y las comisiones no cambian.",
+    "Marque pelo menos uma unidade, ou escolha \"Todas as unidades\".": "Marcá al menos una sede, o elegí \"Todas las sedes\".",
+    "Só em": "Solo en",
 };

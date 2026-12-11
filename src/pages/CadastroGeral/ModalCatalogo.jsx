@@ -5,17 +5,21 @@ import { lerNumeroBR } from '../AnaliseVendas/movimentoDiario.js';
 import { contaComoAutomatico, textoAutomatico } from './grupoCatalogo.js';
 import { infoContaComo } from '../AnaliseVendas/regrasGrupos.js';
 import { tx } from '../../i18n/traduzir.js';
+import { unidadesDoItem } from './unidadesDoItem.js';
 
 // Valor guardado (número) → campo com vírgula ("5,00")
 const valorEmTexto = (v) => (v === null || v === undefined || v === '' ? '' : Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const emReais = (v) => `R$ ${valorEmTexto(v)}`;
 
 // grupos = catalogo_grupos (null = tabela ainda não existe no banco: o campo Grupo não aparece)
-const ModalCatalogo = ({ isOpen, onClose, onSave, isSubmitting, dadosEdicao, grupos = [] }) => {
+// unidadesRede = lista de unidades (objetos com nome); temUnidades = o banco já tem o campo unidades_permitidas (SQL 2026-12-11-catalogo-por-unidade)
+const ModalCatalogo = ({ isOpen, onClose, onSave, isSubmitting, dadosEdicao, grupos = [], unidadesRede = [], temUnidades = false }) => {
     const [tipo, setTipo] = useState('plano');
     const [nome, setNome] = useState('');
     const [valor, setValor] = useState('');
     const [grupoId, setGrupoId] = useState(''); // '' = sem grupo (conta pelo nome)
+    const [soEmAlgumas, setSoEmAlgumas] = useState(false); // false = vende em todas as unidades
+    const [unidadesMarcadas, setUnidadesMarcadas] = useState([]);
 
     useEffect(() => {
         if (isOpen) {
@@ -24,11 +28,16 @@ const ModalCatalogo = ({ isOpen, onClose, onSave, isSubmitting, dadosEdicao, gru
                 setNome(dadosEdicao.nome || '');
                 setValor(valorEmTexto(dadosEdicao.valor));
                 setGrupoId(dadosEdicao.grupo_id === null || dadosEdicao.grupo_id === undefined ? '' : String(dadosEdicao.grupo_id));
+                const lista = unidadesDoItem(dadosEdicao);
+                setSoEmAlgumas(lista.length > 0);
+                setUnidadesMarcadas(lista);
             } else {
                 setTipo('plano');
                 setNome('');
                 setValor('');
                 setGrupoId('');
+                setSoEmAlgumas(false);
+                setUnidadesMarcadas([]);
             }
         }
     }, [isOpen, dadosEdicao]);
@@ -68,12 +77,17 @@ const ModalCatalogo = ({ isOpen, onClose, onSave, isSubmitting, dadosEdicao, gru
             return;
         }
 
+        if (temUnidades && soEmAlgumas && unidadesMarcadas.length === 0) {
+            return avisar(tx('Marque pelo menos uma unidade, ou escolha "Todas as unidades".'), 'erro');
+        }
+
         onSave({
             id: dadosEdicao?.id,
             tipo,
             nome: nome.trim().toUpperCase(),
             valor: valorNumerico,
             ...(temGrupos ? { grupo_id: grupoEscolhido ? grupoEscolhido.id : null } : {}),
+            ...(temUnidades ? { unidades_permitidas: soEmAlgumas ? unidadesMarcadas : null } : {}),
         });
     };
 
@@ -149,6 +163,35 @@ const ModalCatalogo = ({ isOpen, onClose, onSave, isSubmitting, dadosEdicao, gru
                             <p className="-mt-3 ml-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">
                                 {tx('Vai contar como:')}{' '}<span className="text-blue-700 dark:text-blue-400">{tx(contaComoAgora || '')}</span>
                             </p>
+                        )}
+
+                        {temUnidades && (
+                            <div>
+                                <label className={labelBase}>{tx('Vende em')}</label>
+                                <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 dark:bg-slate-800 dark:border-slate-800">
+                                    {[[false, 'Todas as unidades'], [true, 'Só em algumas']].map(([valorOpcao, rotuloOpcao]) => (
+                                        <button key={rotuloOpcao} type="button" onClick={() => setSoEmAlgumas(valorOpcao)}
+                                            className={`flex-1 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${soEmAlgumas === valorOpcao ? 'bg-white shadow-sm text-blue-600 border border-slate-200 dark:bg-slate-900 dark:text-blue-400 dark:border-slate-800' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white'}`}>
+                                            {tx(rotuloOpcao)}
+                                        </button>
+                                    ))}
+                                </div>
+                                {soEmAlgumas && (
+                                    <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                        {[...unidadesRede].sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR')).map(u => {
+                                            const nomeU = String(u.nome || '').trim().toUpperCase();
+                                            const marcado = unidadesMarcadas.includes(nomeU);
+                                            return (
+                                                <label key={u.id ?? nomeU} className={`flex items-center gap-2 px-3 py-2 rounded-xl border cursor-pointer text-[11px] font-black uppercase tracking-wide ${marcado ? 'bg-blue-50 border-blue-200 text-blue-700 dark:bg-blue-500/10 dark:border-blue-500/30 dark:text-blue-300' : 'bg-white border-slate-200 text-slate-600 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-300'}`}>
+                                                    <input type="checkbox" checked={marcado} onChange={() => setUnidadesMarcadas(prev => (prev.includes(nomeU) ? prev.filter(x => x !== nomeU) : [...prev, nomeU]))} className="accent-blue-600" />
+                                                    {u.nome}
+                                                </label>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                                <p className="text-[10px] font-semibold text-slate-400 mt-1.5 ml-1">{tx('Só a Nova Venda esconde o item nas outras unidades. Vendas já lançadas, relatórios, metas e comissões não mudam.')}</p>
+                            </div>
                         )}
 
                         <div>

@@ -5,6 +5,7 @@ import { formatMoney } from './utils.js';
 import { tx } from '../../i18n/traduzir.js';
 import { normalizeString } from '../AnaliseVendas/utils.js';
 import { grupoDoItem } from './grupoCatalogo.js';
+import { unidadesDoItem } from './unidadesDoItem.js';
 import { ORDEM_NORMAL, proximaOrdem, ordenarLinhas } from '../../components/ordenacao.js';
 import TituloOrdenavel from '../../components/TituloOrdenavel.jsx';
 import GruposCatalogo from './GruposCatalogo.jsx';
@@ -208,6 +209,7 @@ const TabCatalogo = ({ catalogoCompleto = [], onEdit, onToggleStatus, onOpenModa
                                                 <span>
                                                     <span className={`block text-[13px] font-black uppercase tracking-tight ${isAtivo ? 'text-slate-800 dark:text-white' : 'text-slate-500 line-through decoration-slate-300 dark:text-slate-400'}`}>{item.nome}</span>
                                                     {!isAtivo && <span className="block text-[10px] font-black text-rose-500 uppercase tracking-widest">{tx('DESCONTINUADO')}</span>}
+                                                    {unidadesDoItem(item).length > 0 && <span className="block text-[10px] font-black text-blue-600 uppercase tracking-widest dark:text-blue-400">{tx('Só em')}: {unidadesDoItem(item).join(', ')}</span>}
                                                 </span>
                                             </div>
                                         </td>
