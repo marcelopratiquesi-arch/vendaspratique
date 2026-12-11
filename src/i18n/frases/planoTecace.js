@@ -3,6 +3,8 @@
 // Nomes de planos, unidades e alunos não são traduzidos. Na Argentina: aluno = socio, unidade = sede.
 export default {
     'en-US': {
+        "nome do cadastro": "name on record",
+        "A planilha veio sem o nome: este é o nome que já está no cadastro (não muda).": "The spreadsheet came without the name: this is the name already on record (it does not change).",
         "não é plano": "not a plan",
         "Produto, diária, taxa ou convênio: fica guardado, mas não conta como plano nem deixa o aluno ativo.": "Product, day pass, fee or corporate partnership: it is kept, but it does not count as a plan and does not make the student active.",
         "{qtd} pagamentos mudaram de situação (estorno/cancelamento) e deixaram de contar.": "{qtd} payments changed status (refund/cancellation) and no longer count.",
@@ -58,6 +60,8 @@ export default {
         "Sem pagamento há mais de 35 dias": "No payment for more than 35 days",
     },
     'es-AR': {
+        "nome do cadastro": "nombre del registro",
+        "A planilha veio sem o nome: este é o nome que já está no cadastro (não muda).": "La planilla vino sin el nombre: este es el nombre que ya está en el registro (no cambia).",
         "não é plano": "no es plan",
         "Produto, diária, taxa ou convênio: fica guardado, mas não conta como plano nem deixa o aluno ativo.": "Producto, pase diario, tasa o convenio: queda guardado, pero no cuenta como plan ni deja al socio activo.",
         "{qtd} pagamentos mudaram de situação (estorno/cancelamento) e deixaram de contar.": "{qtd} pagos cambiaron de estado (reintegro/cancelación) y dejaron de contar.",

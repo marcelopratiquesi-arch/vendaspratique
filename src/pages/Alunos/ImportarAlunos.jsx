@@ -508,7 +508,11 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou, po
                                                                 <td className="p-3 pl-5">
                                                                     <span className={`px-2 py-1 rounded-md border font-black uppercase tracking-widest text-[10px] ${badge}`}>{rotulo}</span>
                                                                 </td>
-                                                                <td className="p-3 font-bold text-slate-800 uppercase dark:text-white max-md:sticky max-md:left-0 max-md:z-[5] max-md:bg-white max-md:dark:bg-slate-900 max-md:w-[130px] max-md:min-w-[130px] max-md:max-w-[130px] max-md:whitespace-normal max-md:break-words">{linha.nome}</td>
+                                                                <td className="p-3 font-bold text-slate-800 uppercase dark:text-white max-md:sticky max-md:left-0 max-md:z-[5] max-md:bg-white max-md:dark:bg-slate-900 max-md:w-[130px] max-md:min-w-[130px] max-md:max-w-[130px] max-md:whitespace-normal max-md:break-words">{linha.nome || (linha._antigo?.nome ? (
+                                                                    <span title={tx("A planilha veio sem o nome: este é o nome que já está no cadastro (não muda).")}>
+                                                                        {linha._antigo.nome}<span className="block text-[10px] font-bold normal-case text-slate-400">{tx("nome do cadastro")}</span>
+                                                                    </span>
+                                                                ) : <span className="text-slate-300 dark:text-slate-600">—</span>)}</td>
                                                                 <td className="p-3 font-mono font-bold text-slate-700 dark:text-slate-200">{linha.cpf_mascarado || '—'}</td>
                                                                 <td className="p-3">
                                                                     <div className="flex flex-col">
