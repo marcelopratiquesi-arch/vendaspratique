@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { FileText, X, Loader2, Save, ClipboardPaste, Info, AlertTriangle, ArrowRightLeft, Wrench, FileSpreadsheet, Receipt } from 'lucide-react';
 import { parseSmartPaste, mascaraCPF, separarUnidadePlanilha } from '../CadastroGeral/utilsAlunos.js';
 import JanelaCorrigirImportacao from './JanelaCorrigirImportacao.jsx';
-import { SITUACAO, SITUACOES_COM_CONFIRMACAO, SITUACOES_ERRO, SITUACOES_CORRIGIVEIS, linhaComDocumento, linhaSemCampo, linhaComCampo, auditarImportacao, aplicarImportacao, linhaVaiGravar, unidadesDaPlanilha, lembrarUnidades, statusEhAtivo, chaveUnidadePlanilha, normUni } from '../CadastroGeral/importacaoAlunos.js';
+import { SITUACAO, SITUACOES_COM_CONFIRMACAO, SITUACOES_ERRO, SITUACOES_CORRIGIVEIS, linhaComDocumento, linhaSemCampo, linhaComCampo, auditarImportacao, aplicarImportacao, linhaVaiGravar, unidadesDaPlanilha, lembrarUnidades, statusEhAtivo, chaveUnidadePlanilha, normUni, reconhecerDocumentosConferidos } from '../CadastroGeral/importacaoAlunos.js';
 import { avisar } from '../../components/avisar.js';
 import { documentoValido } from '../../components/documento.js';
 import { xlsxParaTexto } from '../FechamentoCaixa/tecace/lerXlsx.js';
@@ -134,6 +134,8 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou, po
             setFaturamento(null);
         }
         if (parsed.length === 0) return avisar(tx("Nenhuma linha reconhecida na planilha colada."), 'atencao');
+        // Documento que já foi conferido numa importação anterior (ex.: SSN): não pergunta de novo
+        parsed = await reconhecerDocumentosConferidos(parsed, documentoValido);
         const lista = unidadesDaPlanilha(parsed, nomesUnidadesSistema);
         setParsedBase(parsed);
         setMapaUnidades(lista);
@@ -547,6 +549,11 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou, po
                                                                         {linha.conflitoMsg && (
                                                                             <span className={`font-bold text-[10px] max-w-sm whitespace-normal leading-tight ${aprovado ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>{linha.conflitoMsg}</span>
                                                                         )}
+                                                                        {linha.tecace?.pagamentos?.length > 0 && !linhaVaiGravar(linha, camposNovos) && documentoValido(linha.cpf) && (
+                                                                            <span className="font-bold text-[10px] max-w-sm whitespace-normal leading-tight text-emerald-700 dark:text-emerald-400">
+                                                                                {tx("Os {qtd} pagamentos do Tecace serão guardados mesmo assim (a venda vai bater). O cadastro continua como está.", { qtd: linha.tecace.pagamentos.length })}
+                                                                            </span>
+                                                                        )}
                                                                         {s === SITUACAO.TRANSFERIR && linha.origem && (
                                                                             <span className="inline-flex items-center gap-1 text-blue-600 font-black text-[10px] uppercase tracking-widest dark:text-blue-400">
                                                                                 <ArrowRightLeft className="w-3 h-3" />{' '}{tx("Sai de")}{' '}{linha.origem}
@@ -571,7 +578,7 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou, po
                                                                             </button>
                                                                         )}
                                                                         {corrigivel && !podeCorrigir && <span className="text-[10px] font-bold text-slate-400">{tx("Peça ao Líder para corrigir.")}</span>}
-                                                                        {linha.corrigida && !corrigivel && <span className="text-[10px] font-black text-emerald-600 uppercase tracking-widest dark:text-emerald-400">{tx("Corrigido aqui")}</span>}
+                                                                        {linha.corrigida && !corrigivel && <span className="text-[10px] font-black text-emerald-600 uppercase tracking-widest dark:text-emerald-400">{linha.docJaConferido ? tx("Documento já conferido antes") : tx("Corrigido aqui")}</span>}
                                                                         {!linha.conflitoMsg && !(s === SITUACAO.TRANSFERIR && linha.origem) && !confirmavel && !corrigivel && !linha.corrigida && <span className="text-slate-300 dark:text-slate-600">—</span>}
                                                                     </div>
                                                                 </td>

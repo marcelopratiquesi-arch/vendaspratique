@@ -484,6 +484,43 @@ export const linhaComDocumento = (linha, chave, todas = []) => {
     return { ...linha, cpf: chave, cpf_mascarado: mascaraCPF(chave), status: repetido ? SITUACAO.DUPLICADO : 'NOVO', corrigida: true };
 };
 
+// Nome para comparar (sem acento, sem espaço a mais, maiúsculas)
+const nomeParaComparar = (n) => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
+
+/**
+ * Documento já conferido antes (11/12/2026, reclamação do dono: "confirmo o SSN e na próxima importação aparece de novo").
+ * A planilha do Tecace sempre traz o documento "errado" (ex.: SSN escrito como CPF). Se o aluno com a MESMA matrícula
+ * e o MESMO nome já está no nosso cadastro com um documento válido, usa esse documento sozinho (a pessoa já conferiu).
+ * Só lê o banco; nunca escolhe quando há dúvida (nome diferente ou mais de um aluno).
+ * `validar(doc)` = documentoValido (passado de fora para este arquivo não depender da tela).
+ */
+export const reconhecerDocumentosConferidos = async (parsed = [], validar = () => false) => {
+    const invalidas = parsed.filter(p => p.status === SITUACAO.CPF_INVALIDO && chaveMatricula(p.matricula) && p.nome);
+    if (invalidas.length === 0) return parsed;
+    const matriculas = [...new Set(invalidas.flatMap(p => variantesMatricula(p.matricula)))];
+    let achados = [];
+    try {
+        achados = (await emParalelo(fatiar(matriculas, 200), async (fatia) => {
+            const { data, error } = await supabase.from('alunos_unidades')
+                .select('matricula, alunos!inner(cpf, nome)')
+                .in('matricula', fatia);
+            if (error) throw error;
+            return data || [];
+        })).flat();
+    } catch (err) {
+        console.warn('Documento já conferido: não deu para consultar', err);
+        return parsed;
+    }
+    return parsed.map(p => {
+        if (!invalidas.includes(p)) return p;
+        const candidatos = achados.filter(a => chaveMatricula(a.matricula) === chaveMatricula(p.matricula)
+            && nomeParaComparar(a.alunos?.nome) === nomeParaComparar(p.nome) && validar(a.alunos?.cpf));
+        const docs = [...new Set(candidatos.map(a => a.alunos.cpf))];
+        if (docs.length !== 1) return p;
+        return { ...linhaComDocumento(p, docs[0], parsed), docJaConferido: true };
+    });
+};
+
 // Importar sem o telefone/e-mail que é de outra pessoa (o cadastro incompleto cobra depois)
 export const linhaSemCampo = (linha, campo) => ({ ...linha, [campo]: '', [`sem_${campo}`]: true, status: 'NOVO', corrigida: true });
 
