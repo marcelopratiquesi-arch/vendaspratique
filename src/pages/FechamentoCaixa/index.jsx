@@ -5,6 +5,7 @@ import { marcadosDe, todosMarcados, unicoMarcado } from '../../components/caixin
 import { usePeriodoPadrao } from '../../components/periodoPadrao.js';
 import { pedirMotivoExclusao, excluirVendaComMotivo, normalizeString } from '../HistoricoVendas/utils.js';
 import { useConferenciaTecace } from '../HistoricoVendas/tecace/useConferenciaTecace.js';
+import { ProvedorAcoesTecace } from '../HistoricoVendas/tecace/ContextoAcoesTecace.jsx';
 import { ehAlertaTecace, ehConfirmadaTecace } from '../HistoricoVendas/tecace/conferenciaTecace.js';
 import { conferirVendasComTecace, AVISO_SEM_SQL_TECACE } from './tecace/conferirComTecace.js';
 import JanelaMotivoTecace from './tecace/JanelaMotivoTecace.jsx';
@@ -178,6 +179,8 @@ const FechamentoCaixa = ({ vendas = [], setVendas, usuarioLogado, visitantes = [
         noPeriodo: NUNCA, chavePeriodo: '', ativo: subAba === 'conferencia', comSemVenda: false,
     });
     const etiquetasTecace = tecace.etiquetas;
+    // Botões do motivo (corrigir data, trocar item/aluno): permissão 204 e venda sem pagamento aprovado
+    const podeCorrigirTecace = (v) => podeFazer(usuarioLogado, '204') && !vendaEstaTravada(v);
     const [motivoTecace, setMotivoTecace] = useState(null); // { venda, info }: janela do motivo de uma venda com ⚠️
 
     const conferirComEtiqueta = async (lista, situacao, motivo) => {
@@ -546,6 +549,7 @@ const FechamentoCaixa = ({ vendas = [], setVendas, usuarioLogado, visitantes = [
             )}
 
             {abaMostrada === 'conferencia' && (
+                <ProvedorAcoesTecace catalogo={catalogoGeral} podeEditar={podeCorrigirTecace}>
                 <ConferenciaTab 
                     vendasParaConferencia={vendasParaConferencia} 
                     catalogoCompleto={catalogoGeral} // <- Aqui o Catálogo carrega no pop-up!
@@ -566,6 +570,7 @@ const FechamentoCaixa = ({ vendas = [], setVendas, usuarioLogado, visitantes = [
                     etiquetasTecace={etiquetasTecace}
                     onConferirConfirmadas={conferirAsConfirmadas}
                 />
+                </ProvedorAcoesTecace>
             )}
             {motivoTecace && (
                 <JanelaMotivoTecace

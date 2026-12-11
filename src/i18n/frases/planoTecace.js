@@ -62,6 +62,7 @@ export default {
         "Renovações": "Renewals",
         "Renovam em 30 dias": "Renew in 30 days",
         "Sem pagamento há mais de 35 dias": "No payment for more than 35 days",
+        "Agora confira no Histórico, botão \"Tecace\": cada venda que não bateu mostra o motivo e o botão para resolver.": "Now check the History, \"Tecace\" button: each sale that did not match shows the reason and a button to fix it.",
     },
     'es-AR': {
         "nome do cadastro": "nombre del registro",
@@ -123,5 +124,6 @@ export default {
         "Renovações": "Renovaciones",
         "Renovam em 30 dias": "Renuevan en 30 días",
         "Sem pagamento há mais de 35 dias": "Sin pago hace más de 35 días",
+        "Agora confira no Histórico, botão \"Tecace\": cada venda que não bateu mostra o motivo e o botão para resolver.": "Ahora revisá el Historial, botón \"Tecace\": cada venta que no coincidió muestra el motivo y el botón para resolverlo.",
     },
 };

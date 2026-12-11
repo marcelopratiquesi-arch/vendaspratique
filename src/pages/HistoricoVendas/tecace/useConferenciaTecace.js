@@ -6,10 +6,12 @@ import { ehFaltaTabela, formasDoCpf } from '../../Alunos/pagamentosTecace.js';
 import { buscarPlanosDosCpfs } from '../../Lancamentos/comprasDePlanoDoAluno.js';
 import { normalizeString } from '../utils.js';
 import { useVersaoLigacoesTecace } from '../../CadastroGeral/tecace/useLigacoesTecace.js';
+import { useMotivosTecace } from './useMotivosTecace.js';
+import { lerIgnorados } from './acoesTecace.js';
 import { conferirVendas, pagosSemVenda, itensPagosSemVenda, coberturaPorUnidade, faixaDeLeitura, diaDaVenda, tipoPagamentoPlano, diasEntre, DIAS_RENOVACAO } from './conferenciaTecace.js';
 
 const TABELA = 'alunos_pagamentos_tecace';
-const COLUNAS = 'cpf, nome, matricula, unidade, data, status, plano, parcela, parcelas, valor_pago, forma';
+const COLUNAS = 'id, cpf, nome, matricula, unidade, data, status, plano, parcela, parcelas, valor_pago, forma';
 const SEM_PAGAMENTOS = [];
 const doBanco = (r) => ({ ...r, valor: r.valor_pago == null ? 0 : Number(r.valor_pago) });
 const emLotes = (lista, n) => Array.from({ length: Math.ceil(lista.length / n) }, (_, i) => lista.slice(i * n, i * n + n));
@@ -94,19 +96,34 @@ export const useConferenciaTecace = ({ vendasPeriodo, todasVendas, mapCatalogo, 
     const carregando = Boolean(chaveLeitura) && leitura.chave !== chaveLeitura;
     const cobertura = useMemo(() => coberturaPorUnidade(pagamentos), [pagamentos]);
 
-    const etiquetas = useMemo(() => {
-        if (!pagamentos.length) return {};
-        return conferirVendas(vendasPeriodo.map(v => ({ ...v, tipoCatalogo: tipoDe(v) })), pagamentos, cobertura);
+    const vendasComTipo = useMemo(() => vendasPeriodo.map(v => ({ ...v, tipoCatalogo: tipoDe(v) })),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [pagamentos, vendasPeriodo, cobertura, mapCatalogo, versaoLig]);
+        [vendasPeriodo, mapCatalogo]);
+    const etiquetasBase = useMemo(() => {
+        if (!pagamentos.length) return {};
+        return conferirVendas(vendasComTipo, pagamentos, cobertura);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [pagamentos, vendasComTipo, cobertura, versaoLig]);
+    // Motivo de cada ⚠️ e aviso do vendedor (11/12/2026: nunca só "não achada")
+    const etiquetas = useMotivosTecace(ativo ? vendasComTipo : SEM_PAGAMENTOS, etiquetasBase);
+
+    // "Não é venda" (4-A): pagamentos tirados das listas para sempre
+    const [ignorados, setIgnorados] = useState({ versao: 0, ids: new Set() });
+    const recarregarIgnorados = () => setIgnorados(i => ({ ...i, versao: i.versao + 1 }));
+    useEffect(() => {
+        if (!ativo || !comSemVenda) return undefined;
+        let vivo = true;
+        lerIgnorados().then(ids => { if (vivo) setIgnorados(i => ({ ...i, ids })); });
+        return () => { vivo = false; };
+    }, [ativo, comSemVenda, ignorados.versao]);
 
     // Diária, reavaliação e produto pagos no Tecace sem venda (só com as vendas que a tela tem: unidades da pessoa, 90 dias)
     const itensSemVenda = useMemo(() => {
         if (!pagamentos.length || !comSemVenda) return [];
-        return itensPagosSemVenda(pagamentos.filter(p => noPeriodo(p.data)), todasVendas);
+        return itensPagosSemVenda(pagamentos.filter(p => noPeriodo(p.data) && !ignorados.ids.has(Number(p.id))), todasVendas);
         // noPeriodo muda junto com chavePeriodo
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [pagamentos, todasVendas, chavePeriodo, comSemVenda, versaoLig]);
+    }, [pagamentos, todasVendas, chavePeriodo, comSemVenda, versaoLig, ignorados.ids]);
 
     // Pagos sem venda: primeiro com as vendas que a tela já tem; os CPFs que sobram são conferidos na rede inteira
     const [semVenda, setSemVenda] = useState({ chave: '', lista: [], renovacoes: 0, inicioImportacao: {} });
@@ -150,9 +167,9 @@ export const useConferenciaTecace = ({ vendasPeriodo, todasVendas, mapCatalogo, 
 
     const resumo = useMemo(() => {
         const r = { CONFIRMADA: 0, MENSALIDADE: 0, NAO_ACHADA: 0, AGUARDANDO: 0 };
-        Object.values(etiquetas).forEach(e => { r[e.estado] += 1; });
+        Object.values(etiquetasBase).forEach(e => { r[e.estado] += 1; });
         return r;
-    }, [etiquetas]);
+    }, [etiquetasBase]);
 
     return {
         ativo: Boolean(ativo) && pagamentos.length > 0,
@@ -160,7 +177,8 @@ export const useConferenciaTecace = ({ vendasPeriodo, todasVendas, mapCatalogo, 
         erro: leitura.chave === chaveLeitura ? leitura.erro : '',
         etiquetas,
         resumo,
-        semVenda: semVenda.chave === chaveSemVenda ? semVenda.lista : null,
+        semVenda: semVenda.chave === chaveSemVenda ? semVenda.lista.filter(p => !ignorados.ids.has(Number(p.id))) : null,
+        recarregarIgnorados,
         renovacoes: semVenda.chave === chaveSemVenda ? semVenda.renovacoes : 0,
         inicioImportacao: semVenda.chave === chaveSemVenda ? semVenda.inicioImportacao : {},
         itensSemVenda,

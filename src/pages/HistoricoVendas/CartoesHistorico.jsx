@@ -129,7 +129,7 @@ const CartoesHistorico = ({
                             <span className="min-w-0 break-words">{row.produto}</span>
                         </div>
                         <EtiquetaPlanoRepetido anterior={repetidos[row.id]} />
-                        <EtiquetaTecace info={tecaceEtiquetas?.[row.id]} />
+                        <EtiquetaTecace info={tecaceEtiquetas?.[row.id]} venda={row} />
 
                         <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
                             <span className="inline-flex items-center gap-1.5 bg-slate-100 px-2 py-1 rounded-md text-[10px] font-bold text-slate-600 uppercase tracking-widest max-w-full break-words dark:bg-slate-800 dark:text-slate-300">

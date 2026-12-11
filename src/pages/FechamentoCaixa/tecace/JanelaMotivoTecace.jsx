@@ -10,7 +10,8 @@ import { MOTIVOS_TECACE, OUTRO_MOTIVO, motivoFinal } from './conferirComTecace.j
 const dataBR = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '');
 
 const JanelaMotivoTecace = ({ venda, info, onConfirmar, onFechar }) => {
-    const [escolhido, setEscolhido] = useState('');
+    // Motivo já encontrado (11/12/2026): pago em outro dia vem marcado
+    const [escolhido, setEscolhido] = useState(info?.motivo?.tipo === 'OUTRO_DIA' ? MOTIVOS_TECACE[0] : '');
     const [texto, setTexto] = useState('');
     const [salvando, setSalvando] = useState(false);
     const motivo = motivoFinal(escolhido, texto);
@@ -36,7 +37,7 @@ const JanelaMotivoTecace = ({ venda, info, onConfirmar, onFechar }) => {
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 dark:border-amber-500/30 dark:bg-amber-500/10">
                     <p className="text-xs font-black uppercase text-slate-800 dark:text-white">{venda?.nome_aluno || venda?.nome}</p>
                     <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300">{venda?.produto} · {dataBR(venda?.data)} · {venda?.vendedor}</p>
-                    <EtiquetaTecace info={info} />
+                    <EtiquetaTecace info={info} venda={venda} />
                 </div>
                 <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                     {tx('O Tecace não confirma esta venda. Para conferir, diga o motivo (fica registrado com o seu nome).')}

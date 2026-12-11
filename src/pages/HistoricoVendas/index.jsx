@@ -16,6 +16,7 @@ import { marcadosDe } from '../../components/caixinhas.js';
 import { tx } from '../../i18n/traduzir.js';
 import { podeFazer, podeVer } from '../../permissoes/catalogoPermissoes.js';
 import { useConferenciaTecace } from './tecace/useConferenciaTecace.js';
+import { ProvedorAcoesTecace } from './tecace/ContextoAcoesTecace.jsx';
 
 // 🔥 CORREÇÃO DE FUSO HORÁRIO BRASILEIRO
 const getLocalISODate = () => {
@@ -78,6 +79,8 @@ const AssinaturasPratique = ({ usuarioLogado, data = [], setData, colaboradores 
     const temVisaoGlobal = usuarioLogado?.role === 'ADMIN' || usuarioLogado?.role === 'MENTOR';
     // Coluna de gestão aparece se a pessoa pode editar (204), excluir (205) ou marcar duplicidade (206)
     const podeEditar = ['204', '205', '206'].some(c => podeFazer(usuarioLogado, c));
+    // As vendas da tela já são só das unidades da pessoa (o banco garante): basta a permissão de editar
+    const podeCorrigirTecace = useCallback(() => podeFazer(usuarioLogado, '204'), [usuarioLogado]);
     
     const unidadesOpcoes = useMemo(() => [...new Set(data.map(v => String(v.unidade || '').trim().toUpperCase()))].filter(Boolean), [data]);
     const unidadesMarcadas = useMemo(() => marcadosDe(unidadesOpcoes, unidadesOcultas), [unidadesOpcoes, unidadesOcultas]);
@@ -618,6 +621,8 @@ const AssinaturasPratique = ({ usuarioLogado, data = [], setData, colaboradores 
                 </div>
             )}
 
+            {/* Botões da conferência com o Tecace (corrigir data, trocar item/aluno): permissão 204, unidades da pessoa */}
+            <ProvedorAcoesTecace catalogo={catalogoGeral} podeEditar={podeCorrigirTecace}>
             <TabelaHistorico 
                 tecace={tecace}
                 data={data}
@@ -636,6 +641,7 @@ const AssinaturasPratique = ({ usuarioLogado, data = [], setData, colaboradores 
                 onLixeiraMudou={carregarLixeira}
                 descricaoPeriodo={descricaoPeriodo}
             />
+            </ProvedorAcoesTecace>
 
         </div>
     );

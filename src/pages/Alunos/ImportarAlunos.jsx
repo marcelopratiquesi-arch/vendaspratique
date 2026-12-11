@@ -252,6 +252,8 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou, po
                     est?.erro ? tx('Não deu para atualizar os estornos: {erro}', { erro: est.erro }) : '',
                     doNaoImportados.length ? tx('{qtd} pagamentos são de alunos que não foram importados: foram guardados mesmo assim, sem mudar o cadastro deles.', { qtd: doNaoImportados.length }) : '',
                     deFora ? tx('{qtd} pagamentos ficaram de fora (aluno não importado com documento inválido ou pago numa unidade que não é sua).', { qtd: deFora }) : '',
+                    // Regra "nunca só não achado" (11/12/2026): diz onde resolver o que não bateu
+                    tx('Agora confira no Histórico, botão "Tecace": cada venda que não bateu mostra o motivo e o botão para resolver.'),
                 ].filter(Boolean).join(' '), (deFora || est.faltaSql || est.erro) ? 'atencao' : 'sucesso');
                 }
             }

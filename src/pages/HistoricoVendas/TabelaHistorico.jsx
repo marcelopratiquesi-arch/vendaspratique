@@ -397,7 +397,7 @@ const TabelaHistorico = ({ tecace = null, data, setData, vendasFiltradas, temVis
                     </button>
                 )}
                 {vendoTecace && tecace && (
-                    <JanelaConferenciaTecace tecace={tecace} vendas={vendasFiltradas} onFechar={() => setVendoTecace(false)}
+                    <JanelaConferenciaTecace tecace={tecace} vendas={vendasFiltradas} todasVendas={data} nomeUsuario={usuarioLogado?.nome} onFechar={() => setVendoTecace(false)}
                         onAbrirAluno={onAbrirAluno ? (p) => { setVendoTecace(false); abrirFichaDoAluno(`tecace-${p.cpf}`, p.cpf); } : null} />
                 )}
                 {visaoMostrada === 'registros' && (
@@ -584,7 +584,7 @@ const TabelaHistorico = ({ tecace = null, data, setData, vendasFiltradas, temVis
                                                     </div>
                                                 )}
                                                 {!isEditing && <EtiquetaPlanoRepetido anterior={repetidos[row.id]} />}
-                                                {!isEditing && <EtiquetaTecace info={tecace?.etiquetas?.[row.id]} />}
+                                                {!isEditing && <EtiquetaTecace info={tecace?.etiquetas?.[row.id]} venda={row} />}
                                             </td>
 
                                             {/* COLUNA 4: VENDEDOR */}

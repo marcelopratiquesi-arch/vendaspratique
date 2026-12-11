@@ -22,10 +22,11 @@ const ROTULO_TIPO = { plano: 'Planos', produto: 'Produtos', servico: 'Serviços'
 const rotulo = "block text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400 mb-1";
 const campo = "w-full h-11 px-3 rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-800 outline-none focus:ring-2 focus:ring-blue-500 dark:bg-slate-800 dark:border-slate-700 dark:text-white";
 
-const JanelaEditarVendaFicha = ({ venda, catalogo = [], onFechar, onSalvou }) => {
+// inicial (11/12/2026, conferência com o Tecace): já abre com a correção sugerida { data, produto, cpf }
+const JanelaEditarVendaFicha = ({ venda, catalogo = [], onFechar, onSalvou, inicial = null, motivoInicial = '' }) => {
     const [dados, setDados] = useState(() => ({
-        data: String(venda.data || venda.created_at || '').slice(0, 10),
-        produto: norm(venda.produto),
+        data: inicial?.data || String(venda.data || venda.created_at || '').slice(0, 10),
+        produto: norm(inicial?.produto || venda.produto),
         vendedor: norm(venda.vendedor),
         quantidade: parseInt(venda.quantidade, 10) || 1,
         cpf: venda.cpf || '',
@@ -35,6 +36,26 @@ const JanelaEditarVendaFicha = ({ venda, catalogo = [], onFechar, onSalvou }) =>
     }));
     const [equipe, setEquipe] = useState(null);
     const [salvando, setSalvando] = useState(false);
+
+    // Aluno sugerido pela conferência com o Tecace (outro CPF com o mesmo nome): busca o cadastro dele
+    useEffect(() => {
+        const cpfNovo = String(inicial?.cpf || '').replace(/\D/g, '');
+        if (cpfNovo.length !== 11) return undefined;
+        let vivo = true;
+        setDados(d => ({ ...d, cpf: cpfNovo, alunoStatus: 'buscando' }));
+        const mascara = cpfNovo.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+        supabase.from('alunos').select('nome, matricula, cpf').or(`cpf.eq.${cpfNovo},cpf.eq."${mascara}"`).limit(2)
+            .then(({ data, error }) => {
+                if (!vivo) return;
+                if (error) return setDados(d => ({ ...d, alunoStatus: 'erro' }));
+                if (!data?.length) return setDados(d => ({ ...d, alunoStatus: 'nao_encontrado' }));
+                if (data.length > 1) return setDados(d => ({ ...d, alunoStatus: 'duplicado' }));
+                setDados(d => ({ ...d, alunoStatus: 'encontrado', nome_aluno: String(data[0].nome || '').toUpperCase(), matricula: data[0].matricula || '' }));
+            });
+        return () => { vivo = false; };
+        // só ao abrir
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     // Consultores da unidade da venda (a venda não muda de unidade)
     useEffect(() => {
@@ -116,6 +137,11 @@ const JanelaEditarVendaFicha = ({ venda, catalogo = [], onFechar, onSalvou }) =>
                 </button>
             </>}
         >
+            {motivoInicial && (
+                <p className="mb-4 flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] font-bold text-blue-800 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300">
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />{motivoInicial}
+                </p>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <label className={rotulo}>{tx("Data")}</label>

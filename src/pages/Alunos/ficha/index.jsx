@@ -19,6 +19,8 @@ import { chaveDocumento } from '../../../components/documento.js';
 import { usePagamentosTecaceDoAluno } from './usePagamentosTecaceDoAluno.js';
 import JanelaEditarVendaFicha from './JanelaEditarVendaFicha.jsx';
 import { useEtiquetasTecaceDaFicha } from './useEtiquetasTecaceDaFicha.js';
+import { useMotivosTecace } from '../../HistoricoVendas/tecace/useMotivosTecace.js';
+import { ProvedorAcoesTecace } from '../../HistoricoVendas/tecace/ContextoAcoesTecace.jsx';
 import { ehAlertaTecace, ehConfirmadaTecace } from '../../HistoricoVendas/tecace/conferenciaTecace.js';
 import { conferirVendasComTecace, AVISO_SEM_SQL_TECACE } from '../../FechamentoCaixa/tecace/conferirComTecace.js';
 import JanelaMotivoTecace from '../../FechamentoCaixa/tecace/JanelaMotivoTecace.jsx';
@@ -295,7 +297,9 @@ const FichaAluno = ({ aluno, onVoltar, rotuloVoltar = tx('Voltar para Lista'), o
         const vistas = new Set();
         return [...dadosFicha.planos, ...dadosFicha.produtos].filter(v => (vistas.has(v.id) ? false : vistas.add(v.id)));
     }, [dadosFicha.planos, dadosFicha.produtos]);
-    const etiquetasTecace = useEtiquetasTecaceDaFicha(vendasDaFicha, estadoTecace.pagamentos, catalogo);
+    const etiquetasBaseTecace = useEtiquetasTecaceDaFicha(vendasDaFicha, estadoTecace.pagamentos, catalogo);
+    // Motivo de cada ⚠️ e aviso do vendedor (11/12/2026): o mesmo do Histórico e do Fechamento
+    const etiquetasTecace = useMotivosTecace(vendasDaFicha, etiquetasBaseTecace);
     const tecaceDaFicha = useMemo(() => ({ ...estadoTecace, etiquetas: etiquetasTecace }), [estadoTecace, etiquetasTecace]);
 
     const gravarConferencia = async (venda, situacao, motivo) => {
@@ -327,6 +331,9 @@ const FichaAluno = ({ aluno, onVoltar, rotuloVoltar = tx('Voltar para Lista'), o
         onEditar: podeEditarVenda ? (v) => setVendaEditando(v) : undefined,
         onApagar: podeExcluirVenda ? apagarVenda : undefined,
     } : null;
+
+    // Botões do motivo do Tecace: quem pode editar a venda (204, unidade da pessoa, mês não pago)
+    const podeCorrigirTecace = (v) => Boolean(acoesVenda?.onEditar && acoesVenda.podeEditar(v) && !acoesVenda.travada(v));
 
     const excluirAvaliacao = async (id) => {
         // Pede o motivo e manda para a lixeira (Avaliação Física → Lixeira; Admin/Mentor restauram)
@@ -396,8 +403,10 @@ const FichaAluno = ({ aluno, onVoltar, rotuloVoltar = tx('Voltar para Lista'), o
                 ) : (
                     <>
                         {abaMostrada === 'dados' && <TabDados aluno={aluno} onEditar={onEditar} temVisaoGlobal={temVisaoGlobal} />}
+                        <ProvedorAcoesTecace catalogo={catalogo} podeEditar={podeCorrigirTecace} onMudou={() => setVersaoDados(v => v + 1)}>
                         {abaMostrada === 'planos' && <TabPlanos planos={dadosFicha.planos} temVisaoGlobal={temVisaoGlobal} tecace={tecaceDaFicha} acoes={acoesVenda} />}
                         {abaMostrada === 'produtos' && <TabProdutos produtos={dadosFicha.produtos} temVisaoGlobal={temVisaoGlobal} tecace={tecaceDaFicha} acoes={acoesVenda} />}
+                        </ProvedorAcoesTecace>
                         {abaMostrada === 'avaliacoes' && (
                             <TabAvaliacoes 
                                 avaliacoes={dadosFicha.avaliacoes}

@@ -10,7 +10,7 @@ import { tx } from '../../../i18n/traduzir.js';
 import EtiquetaTecaceUnica from '../../HistoricoVendas/tecace/EtiquetaTecace.jsx';
 
 // A MESMA etiqueta do Histórico e do Fechamento (regra única, decisão do dono 1-A, 10/12/2026)
-export const EtiquetaTecace = ({ venda, etiquetas }) => <EtiquetaTecaceUnica info={etiquetas?.[venda?.id]} />;
+export const EtiquetaTecace = ({ venda, etiquetas }) => <EtiquetaTecaceUnica info={etiquetas?.[venda?.id]} venda={venda} />;
 
 // acoes = { podeEditar(v), podeApagar(v), podeConferir(v), travada(v), onEditar(v), onApagar(v), onConferir(v) }
 
