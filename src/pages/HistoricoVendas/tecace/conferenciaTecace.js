@@ -279,6 +279,38 @@ export const itensPagosSemVenda = (pagamentosDoPeriodo = [], vendas = []) => {
     return lista.sort((a, b) => ((ordem[a.grupoItem] ?? 9) - (ordem[b.grupoItem] ?? 9)) || String(b.data).localeCompare(String(a.data)));
 };
 
+/**
+ * Aprende com as marcações "É troca ou renovação" (decisão do dono, 11/12/2026). Só acrescenta avisos amarelos:
+ *  · JA_MARCADO: o mesmo aluno já teve outro pagamento marcado como troca/renovação;
+ *  · PARECIDO_MARCADAS: matrícula igual ou menor que a maior já marcada na unidade (precisa de 3 marcações na unidade).
+ * marcadas = [{ id, cpfChave, matricula, unidade, data }].
+ */
+export const MIN_MARCACOES_APRENDER = 3;
+export const aplicarAprendizado = (lista = [], marcadas = []) => {
+    if (!marcadas.length) return lista;
+    const limite = new Map();
+    const contagem = new Map();
+    const porCpf = new Map();
+    marcadas.forEach(m => {
+        const u = normalizar(m.unidade);
+        contagem.set(u, (contagem.get(u) || 0) + 1);
+        if (m.matricula) limite.set(u, Math.max(limite.get(u) || 0, m.matricula));
+        if (m.cpfChave && (!porCpf.has(m.cpfChave) || m.data > porCpf.get(m.cpfChave).data)) porCpf.set(m.cpfChave, m);
+    });
+    return lista.map(p => {
+        if (p.tipoAluno === 'RENOVACAO') return p;
+        const sinais = [...(p.sinaisTroca || [])];
+        let marcadaEm = null;
+        const antes = porCpf.get(p.cpfChave);
+        if (antes && antes.id !== p.id) { sinais.push('JA_MARCADO'); marcadaEm = antes.data; }
+        const u = normalizar(p.unidade);
+        const mat = Number(String(p.matricula || '').replace(/\D/g, ''));
+        if (mat && (contagem.get(u) || 0) >= MIN_MARCACOES_APRENDER && mat <= (limite.get(u) || 0) && !sinais.includes('MATRICULA_ANTIGA')) sinais.push('PARECIDO_MARCADAS');
+        if (sinais.length === (p.sinaisTroca || []).length) return p;
+        return { ...p, sinaisTroca: sinais, podeSerTroca: true, marcadaEm };
+    });
+};
+
 // Faixa de datas para ler do banco: do primeiro ao último dia das vendas, com a folga da janela
 export const faixaDeLeitura = (dias = []) => {
     const validos = dias.filter(Boolean).sort();

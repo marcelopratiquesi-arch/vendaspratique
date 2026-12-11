@@ -1,5 +1,5 @@
 // Teste do Histórico × Tecace (10/12/2026). Só dados inventados.
-import { conferirVendas, pagosSemVenda, coberturaPorUnidade, tipoPagamentoPlano, faixaDeLeitura, ehAlertaTecace, ehConfirmadaTecace } from '../src/pages/HistoricoVendas/tecace/conferenciaTecace.js';
+import { conferirVendas, pagosSemVenda, coberturaPorUnidade, tipoPagamentoPlano, faixaDeLeitura, ehAlertaTecace, ehConfirmadaTecace, aplicarAprendizado } from '../src/pages/HistoricoVendas/tecace/conferenciaTecace.js';
 
 let falhas = 0;
 const igual = (nome, obtido, esperado) => {
@@ -117,6 +117,14 @@ igual('matrícula bem menor que a típica da unidade avisa', rA.sinaisTroca.incl
 igual('matrícula normal não avisa', pagosSemVenda(refMat, [], { historico: new Map(), cadastro: new Map(refMat.map(x => [x.cpf, '2026-12-01'])) }).every(x => !x.podeSerTroca), true);
 igual('poucos contratos na unidade: não compara matrícula', pagosSemVenda([antigo], [], { historico: new Map(), cadastro: new Map([[E, '2024-07-09']]) })[0].sinaisTroca.includes('MATRICULA_ANTIGA'), false);
 igual('venda de plano anterior no sistema avisa', pagosSemVenda([pg(E, '2026-12-08', 'PLUS SLIM', 1)], [venda(77, E, '2026-08-10', 'MENSALIDADE FIT')], { historico: new Map(), cadastro: new Map([[E, '2025-01-10']]) })[0].sinaisTroca.includes('VENDA_ANTERIOR'), true);
+// Aprender com as marcações "É troca ou renovação"
+const base = { ...pg(E, '2026-12-08', 'PLUS SLIM', 1), cpfChave: E, matricula: '300000', id: 500, tipoAluno: 'NOVO', sinaisTroca: [], podeSerTroca: false };
+const m = (id, cpf, mat) => ({ id, cpfChave: cpf, matricula: mat, unidade: U, data: '2026-11-20' });
+igual('sem marcações nada muda', aplicarAprendizado([base], [])[0].podeSerTroca, false);
+igual('mesmo aluno já marcado antes avisa', aplicarAprendizado([base], [m(1, E, 100)])[0].sinaisTroca.includes('JA_MARCADO'), true);
+igual('com 3 marcações, matrícula igual ou menor que a maior marcada avisa', aplicarAprendizado([base], [m(1, 'x1', 120000), m(2, 'x2', 310000), m(3, 'x3', 150000)])[0].sinaisTroca.includes('PARECIDO_MARCADAS'), true);
+igual('com só 2 marcações não aprende a matrícula', aplicarAprendizado([base], [m(1, 'x1', 310000), m(2, 'x2', 150000)])[0].podeSerTroca, false);
+igual('matrícula maior que todas as marcadas não avisa', aplicarAprendizado([base], [m(1, 'x1', 120000), m(2, 'x2', 200000), m(3, 'x3', 150000)])[0].podeSerTroca, false);
 igual('faixa de leitura com folga', faixaDeLeitura(['2026-12-10', '2026-12-01']), { de: '2026-11-30', ate: '2026-12-11' });
 
 console.log(falhas ? `\n❌ ${falhas} falha(s)` : '\n✅ Tudo certo');

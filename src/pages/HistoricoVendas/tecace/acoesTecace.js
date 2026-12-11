@@ -151,6 +151,25 @@ export const lerIgnorados = async () => {
     return ids;
 };
 
+export const MOTIVO_TROCA_MANUAL = 'Troca de plano ou renovação (marcado à mão)';
+
+/** Pagamentos que alguém marcou "É troca ou renovação" (para o sistema aprender): [{ id, cpfChave, matricula, unidade, data }] */
+export const lerTrocasMarcadas = async () => {
+    const ids = [];
+    for (let de = 0; ; de += 1000) {
+        const { data, error } = await supabase.from(TABELA_IGNORADOS).select('pagamento_id').eq('motivo', MOTIVO_TROCA_MANUAL).range(de, de + 999);
+        if (error) return [];
+        ids.push(...(data || []).map(r => r.pagamento_id));
+        if (!data || data.length < 1000) break;
+    }
+    const lista = [];
+    for (let i = 0; i < ids.length; i += 200) {
+        const { data } = await supabase.from('alunos_pagamentos_tecace').select('id, cpf, matricula, unidade, data').in('id', ids.slice(i, i + 200));
+        (data || []).forEach(p => lista.push({ id: p.id, cpfChave: chaveDocumento(p.cpf), matricula: Number(String(p.matricula || '').replace(/\D/g, '')) || 0, unidade: norm(p.unidade), data: p.data }));
+    }
+    return lista;
+};
+
 export const marcarNaoEVenda = async (pagamento, motivo, nome) => {
     const { error } = await supabase.from(TABELA_IGNORADOS).insert([{
         pagamento_id: pagamento.id, unidade: norm(pagamento.unidade), motivo: String(motivo || '').trim(), marcado_por: nome || null,

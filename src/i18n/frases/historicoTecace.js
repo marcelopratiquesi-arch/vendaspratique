@@ -141,6 +141,8 @@ export default {
         "matrícula antiga (bem menor que a dos alunos novos da unidade)": "old enrollment number (much lower than the unit's new students)",
         "já tem venda de plano no sistema em {dia}": "a plan sale already exists in the system on {dia}",
         "nenhum pagamento antigo guardado e cadastro sem data do Tecace": "no old payment saved and registration without Tecace date",
+        "este aluno já foi marcado como troca ou renovação em {dia}": "this student was already marked as a plan change or renewal on {dia}",
+        "matrícula parecida com as que vocês já marcaram como troca nesta unidade": "enrollment number similar to ones you already marked as a change in this unit",
     },
     'es-AR': {
         'Etiqueta "Tecace: confirmada / não achada" nas vendas de plano e a janela "Pago no Tecace sem venda" (só avisa). A Recepção não vê: a lista de pagos sem venda não pode virar venda lançada no nome errado.': 'Etiqueta "Tecace: confirmada / no encontrada" en las ventas de plan y la ventana "Pagado en Tecace sin venta" (solo avisa). Recepción no la ve: la lista de pagos sin venta no puede convertirse en ventas cargadas a nombre equivocado.',
@@ -282,5 +284,7 @@ export default {
         "matrícula antiga (bem menor que a dos alunos novos da unidade)": "matrícula antigua (mucho menor que la de los socios nuevos de la sede)",
         "já tem venda de plano no sistema em {dia}": "ya hay una venta de plan en el sistema el {dia}",
         "nenhum pagamento antigo guardado e cadastro sem data do Tecace": "ningún pago antiguo guardado y registro sin fecha de Tecace",
+        "este aluno já foi marcado como troca ou renovação em {dia}": "este socio ya fue marcado como cambio de plan o renovación el {dia}",
+        "matrícula parecida com as que vocês já marcaram como troca nesta unidade": "matrícula parecida a las que ya marcaron como cambio en esta sede",
     },
 };

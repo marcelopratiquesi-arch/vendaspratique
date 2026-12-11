@@ -14,9 +14,7 @@ import EtiquetaTecace from './EtiquetaTecace.jsx';
 import { textoDoMotivo } from './textosMotivoTecace.js';
 import LancarVendaTecace from './LancarVendaTecace.jsx';
 import { useAcoesTecace } from './contextoTecace.js';
-import { marcarNaoEVenda } from './acoesTecace.js';
-
-export const MOTIVO_TROCA_MANUAL = 'Troca de plano ou renovação (marcado à mão)';
+import { marcarNaoEVenda, MOTIVO_TROCA_MANUAL } from './acoesTecace.js';
 
 const somarDiasIso = (iso, n) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 
@@ -318,6 +316,8 @@ const JanelaConferenciaTecace = ({ tecace, vendas = [], todasVendas = [], nomeUs
                                                                     {tx('Pode ser troca de plano ou renovação. Confira no Tecace antes de lançar:')}
                                                                     {(p.sinaisTroca || []).includes('MATRICULA_ANTIGA') && <span className="block">· {tx('matrícula antiga (bem menor que a dos alunos novos da unidade)')}</span>}
                                                                     {(p.sinaisTroca || []).includes('VENDA_ANTERIOR') && <span className="block">· {tx('já tem venda de plano no sistema em {dia}', { dia: dataBR(p.vendaAnteriorDia) })}</span>}
+                                                                    {(p.sinaisTroca || []).includes('JA_MARCADO') && <span className="block">· {tx('este aluno já foi marcado como troca ou renovação em {dia}', { dia: dataBR(p.marcadaEm) })}</span>}
+                                                                    {(p.sinaisTroca || []).includes('PARECIDO_MARCADAS') && <span className="block">· {tx('matrícula parecida com as que vocês já marcaram como troca nesta unidade')}</span>}
                                                                     {(p.sinaisTroca || []).includes('SEM_HISTORICO') && <span className="block">· {tx('nenhum pagamento antigo guardado e cadastro sem data do Tecace')}</span>}
                                                                 </span>
                                                             </p>

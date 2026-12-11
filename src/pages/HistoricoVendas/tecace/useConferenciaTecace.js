@@ -7,8 +7,8 @@ import { buscarPlanosDosCpfs } from '../../Lancamentos/comprasDePlanoDoAluno.js'
 import { normalizeString } from '../utils.js';
 import { useVersaoLigacoesTecace } from '../../CadastroGeral/tecace/useLigacoesTecace.js';
 import { useMotivosTecace } from './useMotivosTecace.js';
-import { lerIgnorados } from './acoesTecace.js';
-import { conferirVendas, pagosSemVenda, itensPagosSemVenda, coberturaPorUnidade, faixaDeLeitura, diaDaVenda, tipoPagamentoPlano, diasEntre, DIAS_RENOVACAO } from './conferenciaTecace.js';
+import { lerIgnorados, lerTrocasMarcadas } from './acoesTecace.js';
+import { conferirVendas, pagosSemVenda, itensPagosSemVenda, coberturaPorUnidade, aplicarAprendizado, faixaDeLeitura, diaDaVenda, tipoPagamentoPlano, diasEntre, DIAS_RENOVACAO } from './conferenciaTecace.js';
 
 const TABELA = 'alunos_pagamentos_tecace';
 const COLUNAS = 'id, cpf, nome, matricula, unidade, data, status, plano, parcela, parcelas, valor_pago, forma';
@@ -153,6 +153,15 @@ export const useConferenciaTecace = ({ vendasPeriodo, todasVendas, mapCatalogo, 
         return () => { vivo = false; };
     }, [ativo, comSemVenda, ignorados.versao]);
 
+    // O que já foi marcado "É troca ou renovação": o sistema aprende com isso (só avisos)
+    const [marcadas, setMarcadas] = useState([]);
+    useEffect(() => {
+        if (!ativo || !comSemVenda) return undefined;
+        let vivo = true;
+        lerTrocasMarcadas().then(l => { if (vivo) setMarcadas(l); }).catch(() => {});
+        return () => { vivo = false; };
+    }, [ativo, comSemVenda, ignorados.versao]);
+
     // Diária, reavaliação e produto pagos no Tecace sem venda (só com as vendas que a tela tem: unidades da pessoa, 90 dias)
     const itensSemVenda = useMemo(() => {
         if (!pagamentos.length || !comSemVenda) return [];
@@ -215,7 +224,7 @@ export const useConferenciaTecace = ({ vendasPeriodo, todasVendas, mapCatalogo, 
         etiquetas,
         resumo,
         // Recalculando (venda nova, etc.): mostra a lista anterior até a nova chegar (null só na primeira vez)
-        semVenda: semVenda.chave && semVenda.chave.split('|')[0] === unidades.join(',') ? semVenda.lista.filter(p => !ignorados.ids.has(Number(p.id))) : null,
+        semVenda: semVenda.chave && semVenda.chave.split('|')[0] === unidades.join(',') ? aplicarAprendizado(semVenda.lista.filter(p => !ignorados.ids.has(Number(p.id))), marcadas) : null,
         recarregarIgnorados,
         atualizar,
         renovacoes: semVenda.chave ? semVenda.trocas.filter(p => !ignorados.ids.has(Number(p.id))).length : 0,
