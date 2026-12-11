@@ -15,7 +15,7 @@ const formatMoney = (val) => {
 
 // tecace = pagamentos do Tecace do aluno (lidos uma vez na ficha); acoes = Editar/Apagar (10/12/2026)
 const TabPlanos = ({ planos, temVisaoGlobal, tecace: estadoTecace, acoes }) => {
-    // Plano no Tecace (10/12/2026): em cima das compras do sistema, só os planos (Ver tudo mostra os produtos também)
+    // Plano no Tecace (10/12/2026): em cima das compras do sistema, (mostra tudo: a parte da aba em cima, o resto embaixo; 11/12/2026)
     const tecace = <QuadroPlanoTecace estado={estadoTecace} aba="planos" />;
     const etiquetasTecace = estadoTecace?.etiquetas; // regra única (Histórico, Fechamento e ficha)
     const comAcoes = temAlgumaAcao(acoes);
