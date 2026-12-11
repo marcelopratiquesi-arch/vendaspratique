@@ -4,6 +4,7 @@ import { parseSmartPaste, mascaraCPF, separarUnidadePlanilha } from '../Cadastro
 import JanelaCorrigirImportacao from './JanelaCorrigirImportacao.jsx';
 import { SITUACAO, SITUACOES_COM_CONFIRMACAO, SITUACOES_ERRO, SITUACOES_CORRIGIVEIS, linhaComDocumento, linhaSemCampo, linhaComCampo, auditarImportacao, aplicarImportacao, linhaVaiGravar, unidadesDaPlanilha, lembrarUnidades, statusEhAtivo, chaveUnidadePlanilha, normUni } from '../CadastroGeral/importacaoAlunos.js';
 import { avisar } from '../../components/avisar.js';
+import { documentoValido } from '../../components/documento.js';
 import { xlsxParaTexto } from '../FechamentoCaixa/tecace/lerXlsx.js';
 import { ehPlanilhaFaturamento, lerFaturamento, alunosDoFaturamento, linhaPagamentoParaGravar, nomePlanoResumo, mesCurto, GRUPOS_TECACE, DIAS_ATIVO_PAGAMENTO } from './faturamentoTecace.js';
 import { gravarPagamentosTecace, atualizarStatusTecace } from './pagamentosTecace.js';
@@ -221,9 +222,21 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou, po
                     const permitida = destino && unidadesPermitidas.find(u => normUni(u) === normUni(destino));
                     return permitida ? String(permitida).toUpperCase().trim() : padrao;
                 };
-                const linhasPagamento = previewData.filter(entram)
+                const doImportados = previewData.filter(entram)
                     .flatMap(p => p.tecace.pagamentos.map(pg => linhaPagamentoParaGravar(pg, p.cpf, unidadeDoPagamento(pg, p.destino))));
-                const deFora = previewData.filter(p => p.tecace && !entram(p)).reduce((n, p) => n + p.tecace.pagamentos.length, 0);
+                // Aluno NÃO importado (de outra unidade, transferência não confirmada, erro): o cadastro dele não muda,
+                // mas o pagamento é guardado na unidade onde foi pago (decisão do dono, letra A, 10/12/2026). Assim a
+                // venda lançada nessa unidade bate com o Tecace. Só com documento válido e numa unidade da pessoa.
+                const doNaoImportados = [];
+                let deFora = 0;
+                previewData.filter(p => p.tecace && !entram(p)).forEach(p => {
+                    p.tecace.pagamentos.forEach(pg => {
+                        const unidade = documentoValido(p.cpf) ? unidadeDoPagamento(pg, null) : null;
+                        if (unidade) doNaoImportados.push(linhaPagamentoParaGravar(pg, p.cpf, unidade));
+                        else deFora += 1;
+                    });
+                });
+                const linhasPagamento = [...doImportados, ...doNaoImportados];
                 const r = await gravarPagamentosTecace(linhasPagamento);
                 if (r.faltaSql) avisar(tx('O cadastro foi atualizado, mas o plano do Tecace NÃO foi guardado: falta rodar o SQL 2026-12-10-plano-tecace no banco.'), 'atencao');
                 else if (r.erro) avisar(tx('O cadastro foi atualizado, mas os pagamentos do Tecace não foram guardados: {erro}', { erro: r.erro }), 'erro');
@@ -235,7 +248,8 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou, po
                     est?.trocados ? tx('{qtd} pagamentos mudaram de situação (estorno/cancelamento) e deixaram de contar.', { qtd: est.trocados }) : '',
                     est?.faltaSql && est.comMudanca ? tx('A planilha tem {qtd} pagamentos estornados/cancelados: para eles deixarem de contar, falta rodar o passo 2 do SQL 2026-12-10-plano-tecace.', { qtd: est.comMudanca }) : '',
                     est?.erro ? tx('Não deu para atualizar os estornos: {erro}', { erro: est.erro }) : '',
-                    deFora ? tx('{qtd} pagamentos ficaram de fora porque o aluno não foi importado (outra unidade, transferência não confirmada ou erro).', { qtd: deFora }) : '',
+                    doNaoImportados.length ? tx('{qtd} pagamentos são de alunos que não foram importados: foram guardados mesmo assim, sem mudar o cadastro deles.', { qtd: doNaoImportados.length }) : '',
+                    deFora ? tx('{qtd} pagamentos ficaram de fora (aluno não importado com documento inválido ou pago numa unidade que não é sua).', { qtd: deFora }) : '',
                 ].filter(Boolean).join(' '), (deFora || est.faltaSql || est.erro) ? 'atencao' : 'sucesso');
                 }
             }
