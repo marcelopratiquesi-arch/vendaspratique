@@ -13,7 +13,7 @@
 // Respeita a unidade escolhida no topo. Só leitura. Regras em pendencias.js.
 // ==========================================
 import React, { useState } from 'react';
-import { AlertTriangle, CheckCircle2, MessageCircle, RefreshCw, Send, Loader2, ClipboardCheck, BarChart3, Target, HelpCircle, Users, Building2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, MessageCircle, RefreshCw, Send, Loader2, ClipboardCheck, BarChart3, Target, HelpCircle, Users, Building2, FileDown } from 'lucide-react';
 import { FiltroMultiplo } from '../HistoricoVendas/FiltrosCompactos.jsx';
 import { marcadosDe } from '../../components/caixinhas.js';
 import { CartaoCelular } from '../../components/celular/Cartao.jsx';
@@ -24,7 +24,7 @@ import { abrirNoWhatsApp } from '../../components/whatsapp.js';
 import { avisar } from '../../components/avisar.js';
 import { lideresDaUnidade } from '../FechamentoCaixa/cobrancaAuditoria.js';
 import { normalizeString } from '../AnaliseVendas/utils.js';
-import { mensagemPendenciasGrupo, mensagemPendenciasUnidade, DIA_PRAZO_METAS, TIPOS_PENDENCIA } from './pendencias.js';
+import { mensagemPendenciasGrupo, mensagemPendenciasUnidade, DIA_PRAZO_METAS, TIPOS_PENDENCIA, textoImportacao } from './pendencias.js';
 
 const ddmm = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const dinheiro = (v) => new Intl.NumberFormat(localeAtual(), { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
@@ -40,10 +40,11 @@ const FILTROS = [
     { id: 'conferencia', rotulo: 'Conferência', tem: TIPOS_PENDENCIA.conferencia },
     { id: 'movimento', rotulo: 'Movimentação', tem: TIPOS_PENDENCIA.movimento },
     { id: 'metas', rotulo: 'Metas', tem: TIPOS_PENDENCIA.metas },
+    { id: 'importacao', rotulo: 'Importação', tem: TIPOS_PENDENCIA.importacao },
     { id: 'relatorio', rotulo: 'Relatório', tem: TIPOS_PENDENCIA.relatorio },
 ];
 
-const TEXTO_PRAZOS = 'Movimentação: de segunda a sábado (feriado também), a partir das 7h; domingo não tem. Aqui aparece só o dia atual (os dias antigos ficam na tabela Movimentação por dia). Conferência: toda sexta-feira; o mês anterior é cobrado até o dia 15 (pagamento da comissão). Metas: até o dia 03 de cada mês. Relatório da recepção: manhã das 13h30 às 15h, noite das 21h30 às 23h, sábado, domingo e feriado das 12h às 13h. O relatório de ontem aparece o dia todo se ontem foi dia de semana; se foi sábado, domingo ou feriado, só até as 9h.';
+const TEXTO_PRAZOS = 'Movimentação: de segunda a sábado (feriado também), a partir das 7h; domingo não tem. Aqui aparece só o dia atual (os dias antigos ficam na tabela Movimentação por dia). Conferência: toda sexta-feira; o mês anterior é cobrado até o dia 15 (pagamento da comissão). Metas: até o dia 03 de cada mês. Importação do Faturamento (Tecace): de segunda a sexta, a partir das 7h, a planilha tem que estar importada até ontem (na segunda, até a sexta). Relatório da recepção: manhã das 13h30 às 15h, noite das 21h30 às 23h, sábado, domingo e feriado das 12h às 13h. O relatório de ontem aparece o dia todo se ontem foi dia de semana; se foi sábado, domingo ou feriado, só até as 9h.';
 
 // Cor e texto de cada situação do relatório (ontem e hoje)
 const SITUACAO_RELATORIO = {
@@ -151,7 +152,7 @@ const PaginaPendencias = ({ pendencias, colaboradores = [], unidadeGlobal = 'TOD
     const cor = (atrasado) => (atrasado ? 'text-rose-700 dark:text-rose-300' : 'text-amber-700 dark:text-amber-300');
     // Com um filtro escolhido, a tabela mostra só a coluna daquele tipo
     const mostra = (col) => filtro === 'todas' || filtro === col;
-    const qtdColunas = 3 + ['conferencia', 'movimento', 'metas', 'relatorio'].filter(mostra).length;
+    const qtdColunas = 3 + ['conferencia', 'movimento', 'metas', 'importacao', 'relatorio'].filter(mostra).length;
 
     const celulaConferencia = (u) => {
         const c = u.conferencia;
@@ -186,6 +187,14 @@ const PaginaPendencias = ({ pendencias, colaboradores = [], unidadeGlobal = 'TOD
             {u.metas.mensal && <span className={`text-[11px] font-bold ${cor(u.metas.atrasado)}`}>{tx('Mensal')}: {u.metas.mensal.naoPreenchida ? tx('não preenchida') : tx('falta {campos}', { campos: juntarCampos(u.metas.mensal.falta) })}</span>}
         </div>
     ) : <Ok />
+    );
+    const celulaImportacao = (u) => (
+        u.importacao ? (
+            <div className="flex flex-col">
+                <span className="text-[11px] font-black text-rose-700 dark:text-rose-300">{u.importacao.nunca ? tx('nunca importou') : tx('só até {data}', { data: ddmm(u.importacao.ate) })}</span>
+                <span className="text-[10px] font-bold text-slate-400">{tx('precisa até {data}', { data: ddmm(u.importacao.exigido) })}</span>
+            </div>
+        ) : <Ok />
     );
     const celulaRelatorio = (u) => (
         u.relatorioDias?.length ? <RelatorioCompacto lista={u.relatorioDias} /> : <Ok />
@@ -236,6 +245,7 @@ const PaginaPendencias = ({ pendencias, colaboradores = [], unidadeGlobal = 'TOD
                         {u.metas && <p className="text-[10px] font-bold text-slate-400">{u.metas.atrasado ? tx('prazo dia {dia} vencido', { dia: String(DIA_PRAZO_METAS).padStart(2, '0') }) : tx('prazo até dia {dia}', { dia: String(DIA_PRAZO_METAS).padStart(2, '0') })}</p>}
                     </>
                 ))}
+                {mostra('importacao') && blocoCartao(FileDown, 'Importação do Faturamento', celulaImportacao(u))}
                 {mostra('relatorio') && blocoCartao(Send, 'Relatório (ontem e hoje)', u.relatorioDias?.length ? <RelatorioCompacto lista={u.relatorioDias} comDetalhe /> : <Ok />)}
                 {blocoCartao(Users, 'Líder', celulaLideres(lideres))}
                 {!ok && <div className="mt-2 flex flex-col gap-2">{botoesCobrar(u, lideres, true)}</div>}
@@ -318,13 +328,14 @@ const PaginaPendencias = ({ pendencias, colaboradores = [], unidadeGlobal = 'TOD
 
             <div className="hidden md:block bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden dark:bg-slate-900 dark:border-slate-800">
                 <div className="overflow-x-auto custom-scrollbar">
-                    <table className={`w-full text-left border-collapse ${filtro === 'todas' ? 'min-w-[1040px]' : 'min-w-[640px]'}`}>
+                    <table className={`w-full text-left border-collapse ${filtro === 'todas' ? 'min-w-[1200px]' : 'min-w-[640px]'}`}>
                         <thead className="bg-slate-50 dark:bg-slate-800/60">
                             <tr>
                                 <th className={th}>{tx('Unidade')}</th>
                                 {mostra('conferencia') && <th className={th}><span className="inline-flex items-center gap-1"><ClipboardCheck className="w-3.5 h-3.5" />{tx('Conferência')}</span></th>}
                                 {mostra('movimento') && <th className={th}><span className="inline-flex items-center gap-1"><BarChart3 className="w-3.5 h-3.5" />{tx('Movimentação')}</span></th>}
                                 {mostra('metas') && <th className={th}><span className="inline-flex items-center gap-1"><Target className="w-3.5 h-3.5" />{tx('Metas do mês')}</span></th>}
+                                {mostra('importacao') && <th className={th}><span className="inline-flex items-center gap-1"><FileDown className="w-3.5 h-3.5" />{tx('Importação do Faturamento')}</span></th>}
                                 {mostra('relatorio') && <th className={th}><span className="inline-flex items-center gap-1"><Send className="w-3.5 h-3.5" />{tx('Relatório (ontem e hoje)')}</span></th>}
                                 <th className={th}>{tx('Líder')}</th>
                                 <th className={`${th} text-center`}>{tx('Cobrar')}</th>
@@ -363,6 +374,7 @@ const PaginaPendencias = ({ pendencias, colaboradores = [], unidadeGlobal = 'TOD
                                         {mostra('conferencia') && <td className="px-4 py-2.5 align-top">{celulaConferencia(u)}</td>}
                                         {mostra('movimento') && <td className="px-4 py-2.5 align-top">{celulaMovimento(u)}</td>}
                                         {mostra('metas') && <td className="px-4 py-2.5 align-top">{celulaMetas(u)}</td>}
+                                        {mostra('importacao') && <td className="px-4 py-2.5 align-top">{celulaImportacao(u)}</td>}
                                         {mostra('relatorio') && <td className="px-4 py-2.5 align-top">{celulaRelatorio(u)}</td>}
                                         <td className="px-4 py-2.5 align-top">{celulaLideres(lideres)}</td>
                                         <td className="px-4 py-2.5 align-top text-center">

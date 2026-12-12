@@ -11,6 +11,7 @@
 //     Admin/Mentor, o número vermelho do menu e as mensagens de WhatsApp olham SÓ O DIA ATUAL (`movimentoDia`):
 //     lançou hoje completo = OK, mesmo com dias antigos faltando (decisão do dono, 09/11/2026).
 //  3. METAS DO MÊS — Meta Start e Meta Mensal do mês atual. Dias 1 a 3: lembrete (amarelo); do dia 4 em diante: atrasado.
+//  4. IMPORTAÇÃO DO FATURAMENTO (Tecace, 12/12/2026) — planilha importada até ontem (segunda: até a sexta), seg a sex, a partir das 7h (importacaoTecace.js).
 // Quem é cobrado: Líder (a unidade dele) e Mentor (as unidades dele) com janela ao entrar + cartão no canto;
 // Admin e Mentor têm a aba "Pendências" com WhatsApp. Só leitura: nada aqui grava.
 // Mensagens de WhatsApp não são traduzidas (vão para a equipe, em português).
@@ -22,6 +23,9 @@ import { normalizeString } from '../AnaliseVendas/utils.js';
 import { INICIO_COBRANCA_CONFERENCIA, semanaDaVenda, ultimaSextaVencida } from '../FechamentoCaixa/cobrancaAuditoria.js';
 import { ehDomingo, diaDeLancamentoAnterior } from '../AnaliseVendas/movimentoDiario.js';
 import { INICIO_COBRANCA_NUTRI } from '../AnaliseVendas/nutriTecace.js';
+import { importacaoDaUnidade, lerImportacoes } from './importacaoTecace.js';
+import { EVENTO_TECACE_IMPORTADO } from '../Alunos/pagamentosTecace.js';
+import { normalizar } from '../AnaliseVendas/movimentoTecace.js';
 import { buscarEnviosRelatorio, buscarConferenciasRelatorio, pendenciasRelatorio, nomesDoTurno, situacaoRelatorioDias } from './relatorioFechamento.js';
 
 export const INICIO_COBRANCA_MOVIMENTO = '2026-11-05';
@@ -225,16 +229,17 @@ export const montarPendencias = (dados, unidades = [], agora = new Date(), colab
         // Relatório de fechamento da recepção (hoje e ontem), com o nome de quem devia enviar (turno no cadastro da Equipe)
         const relatorio = dados.envios ? pendenciasRelatorio(dados.envios, nome, agora, dados.conferenciasRelatorio || []).map(r => ({ ...r, nomes: nomesDoTurno(colaboradores, nome, r.turno) })) : [];
         // Situação de TODOS os turnos de ontem e hoje (enviado em verde, não enviado em vermelho) — só para mostrar na tela
+        const importacao = dados.importacao ? importacaoDaUnidade(dados.importacao[normalizar(nome)] ?? null, agora) : null;
         const relatorioDias = dados.envios ? situacaoRelatorioDias(dados.envios, dados.conferenciasRelatorio || [], nome, agora).map(r => ({ ...r, nomes: nomesDoTurno(colaboradores, nome, r.turno) })) : [];
         // Quantas pendências (o número vermelho): conferência atrasada = 1, cada dia de movimentação = 1, cada card de meta = 1,
         // cada relatório de turno não enviado = 1
-        const total = (conferencia?.atrasado ? 1 : 0) + movimento.length + (metas?.start ? 1 : 0) + (metas?.mensal ? 1 : 0) + relatorio.length;
+        const total = (conferencia?.atrasado ? 1 : 0) + movimento.length + (metas?.start ? 1 : 0) + (metas?.mensal ? 1 : 0) + relatorio.length + (importacao ? 1 : 0);
         const lembretes = (conferencia && !conferencia.atrasado ? 1 : 0);
-        const atrasado = !!(conferencia?.atrasado || movimento.some(d => !d.hoje) || (metas && metas.atrasado) || relatorio.some(r => r.situacao !== 'cobrando'));
+        const atrasado = !!(conferencia?.atrasado || movimento.some(d => !d.hoje) || (metas && metas.atrasado) || relatorio.some(r => r.situacao !== 'cobrando') || !!importacao);
         // Visão do Admin/Mentor (aba Pendências, número do menu, WhatsApp): movimentação só do dia atual
         const totalDia = total - movimento.length + movimentoDia.length;
-        const atrasadoDia = !!(conferencia?.atrasado || movimentoDia.some(d => !d.hoje) || (metas && metas.atrasado) || relatorio.some(r => r.situacao !== 'cobrando'));
-        return { unidade: nome, conferencia, movimento, movimentoDia, ultimoLancamento, metas, relatorio, relatorioDias, total, totalDia, lembretes, atrasado, atrasadoDia };
+        const atrasadoDia = !!(conferencia?.atrasado || movimentoDia.some(d => !d.hoje) || (metas && metas.atrasado) || relatorio.some(r => r.situacao !== 'cobrando') || !!importacao);
+        return { unidade: nome, conferencia, movimento, movimentoDia, ultimoLancamento, metas, relatorio, relatorioDias, importacao, total, totalDia, lembretes, atrasado, atrasadoDia };
     }).sort((a, b) => b.total - a.total || Number(b.atrasado) - Number(a.atrasado) || a.unidade.localeCompare(b.unidade));
 };
 
@@ -243,6 +248,7 @@ export const usePendencias = ({ ativo, unidades = [], colaboradores = [] }) => {
     const [dados, setDados] = useState(null);
     const [carregando, setCarregando] = useState(false);
     const [agora, setAgora] = useState(() => new Date());
+    const [importacao, setImportacao] = useState(null); // último dia importado do Tecace por unidade (null = ainda não leu)
     const timer = useRef(null);
 
     const recarregar = useCallback(async () => {
@@ -294,7 +300,18 @@ export const usePendencias = ({ ativo, unidades = [], colaboradores = [] }) => {
     }, [ativo, recarregar]);
 
     const chaveUnidades = unidades.join('|');
-    const lista = useMemo(() => montarPendencias(dados, chaveUnidades ? chaveUnidades.split('|') : [], agora, colaboradores), [dados, chaveUnidades, agora, colaboradores]);
+    // Importação do Tecace: lida à parte (precisa da lista de unidades), relida a cada 10 min e quando alguém importa
+    useEffect(() => {
+        if (!ativo || !chaveUnidades) return undefined;
+        let vivo = true;
+        const ler = () => { if (!sistemaPausado()) lerImportacoes(chaveUnidades.split('|')).then(r => { if (vivo) setImportacao(r); }); };
+        ler();
+        const id = setInterval(ler, 10 * 60 * 1000);
+        window.addEventListener(EVENTO_TECACE_IMPORTADO, ler);
+        return () => { vivo = false; clearInterval(id); window.removeEventListener(EVENTO_TECACE_IMPORTADO, ler); };
+    }, [ativo, chaveUnidades]);
+    const dadosComImportacao = useMemo(() => (dados ? { ...dados, importacao } : dados), [dados, importacao]);
+    const lista = useMemo(() => montarPendencias(dadosComImportacao, chaveUnidades ? chaveUnidades.split('|') : [], agora, colaboradores), [dadosComImportacao, chaveUnidades, agora, colaboradores]);
     const total = lista.reduce((t, u) => t + u.total, 0);
     const totalDia = lista.reduce((t, u) => t + u.totalDia, 0); // número vermelho do menu Pendências (movimentação só do dia)
     return { lista, total, totalDia, carregando, carregado: !!dados, recarregar };
@@ -333,6 +350,7 @@ const textoBlocoMovimento = (b) => {
     const quando = b.hoje ? 'hoje' : b.qtd > 1 ? `${ddmm(b.inicio)} a ${ddmm(b.fim)} (${b.qtd} dias)` : ddmm(b.inicio);
     return b.semLancamento ? `${quando} não lançou` : `${quando} falta ${juntar(b.falta)}`;
 };
+export const textoImportacao = (i) => (i.nunca ? `planilha do Faturamento nunca importada (precisa até ${ddmm(i.exigido)})` : `planilha do Faturamento só até ${ddmm(i.ate)} (precisa até ${ddmm(i.exigido)})`);
 export const textoMetaCard = (card) => (card.naoPreenchida ? 'não preenchida' : `falta ${juntar(card.falta)}`);
 // "hoje manhã não enviado (Ana)" / "04/11 noite não enviado (Júlia)"
 export const textoRelatorioTurno = (r) => `${r.hoje ? 'hoje' : ddmm(r.data)} ${r.rotulo} ${r.situacao === 'cobrando' ? 'ainda não enviado' : 'não enviado'}${r.nomes?.length ? ` (${r.nomes.join(' / ')})` : ''}`;
@@ -343,14 +361,16 @@ export const TIPOS_PENDENCIA = {
     movimento: (u) => (u.movimentoDia || []).length > 0, // só o dia atual
     metas: (u) => !!u.metas,
     relatorio: (u) => (u.relatorio || []).length > 0,
+    importacao: (u) => !!u.importacao,
 };
 const PRAZO_POR_TIPO = {
     conferencia: `Conferência: toda sexta-feira (o mês anterior até o dia ${DIA_LIMITE_MES_ANTERIOR}, dia do pagamento).`,
     movimento: 'Movimentação: de segunda a sábado (feriado também), a partir das 7h. Domingo não tem.',
     metas: 'Metas: até o dia 03 de cada mês.',
+    importacao: 'Importação do Faturamento: de segunda a sexta, a partir das 7h, a planilha do Tecace importada até ontem (na segunda, até a sexta). Alunos → Smart Paste.',
     relatorio: 'Relatório de fechamento: manhã das 13h30 às 15h, noite das 21h30 às 23h, sábado, domingo e feriado das 12h às 13h.',
 };
-const TITULO_POR_TIPO = { conferencia: 'CONFERÊNCIA', movimento: 'MOVIMENTAÇÃO', metas: 'METAS DO MÊS', relatorio: 'RELATÓRIO DE FECHAMENTO' };
+const TITULO_POR_TIPO = { conferencia: 'CONFERÊNCIA', movimento: 'MOVIMENTAÇÃO', metas: 'METAS DO MÊS', importacao: 'IMPORTAÇÃO DO FATURAMENTO', relatorio: 'RELATÓRIO DE FECHAMENTO' };
 
 // tipo = null (tudo) ou 'conferencia' | 'movimento' | 'metas' | 'relatorio' (só aquele)
 const linhasDaUnidade = (u, tipo = null) => {
@@ -372,6 +392,7 @@ const linhasDaUnidade = (u, tipo = null) => {
         if (u.metas.mensal) partes.push(`Meta Mensal ${textoMetaCard(u.metas.mensal)}`);
         l.push(`🎯 Metas de ${u.metas.mes}: ${partes.join(' · ')}${u.metas.atrasado ? ` (prazo dia ${String(DIA_PRAZO_METAS).padStart(2, '0')} vencido)` : ` (prazo até dia ${String(DIA_PRAZO_METAS).padStart(2, '0')})`}`);
     }
+    if (quer('importacao') && u.importacao) l.push(`📥 Importação do Faturamento (Tecace): ${textoImportacao(u.importacao)}`);
     if (quer('relatorio') && u.relatorio?.length) l.push(`📤 Relatório de fechamento: ${u.relatorio.map(textoRelatorioTurno).join(' · ')}`);
     return l;
 };

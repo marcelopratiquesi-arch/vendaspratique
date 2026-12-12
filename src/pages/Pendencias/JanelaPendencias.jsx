@@ -6,7 +6,7 @@
 // Regras em pendencias.js.
 // ==========================================
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, CalendarCheck, ClipboardCheck, BarChart3, Target, Send, X } from 'lucide-react';
+import { AlertTriangle, CalendarCheck, ClipboardCheck, BarChart3, Target, Send, FileDown, X } from 'lucide-react';
 import { tx, localeAtual } from '../../i18n/traduzir.js';
 import { DIA_PRAZO_METAS } from './pendencias.js';
 import { pedirConferirRelatorio } from './relatorioFechamento.js';
@@ -90,6 +90,22 @@ export const BlocosDaUnidade = ({ u, aoIr, podeConferirRelatorio = false }) => {
                     </div>
                 </div>
             )}
+            {u.importacao && (
+                <div className="rounded-xl border px-3 py-2.5 border-rose-200 bg-rose-50 dark:bg-rose-500/10 dark:border-rose-500/30">
+                    <div className="flex items-start justify-between gap-3 max-md:flex-col max-md:items-stretch max-md:gap-2">
+                        <div className="min-w-0">
+                            <p className="text-[11px] font-black uppercase tracking-widest flex items-center gap-1.5 text-rose-700 dark:text-rose-300">
+                                <FileDown className="w-3.5 h-3.5" />{tx('Importar a planilha do Faturamento')}
+                            </p>
+                            <p className="mt-1 text-[12px] font-semibold text-slate-700 dark:text-slate-200">
+                                {u.importacao.nunca ? tx('Nenhuma planilha importada ainda.') : tx('A planilha vai só até {data}.', { data: ddmm(u.importacao.ate) })} {tx('Precisa chegar até {data}.', { data: ddmm(u.importacao.exigido) })}
+                            </p>
+                            <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">{tx('Tecace → Relatórios → Faturamento, depois Alunos → Smart Paste.')}</p>
+                        </div>
+                        <Botao onClick={() => aoIr('importacao', u)}>{tx('Importar')}</Botao>
+                    </div>
+                </div>
+            )}
             {u.relatorio?.length > 0 && (
                 <div className={`rounded-xl border px-3 py-2.5 ${u.relatorio.some(r => r.situacao !== 'cobrando') ? 'border-rose-200 bg-rose-50 dark:bg-rose-500/10 dark:border-rose-500/30' : 'border-amber-200 bg-amber-50 dark:bg-amber-500/10 dark:border-amber-500/30'}`}>
                     <p className={`text-[11px] font-black uppercase tracking-widest flex items-center gap-1.5 ${u.relatorio.some(r => r.situacao !== 'cobrando') ? 'text-rose-700 dark:text-rose-300' : 'text-amber-800 dark:text-amber-300'}`}>
@@ -163,7 +179,7 @@ const JanelaPendencias = ({ lista = [], carregado, ehMentor, aoIr, aoVerTodas, o
                         </button>
                     )}
                     <p className="text-[11px] font-semibold text-slate-500 leading-snug dark:text-slate-400">
-                        {tx('Movimentação: de segunda a sábado (feriado também), a partir das 7h; domingo não tem. Conferência: toda sexta-feira; o mês anterior é cobrado até o dia 15 (pagamento da comissão). Metas: até o dia 03 de cada mês. Relatório da recepção: manhã das 13h30 às 15h, noite das 21h30 às 23h, sábado, domingo e feriado das 12h às 13h.')}
+                        {tx('Movimentação: de segunda a sábado (feriado também), a partir das 7h; domingo não tem. Conferência: toda sexta-feira; o mês anterior é cobrado até o dia 15 (pagamento da comissão). Metas: até o dia 03 de cada mês. Importação do Faturamento: de segunda a sexta, a partir das 7h, até ontem. Relatório da recepção: manhã das 13h30 às 15h, noite das 21h30 às 23h, sábado, domingo e feriado das 12h às 13h.')}
                     </p>
                 </div>
 

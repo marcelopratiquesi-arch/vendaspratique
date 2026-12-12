@@ -45,6 +45,11 @@ const Linhas = ({ u, aoIr, podeConferirRelatorio }) => {
         const partes = [u.metas.start && tx('Meta Start'), u.metas.mensal && tx('Meta Mensal')].filter(Boolean).join(' · ');
         itens.push({ k: 'g', atrasado: u.metas.atrasado, texto: tx('Metas de {mes}: {cards}', { mes: tx(u.metas.mes), cards: partes }), botao: tx('Preencher'), tipo: 'metas' });
     }
+    if (u.importacao) itens.push({
+        k: 'i', atrasado: true,
+        texto: u.importacao.nunca ? tx('Faturamento: planilha nunca importada') : tx('Faturamento: planilha só até {data}', { data: ddmm(u.importacao.ate) }),
+        botao: tx('Importar'), tipo: 'importacao',
+    });
     // Relatório da recepção: quem envia é o login da Recepção; o Líder/Mentor confere no grupo (botão Conferir, permissão 313)
     (u.relatorio || []).forEach(r => itens.push({
         k: `r-${r.data}-${r.turno}`, atrasado: r.situacao !== 'cobrando',

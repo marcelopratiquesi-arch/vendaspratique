@@ -4,6 +4,7 @@ import ListaAlunos from './ListaAlunos.jsx';
 import { ModalConfirmarExclusaoAluno } from './ModaisAlunos.jsx';
 import ModalAluno from '../../components/Modals/ModalAluno.jsx';
 import ImportarAlunos from './ImportarAlunos.jsx';
+import { EVENTO_PEDIR_IMPORTACAO, consumirImportacaoPedida } from '../Pendencias/importacaoTecace.js';
 import JanelaRenovacoesTecace from './JanelaRenovacoesTecace.jsx';
 import { buscarAlunosPaginado, buscarAlunosNaRede, anexarUnidades, alunoCombinaSituacao, contarSituacoesAlunos, resumirSituacoes } from './utils.js';
 
@@ -54,6 +55,13 @@ const ModuloAlunos360 = ({
     const podeCorrigirImportacao = podeFazer(usuarioReal || usuarioLogado, '611');
     const [importando, setImportando] = useState(false);
     const [vendoRenovacoes, setVendoRenovacoes] = useState(false);
+    // Botão "Importar" da cobrança nas Pendências (12/12/2026): abre a tela já com o Smart Paste
+    useEffect(() => {
+        const abrir = () => { if (podeImportar && consumirImportacaoPedida()) setImportando(true); };
+        abrir();
+        window.addEventListener(EVENTO_PEDIR_IMPORTACAO, abrir);
+        return () => window.removeEventListener(EVENTO_PEDIR_IMPORTACAO, abrir);
+    }, [podeImportar]);
 
     const unidadeTravada = temVisaoGlobal
         ? (unidadeGlobal || 'TODAS')

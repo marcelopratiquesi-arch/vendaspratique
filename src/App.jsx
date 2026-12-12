@@ -1,3 +1,4 @@
+import { pedirImportacaoAlunos } from './pages/Pendencias/importacaoTecace.js';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { definirRegrasGrupos } from './pages/AnaliseVendas/regrasGrupos.js';
 import { supabase, definirLoginLembrado } from './supabaseClient.js';
@@ -982,6 +983,9 @@ export default function App() {
         if (tipo === 'conferencia') {
             if (u?.conferencia?.periodo) pedirConferencia(u.conferencia.periodo);
             handleNavigation('fechamento');
+        } else if (tipo === 'importacao') {
+            pedirImportacaoAlunos(); // abre Alunos já com o Smart Paste (importar a planilha do Faturamento)
+            handleNavigation('alunos');
         } else {
             pedirAbaAnalise('visaoGeral'); // aba Metas, card Movimentação (os cards das metas ficam na mesma linha)
             handleNavigation('analise');
