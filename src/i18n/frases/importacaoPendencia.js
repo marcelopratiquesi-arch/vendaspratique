@@ -1,6 +1,15 @@
 // Traduções da cobrança "Importação do Faturamento" nas Pendências (12/12/2026).
 export default {
     'en-US': {
+        "planilha cobre este dia": "spreadsheet covers this day",
+        "planilha NÃO cobre este dia": "spreadsheet does NOT cover this day",
+        "ainda não se cobrava": "not required yet",
+        "importada {quando}": "imported {quando}",
+        "Última importação: {quando}": "Last import: {quando}",
+        "Nenhuma importação registrada": "No import recorded",
+        "hoje": "today",
+        "ontem": "yesterday",
+        "dom": "Sun", "seg": "Mon", "ter": "Tue", "qua": "Wed", "qui": "Thu", "sex": "Fri", "sáb": "Sat",
         "Importação": "Import",
         "Importação do Faturamento": "Billing import",
         "nunca importou": "never imported",
@@ -17,6 +26,15 @@ export default {
         "Importação do Faturamento: de segunda a sexta, a partir das 7h, até ontem.": "Billing import: Monday to Friday, from 7am, up to yesterday.",
     },
     'es-AR': {
+        "planilha cobre este dia": "la planilla cubre este día",
+        "planilha NÃO cobre este dia": "la planilla NO cubre este día",
+        "ainda não se cobrava": "todavía no se exigía",
+        "importada {quando}": "importada {quando}",
+        "Última importação: {quando}": "Última importación: {quando}",
+        "Nenhuma importação registrada": "Ninguna importación registrada",
+        "hoje": "hoy",
+        "ontem": "ayer",
+        "dom": "dom", "seg": "lun", "ter": "mar", "qua": "mié", "qui": "jue", "sex": "vie", "sáb": "sáb",
         "Importação": "Importación",
         "Importação do Faturamento": "Importación de la facturación",
         "nunca importou": "nunca importó",

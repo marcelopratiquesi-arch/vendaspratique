@@ -24,7 +24,8 @@ import { abrirNoWhatsApp } from '../../components/whatsapp.js';
 import { avisar } from '../../components/avisar.js';
 import { lideresDaUnidade } from '../FechamentoCaixa/cobrancaAuditoria.js';
 import { normalizeString } from '../AnaliseVendas/utils.js';
-import { mensagemPendenciasGrupo, mensagemPendenciasUnidade, DIA_PRAZO_METAS, TIPOS_PENDENCIA, textoImportacao } from './pendencias.js';
+import ImportacaoHistorico from './ImportacaoHistorico.jsx';
+import { mensagemPendenciasGrupo, mensagemPendenciasUnidade, DIA_PRAZO_METAS, TIPOS_PENDENCIA } from './pendencias.js';
 
 const ddmm = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const dinheiro = (v) => new Intl.NumberFormat(localeAtual(), { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
@@ -189,12 +190,15 @@ const PaginaPendencias = ({ pendencias, colaboradores = [], unidadeGlobal = 'TOD
     ) : <Ok />
     );
     const celulaImportacao = (u) => (
-        u.importacao ? (
-            <div className="flex flex-col">
-                <span className="text-[11px] font-black text-rose-700 dark:text-rose-300">{u.importacao.nunca ? tx('nunca importou') : tx('só até {data}', { data: ddmm(u.importacao.ate) })}</span>
-                <span className="text-[10px] font-bold text-slate-400">{tx('precisa até {data}', { data: ddmm(u.importacao.exigido) })}</span>
-            </div>
-        ) : <Ok />
+        <div className="flex flex-col">
+            {u.importacao ? (
+                <>
+                    <span className="text-[11px] font-black text-rose-700 dark:text-rose-300">{u.importacao.nunca ? tx('nunca importou') : tx('só até {data}', { data: ddmm(u.importacao.ate) })}</span>
+                    <span className="text-[10px] font-bold text-slate-400">{tx('precisa até {data}', { data: ddmm(u.importacao.exigido) })}</span>
+                </>
+            ) : <Ok />}
+            <ImportacaoHistorico historico={u.importacaoHistorico} />
+        </div>
     );
     const celulaRelatorio = (u) => (
         u.relatorioDias?.length ? <RelatorioCompacto lista={u.relatorioDias} /> : <Ok />
@@ -328,7 +332,7 @@ const PaginaPendencias = ({ pendencias, colaboradores = [], unidadeGlobal = 'TOD
 
             <div className="hidden md:block bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden dark:bg-slate-900 dark:border-slate-800">
                 <div className="overflow-x-auto custom-scrollbar">
-                    <table className={`w-full text-left border-collapse ${filtro === 'todas' ? 'min-w-[1200px]' : 'min-w-[640px]'}`}>
+                    <table className={`w-full text-left border-collapse ${filtro === 'todas' ? 'min-w-[1300px]' : 'min-w-[640px]'}`}>
                         <thead className="bg-slate-50 dark:bg-slate-800/60">
                             <tr>
                                 <th className={th}>{tx('Unidade')}</th>

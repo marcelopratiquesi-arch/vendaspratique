@@ -23,9 +23,8 @@ import { normalizeString } from '../AnaliseVendas/utils.js';
 import { INICIO_COBRANCA_CONFERENCIA, semanaDaVenda, ultimaSextaVencida } from '../FechamentoCaixa/cobrancaAuditoria.js';
 import { ehDomingo, diaDeLancamentoAnterior } from '../AnaliseVendas/movimentoDiario.js';
 import { INICIO_COBRANCA_NUTRI } from '../AnaliseVendas/nutriTecace.js';
-import { importacaoDaUnidade, lerImportacoes } from './importacaoTecace.js';
+import { importacaoDaUnidade, lerImportacoes, ateDaUnidade, historicoDaUnidade } from './importacaoTecace.js';
 import { EVENTO_TECACE_IMPORTADO } from '../Alunos/pagamentosTecace.js';
-import { normalizar } from '../AnaliseVendas/movimentoTecace.js';
 import { buscarEnviosRelatorio, buscarConferenciasRelatorio, pendenciasRelatorio, nomesDoTurno, situacaoRelatorioDias } from './relatorioFechamento.js';
 
 export const INICIO_COBRANCA_MOVIMENTO = '2026-11-05';
@@ -229,7 +228,8 @@ export const montarPendencias = (dados, unidades = [], agora = new Date(), colab
         // Relatório de fechamento da recepção (hoje e ontem), com o nome de quem devia enviar (turno no cadastro da Equipe)
         const relatorio = dados.envios ? pendenciasRelatorio(dados.envios, nome, agora, dados.conferenciasRelatorio || []).map(r => ({ ...r, nomes: nomesDoTurno(colaboradores, nome, r.turno) })) : [];
         // Situação de TODOS os turnos de ontem e hoje (enviado em verde, não enviado em vermelho) — só para mostrar na tela
-        const importacao = dados.importacao ? importacaoDaUnidade(dados.importacao[normalizar(nome)] ?? null, agora) : null;
+        const importacao = dados.importacao ? importacaoDaUnidade(ateDaUnidade(dados.importacao, nome), agora) : null;
+        const importacaoHistorico = dados.importacao ? historicoDaUnidade(dados.importacao, nome, agora) : null; // últimos 7 dias úteis, sempre (também sábado e domingo)
         const relatorioDias = dados.envios ? situacaoRelatorioDias(dados.envios, dados.conferenciasRelatorio || [], nome, agora).map(r => ({ ...r, nomes: nomesDoTurno(colaboradores, nome, r.turno) })) : [];
         // Quantas pendências (o número vermelho): conferência atrasada = 1, cada dia de movimentação = 1, cada card de meta = 1,
         // cada relatório de turno não enviado = 1
@@ -239,7 +239,7 @@ export const montarPendencias = (dados, unidades = [], agora = new Date(), colab
         // Visão do Admin/Mentor (aba Pendências, número do menu, WhatsApp): movimentação só do dia atual
         const totalDia = total - movimento.length + movimentoDia.length;
         const atrasadoDia = !!(conferencia?.atrasado || movimentoDia.some(d => !d.hoje) || (metas && metas.atrasado) || relatorio.some(r => r.situacao !== 'cobrando') || !!importacao);
-        return { unidade: nome, conferencia, movimento, movimentoDia, ultimoLancamento, metas, relatorio, relatorioDias, importacao, total, totalDia, lembretes, atrasado, atrasadoDia };
+        return { unidade: nome, conferencia, movimento, movimentoDia, ultimoLancamento, metas, relatorio, relatorioDias, importacao, importacaoHistorico, total, totalDia, lembretes, atrasado, atrasadoDia };
     }).sort((a, b) => b.total - a.total || Number(b.atrasado) - Number(a.atrasado) || a.unidade.localeCompare(b.unidade));
 };
 

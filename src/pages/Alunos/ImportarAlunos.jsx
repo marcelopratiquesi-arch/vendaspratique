@@ -8,6 +8,7 @@ import { documentoValido } from '../../components/documento.js';
 import { xlsxParaTexto } from '../FechamentoCaixa/tecace/lerXlsx.js';
 import { ehPlanilhaFaturamento, lerFaturamento, alunosDoFaturamento, linhaPagamentoParaGravar, nomePlanoResumo, mesCurto, GRUPOS_TECACE, DIAS_ATIVO_PAGAMENTO } from './faturamentoTecace.js';
 import { gravarPagamentosTecace, atualizarStatusTecace } from './pagamentosTecace.js';
+import { registrarImportacao } from '../Pendencias/importacaoTecace.js';
 import { tx, localeAtual } from '../../i18n/traduzir.js';
 
 // Plano do Tecace numa linha da prévia: "PLUS SLIM + NUTRI · 5/12 · R$ 158,12 · renova ago/27"
@@ -243,6 +244,8 @@ const ImportarAlunos = ({ usuarioLogado, unidades = [], onFechar, onImportou, po
                 if (r.faltaSql) avisar(tx('O cadastro foi atualizado, mas o plano do Tecace NÃO foi guardado: falta rodar o SQL 2026-12-10-plano-tecace no banco.'), 'atencao');
                 else if (r.erro) avisar(tx('O cadastro foi atualizado, mas os pagamentos do Tecace não foram guardados: {erro}', { erro: r.erro }), 'erro');
                 else {
+                // Anota no registro (quem, quando, até que dia): é o que a aba Pendências mostra dia a dia (12/12/2026)
+                await registrarImportacao(linhasPagamento);
                 // Estorno: troca a situação do que já estava guardado (passo 2 do SQL)
                 const est = await atualizarStatusTecace(linhasPagamento);
                 avisar([
