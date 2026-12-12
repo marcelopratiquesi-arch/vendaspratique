@@ -4781,4 +4781,5 @@ export default {
     "Só a Nova Venda esconde o item nas outras unidades. Vendas já lançadas, relatórios, metas e comissões não mudam.": "Only New Sale hides the item in other locations. Sales already entered, reports, goals and commissions do not change.",
     "Marque pelo menos uma unidade, ou escolha \"Todas as unidades\".": "Select at least one location, or choose \"All locations\".",
     "Só em": "Only in",
+    "Verificar de novo": "Check again",
 };

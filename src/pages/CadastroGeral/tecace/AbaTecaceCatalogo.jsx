@@ -101,7 +101,8 @@ const AbaTecaceCatalogo = ({ dados, catalogoCompleto = [], ehAdmin }) => {
         return (
             <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-[12px] font-bold text-amber-800 flex items-start gap-2 dark:bg-amber-500/10 dark:border-amber-500/30 dark:text-amber-300">
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                {tx('Falta rodar no Supabase o SQL da pasta sql/2026-12-10-tecace-catalogo (passo 1). Até lá, o Tecace continua comparando os itens pela palavra em comum.')}
+                <span className="flex-1">{tx('Falta rodar no Supabase o SQL da pasta sql/2026-12-10-tecace-catalogo (passo 1). Até lá, o Tecace continua comparando os itens pela palavra em comum.')}</span>
+                <button type="button" onClick={() => recarregar()} className="shrink-0 h-9 px-3 rounded-xl bg-amber-600 text-white text-[10px] font-black uppercase tracking-widest hover:bg-amber-700">{tx('Verificar de novo')}</button>
             </div>
         );
     }

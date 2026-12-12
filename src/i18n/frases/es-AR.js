@@ -4781,4 +4781,5 @@ export default {
     "Só a Nova Venda esconde o item nas outras unidades. Vendas já lançadas, relatórios, metas e comissões não mudam.": "Solo Nueva Venta oculta el ítem en las otras sedes. Las ventas ya cargadas, los informes, las metas y las comisiones no cambian.",
     "Marque pelo menos uma unidade, ou escolha \"Todas as unidades\".": "Marcá al menos una sede, o elegí \"Todas las sedes\".",
     "Só em": "Solo en",
+    "Verificar de novo": "Verificar de nuevo",
 };
