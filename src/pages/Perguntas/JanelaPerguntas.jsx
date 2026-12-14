@@ -11,6 +11,7 @@ import { paraEnsinar } from './fila.js';
 import { useMicrofone } from './useMicrofone.js';
 import Resposta from './Resposta.jsx';
 import Ensinar from './Ensinar.jsx';
+import Temas from './Temas.jsx';
 
 // ==========================================
 // ABA PERGUNTAS (decisão do dono, 14/12/2026; docs/modelo-perguntas.md): conversa em balões por cima da tela atual.
@@ -35,7 +36,7 @@ const COR_GRUPO = {
 const JanelaPerguntas = ({ aberta, onFechar, aoAbrirTela, usuario, unidadesTodas, unidadesPermitidas, unidadesDesativadas, unidadeTopo, rotuloTodas, equipe, planos, produtos, servicos, vendas, vendasProntas }) => {
     const podeEnsinar = !!usuario?.pode?.('015');
     const [texto, setTexto] = useState('');
-    const [conversa, setConversa] = useState([]); // { chave, pergunta?, r?, registro?, escolhida? } | { chave, nova: true }
+    const [conversa, setConversa] = useState([]); // { chave, pergunta?, r?, registro?, escolhida? }
     const [memoria, setMemoria] = useState(null); // a pergunta de antes (motor/memoria.js); some em 15 minutos ou em "Nova conversa"
     const [pensando, setPensando] = useState(false);
     const [ensinando, setEnsinando] = useState(false);
@@ -46,6 +47,7 @@ const JanelaPerguntas = ({ aberta, onFechar, aoAbrirTela, usuario, unidadesTodas
     const [guardando, setGuardando] = useState(true); // false = falta rodar o SQL
     const proximaChave = useRef(1);
     const fimRef = useRef(null);
+    const ultimaRef = useRef(null);
     const campoRef = useRef(null);
     const { temMicrofone, ouvindo, ouvir, parar, largar } = useMicrofone({
         aoOuvir: setTexto,
@@ -77,7 +79,12 @@ const JanelaPerguntas = ({ aberta, onFechar, aoAbrirTela, usuario, unidadesTodas
         return () => { vivo = false; };
     }, [caderno, ensino, ctx, pronto]);
 
-    useEffect(() => { if (conversa.length) fimRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [conversa, pensando]);
+    // Resposta pronta: mostra a partir da pergunta (resposta comprida não começa pelo fim)
+    useEffect(() => {
+        if (!conversa.length) return;
+        const pronta = !pensando && ultimaRef.current;
+        (pronta || fimRef.current)?.scrollIntoView({ block: pronta ? 'start' : 'nearest', behavior: 'smooth' });
+    }, [conversa, pensando]);
     // No celular não abre o teclado sozinho
     useEffect(() => { if (aberta && !ensinando && window.matchMedia('(min-width: 768px)').matches) campoRef.current?.focus(); }, [aberta, ensinando]);
 
@@ -120,8 +127,10 @@ const JanelaPerguntas = ({ aberta, onFechar, aoAbrirTela, usuario, unidadesTodas
         perguntar(opcao.pergunta, { inteira: true });
     };
     const novaConversa = () => {
+        // Começa do zero: some a conversa da tela e voltam as sugestões (o caderno do Admin continua guardado)
         setMemoria(null);
-        setConversa(c => (c.length && !c[c.length - 1].nova ? [...c, { chave: proximaChave.current++, nova: true }] : c));
+        setConversa([]);
+        setTexto('');
         campoRef.current?.focus();
     };
 
@@ -129,9 +138,9 @@ const JanelaPerguntas = ({ aberta, onFechar, aoAbrirTela, usuario, unidadesTodas
     const onde = unidadeTopo || (unidadesPermitidas.length === 1 ? unidadesPermitidas[0] : rotuloTodas || tx('Todas as unidades'));
 
     return (
-        <Janela titulo={tx('Perguntas')} icone={MessageCircleQuestion} onFechar={editando ? undefined : onFechar} largura={820} classeCorpo="p-0" fecharNoFundo={!ensinando}
+        <Janela titulo={tx('Perguntas')} icone={MessageCircleQuestion} onFechar={editando ? undefined : onFechar} largura={1360} alta classeCorpo="p-0" fecharNoFundo={!ensinando}
             subtitulo={<span className="inline-flex items-center gap-1"><Building2 className="w-3.5 h-3.5 shrink-0" />{onde}</span>}>
-            <div className="h-full md:h-[min(70dvh,720px)] flex flex-col">
+            <div className="h-full flex flex-col">
                 {podeEnsinar && (
                     <div className="shrink-0 px-4 py-2 border-b border-slate-200 dark:border-slate-800 flex gap-1.5">
                         {[[false, MessageCircleQuestion, 'Perguntar'], [true, GraduationCap, 'Ensinar']].map(([v, Icone, rotulo]) => (
@@ -146,7 +155,9 @@ const JanelaPerguntas = ({ aberta, onFechar, aoAbrirTela, usuario, unidadesTodas
                 {!guardando && podeEnsinar && <p className="shrink-0 px-4 py-2 text-[12px] font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-500/10">{tx('Respondo normalmente, mas ainda não guardo as perguntas: falta rodar o passo 1 do SQL 2026-12-14-perguntas.')}</p>}
                 {ensinando ? (
                     <Ensinar ctx={ctx} pronto={pronto} guardando={guardando} ensino={ensino} caderno={caderno} fila={fila} recarregar={recarregar} nome={usuario?.nome} aoEditar={setEditando} />
-                ) : (<>
+                ) : (<div className="flex-1 min-h-0 flex">
+                    {pronto && <Temas ctx={ctx} desligado={pensando} aoPerguntar={(q) => perguntar(q, { inteira: true })} />}
+                    <div className="flex-1 min-w-0 flex flex-col">
                     <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 space-y-4" aria-live="polite">
                         {conversa.length === 0 && (
                             <div className="space-y-3">
@@ -167,10 +178,8 @@ const JanelaPerguntas = ({ aberta, onFechar, aoAbrirTela, usuario, unidadesTodas
                                 ))}
                             </div>
                         )}
-                        {conversa.map((c, i) => c.nova ? (
-                            <p key={c.chave} className="flex items-center gap-3 text-[11px] font-bold text-slate-400 before:flex-1 before:h-px before:bg-slate-200 dark:before:bg-slate-700 after:flex-1 after:h-px after:bg-slate-200 dark:after:bg-slate-700">{tx('Nova conversa')}</p>
-                        ) : (
-                            <div key={c.chave} className="space-y-2">
+                        {conversa.map((c, i) => (
+                            <div key={c.chave} ref={i === conversa.length - 1 ? ultimaRef : null} className="space-y-2">
                                 <p className="ml-auto max-w-[85%] w-fit rounded-2xl rounded-tr-sm bg-blue-600 text-white px-4 py-2 text-[14px] font-semibold break-words">{c.pergunta}</p>
                                 {c.r && <Resposta item={c} ultima={i === conversa.length - 1} aoEscolher={escolher} aoAbrir={aoAbrirTela} />}
                             </div>
@@ -178,13 +187,13 @@ const JanelaPerguntas = ({ aberta, onFechar, aoAbrirTela, usuario, unidadesTodas
                         {pensando && <p className="text-[12px] font-bold text-slate-400 animate-pulse">{tx('Procurando nos dados...')}</p>}
                         <div ref={fimRef} />
                     </div>
-                    {memoria && (
+                    {conversa.length > 0 && (
                         <div className="shrink-0 px-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-                            <p className="text-[11px] font-semibold text-slate-400 truncate" title={tx('Eu lembro da pergunta de antes por {n} minutos. Para mudar de assunto, toque em "Nova conversa".', { n: MINUTOS_DE_MEMORIA })}>{tx('Pode continuar: "e ontem?", "e a Maria?"')}</p>
-                            <button type="button" onClick={novaConversa} className="h-10 md:h-8 shrink-0 inline-flex items-center gap-1.5 text-[12px] md:text-[11px] font-bold text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400"><Eraser className="w-3.5 h-3.5" />{tx('Nova conversa')}</button>
+                            <p className="text-[11px] font-semibold text-slate-400 truncate" title={tx('Eu lembro da pergunta de antes por {n} minutos. Para mudar de assunto, toque em "Nova conversa".', { n: MINUTOS_DE_MEMORIA })}>{memoria ? tx('Pode continuar: "e ontem?", "e a Maria?"') : ''}</p>
+                            <button type="button" onClick={novaConversa} disabled={pensando} className="h-10 md:h-8 my-1 px-3 shrink-0 ml-auto inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[12px] font-bold text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:border-blue-400 disabled:opacity-50"><Eraser className="w-3.5 h-3.5" />{tx('Nova conversa')}</button>
                         </div>
                     )}
-                    <form onSubmit={(e) => { e.preventDefault(); perguntar(texto); }} className={`shrink-0 ${memoria ? '' : 'border-t border-slate-200 dark:border-slate-800 pt-3'} px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex gap-2`}>
+                    <form onSubmit={(e) => { e.preventDefault(); perguntar(texto); }} className={`shrink-0 ${conversa.length ? '' : 'border-t border-slate-200 dark:border-slate-800 pt-3'} px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex gap-2`}>
                         <input ref={campoRef} type="text" value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={300} enterKeyHint="send" autoComplete="off"
                             placeholder={ouvindo ? tx('Pode falar...') : tx('Escreva a sua pergunta')} aria-label={tx('Escreva a sua pergunta')}
                             className={`flex-1 min-w-0 h-11 px-4 rounded-xl border bg-white dark:bg-slate-800 text-[14px] font-medium text-slate-800 dark:text-white outline-none focus:border-blue-500 ${ouvindo ? 'border-rose-400' : 'border-slate-200 dark:border-slate-700'}`} />
@@ -198,7 +207,8 @@ const JanelaPerguntas = ({ aberta, onFechar, aoAbrirTela, usuario, unidadesTodas
                             <Send className="w-4 h-4" /><span className="hidden sm:inline">{tx('Perguntar')}</span>
                         </button>
                     </form>
-                </>)}
+                    </div>
+                </div>)}
             </div>
         </Janela>
     );

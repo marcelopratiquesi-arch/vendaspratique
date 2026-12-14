@@ -24,6 +24,7 @@ export const ASSUNTO_MOVIMENTO = {
     grupo: { emoji: '📋', nome: 'Movimentação' },
     exemplos: (ctx) => [
         ['⏰', ctx.unidadeTopo ? 'Já lançou a movimentação hoje?' : 'Quais unidades não lançaram hoje?'],
+        ['📈', 'Quantas entradas este mês?'],
         ['📉', 'Quantos cancelamentos este mês?'],
     ],
 
@@ -86,7 +87,7 @@ export const ASSUNTO_MOVIMENTO = {
             return {
                 texto: varias ? `${plural(total, 'ativo', 'ativos')} somando ${com.length} de ${resumos.length} unidades.` : `${com[0].nome} tem ${plural(total, 'ativo', 'ativos')} (lançado em ${ddmm(com[0].ativosEm)}).`,
                 emoji: '👥', titulo: titulo('Alunos ativos'),
-                blocos: varias ? [bloco('🏢', '', [...com].sort((a, b) => b.ativos - a.ativos).map((r, i, l) => item(medalhas(l.map(x => x.ativos))[i], r.nome, `${r.ativos.toLocaleString('pt-BR')} (em ${ddmm(r.ativosEm)})`, { barra: r.ativos / (l[0].ativos || 1) })))] : [],
+                blocos: varias ? [bloco('🏢', 'POR UNIDADE', [...com].sort((a, b) => b.ativos - a.ativos).map((r, i, l) => item(medalhas(l.map(x => x.ativos))[i], r.nome, `${r.ativos.toLocaleString('pt-BR')} (em ${ddmm(r.ativosEm)})`, { barra: r.ativos / (l[0].ativos || 1) })), `total ${total.toLocaleString('pt-BR')}`)] : [],
                 avisos: com.length < resumos.length ? [`Sem ativos lançados: ${resumos.filter(r => r.ativos === null).map(r => r.nome).join(', ')}.`] : [],
                 avisosZap: com.length < resumos.length ? [`Sem ativos lançados: ${resumos.filter(r => r.ativos === null).map(r => r.nome).join(', ')}.`] : [],
                 detalhe: { regra: 'Ativos é uma foto do dia: usei o último número que cada unidade digitou na Movimentação.', vendas: [] }, periodoMostrado: !escopo.periodoDito,
@@ -111,7 +112,7 @@ export const ASSUNTO_MOVIMENTO = {
             return {
                 texto: `${plural(totalEntradas, 'entrada', 'entradas')} ${quando} ${onde}.`,
                 emoji: '📈', titulo: titulo('Entradas'),
-                blocos: varias ? [bloco('🏢', '', resumos.map(r => [r.nome, entradasDe(r.nome)]).sort((a, b) => b[1] - a[1]).map(([n, q], i, l) => item(medalhas(l.map(x => x[1]))[i], n, q, { barra: q / (l[0][1] || 1) })))] : [],
+                blocos: varias ? [bloco('🏢', 'POR UNIDADE', resumos.map(r => [r.nome, entradasDe(r.nome)]).sort((a, b) => b[1] - a[1]).map(([n, q], i, l) => item(medalhas(l.map(x => x[1]))[i], n, q, { barra: q / (l[0][1] || 1) })), `total ${totalEntradas}`)] : [],
                 detalhe: detalheDasVendas(vendasEntradas, 'Entrada = plano vendido no sistema. Nutri sozinho não entra.', criarQuemVendeu(ctx.equipe).quem),
             };
         }
@@ -136,14 +137,14 @@ export const ASSUNTO_MOVIMENTO = {
             return {
                 texto: `Faturamento ${quando} ${onde}: ${dinheiro(com.reduce((s, r) => s + r.faturamento, 0))}${varias ? '' : `, lançado ${ate(com[0])}`}.`,
                 emoji: '💰', titulo: titulo('Faturamento'),
-                blocos: varias ? [bloco('🏢', '', [...com].sort((a, b) => b.faturamento - a.faturamento).map((r, i, l) => item(medalhas(l.map(x => x.faturamento))[i], r.nome, `${dinheiro(r.faturamento)} (${ate(r)})`, { barra: r.faturamento / (l[0].faturamento || 1) })))] : [],
+                blocos: varias ? [bloco('🏢', 'POR UNIDADE', [...com].sort((a, b) => b.faturamento - a.faturamento).map((r, i, l) => item(medalhas(l.map(x => x.faturamento))[i], r.nome, `${dinheiro(r.faturamento)} (${ate(r)})`, { barra: r.faturamento / (l[0].faturamento || 1) })), `total ${dinheiro(com.reduce((s, r) => s + r.faturamento, 0))}`)] : [],
                 avisos: avisoFaltam, avisosZap: avisoFaltam, detalhe: { regra: `Faturamento é o dinheiro que entrou, digitado na Movimentação (Dashboard, aba Metas). Não é comissão.${regraDia}`, vendas: [] },
             };
         }
         return {
             texto: `${plural(cancelamentos, 'cancelamento', 'cancelamentos')} ${quando} ${onde}${varias ? '' : `, lançado ${ate(lancaram[0])}`}.`,
             emoji: '📉', titulo: titulo('Cancelamentos'),
-            blocos: varias ? [bloco('🏢', '', [...lancaram].sort((a, b) => b.cancelamentos - a.cancelamentos).map(r => item(r.cancelamentos ? '🔴' : '✅', r.nome, `${r.cancelamentos} (${ate(r)})`)))] : [],
+            blocos: varias ? [bloco('🏢', 'POR UNIDADE', [...lancaram].sort((a, b) => b.cancelamentos - a.cancelamentos).map((r, i, l) => item(r.cancelamentos ? '🔴' : '✅', r.nome, `${r.cancelamentos} (${ate(r)})`, { barra: r.cancelamentos / (l[0].cancelamentos || 1) })), `total ${cancelamentos}`)] : [],
             avisos: avisoFaltam, avisosZap: avisoFaltam, detalhe: { regra: `Cancelamentos são digitados na Movimentação (Dashboard, aba Metas).${regraDia}`, vendas: [] },
         };
     },

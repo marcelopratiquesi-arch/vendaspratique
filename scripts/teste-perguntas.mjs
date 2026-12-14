@@ -9,6 +9,8 @@ import { memoriaViva } from '../src/pages/Perguntas/motor/memoria.js';
 import { lerPeriodos } from '../src/pages/Perguntas/motor/periodos.js';
 import { chaveDaPergunta } from '../src/pages/Perguntas/motor/ensino.js';
 import { paraEnsinar, mudancasNaProva } from '../src/pages/Perguntas/fila.js';
+import { temas } from '../src/pages/Perguntas/temas.js';
+import { EXEMPLOS } from '../src/pages/Perguntas/motor/responder.js';
 import { contarPlanosDoCard, getCategoriaItem } from '../src/pages/AnaliseVendas/utils.js';
 import { vendaNoPeriodo } from '../src/pages/AnaliseVendas/filtroVendasPeriodo.js';
 import { montarLinhasRede } from '../src/pages/AnaliseVendas/visaoRede/calculosRede.js';
@@ -69,6 +71,19 @@ await teste('Nome de aluno só no detalhe, nunca no texto', async () => {
     const r = await pergunta('quem vendeu plus este mês');
     assert.ok(!textoInteiro(r).includes('INVENTADO')); assert.ok(r.detalhe.vendas[0].aluno.includes('INVENTADO'));
 });
+
+// Toda pergunta que a tela SUGERE (abertura e lista lateral) tem que ser respondida de verdade
+for (const [quem, c] of [['Admin', {}], ['Admin numa unidade', { topo: 'PRAIA 1' }], ['Líder', { papel: 'LIDER', unidades: ['PRAIA 1'], nome: 'OLGA DIAS TESTE' }], ['Recepção', { papel: 'RECEPCAO', unidades: ['PRAIA 1'], nome: 'PRAIA 1' }]]) {
+    await teste(`Toda pergunta sugerida é respondida: ${quem}`, async () => {
+        const x = contextoProva(c);
+        const sugeridas = [...temas(x).flatMap(t => t.itens), ...EXEMPLOS(x).flatMap(g => g.itens.map(i => i[1]))];
+        assert.ok(sugeridas.length > 10);
+        for (const q of sugeridas) {
+            const r = await responder(q, x);
+            assert.ok(r.entendeu && !r.duvida && !r.partes && r.assunto && !/^(Ainda não sei|Não achei "|Não entendi|Só estou vendo|Seu acesso)|não tem meta própria/.test(r.texto), `${q} → ${r.texto}`);
+        }
+    });
+}
 
 // ---------- DÚVIDA E ESCOLHA ----------
 await teste('Duas Marias: o botão responde da escolhida', async () => {

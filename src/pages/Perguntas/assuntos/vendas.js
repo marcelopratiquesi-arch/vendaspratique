@@ -172,6 +172,25 @@ export const ASSUNTO_VENDAS = {
         // ---- Quanto vendeu ----
         const blocos = [];
         const avisos = [];
+        // Várias unidades: uma linha por unidade, com os grupos de plano (pedido do dono, 14/12/2026)
+        const porUnidadeBloco = (totalDe, subDe) => {
+            const linhas = unidades.map(u => ({ nome: nomeUnidade(u), qtd: totalDe(u), sub: subDe?.(u) || undefined }))
+                .filter(x => x.qtd || !(ctx.unidadesDesativadas || []).some(d => mesmaUnidade(d, x.nome)))
+                .sort((a, b) => b.qtd - a.qtd || a.nome.localeCompare(b.nome, 'pt-BR'));
+            const maior = Math.max(...linhas.map(x => x.qtd), 1);
+            const marcas = medalhas(linhas.map(x => x.qtd));
+            return bloco('🏢', 'POR UNIDADE', linhas.map((x, i) => linha(x.qtd ? marcas[i] : '🔴', x.nome, x.qtd.toLocaleString('pt-BR'), { barra: x.qtd / maior, sub: x.sub })));
+        };
+        const daUnidade = (lista, u) => lista.filter(x => mesmaUnidade(x.venda.unidade, u));
+        const gruposDaUnidade = (u) => {
+            const c = contarPlanosDoCard(vendas.filter(v => mesmaUnidade(v.unidade, u)), ctx.planos, ctx.produtos);
+            const partes = [['🔵 Plus', 'PLUS'], ['🟣 Fit', 'FIT'], ['🩷 Personal', 'PERSONAL CLASS'], ['⚪ Outros', 'OUTROS PLANOS']]
+                .filter(([, g]) => c.grupos[g].total).map(([n, g]) => `${n} ${c.grupos[g].total}`);
+            if (c.nutri.total) partes.push(`🥗 Nutri ${c.nutri.total}`);
+            return partes.join(' · ');
+        };
+        const separar = unidades.length > 1 && !pessoa;
+        let nutriPorUnidade = null;
         const porItem = () => agrupar(contados, v => { const n = String(v.produto || '').trim().toUpperCase(); return { chave: n, nome: n }; });
         if (medida.tipo === 'tudo' || medida.tipo === 'plano') {
             const c = contarPlanosDoCard(medida.tipo === 'tudo' ? vendas : contados.map(x => x.venda), ctx.planos, ctx.produtos);
@@ -202,11 +221,23 @@ export const ASSUNTO_VENDAS = {
             const mapa = tecaceVigentePorUnidade((await ctx.ler.movimento({ inicio: periodo.inicio, fim: periodo.fim })).filter(l => l.data >= periodo.inicio && l.data <= periodo.fim));
             const soma = unidades.map(u => nutriDaUnidade(mapa, nomeUnidade(u), somaQtd(contados.filter(x => mesmaUnidade(x.venda.unidade, u)))));
             const adicional = soma.reduce((s, x) => s + x.adicional, 0);
+            nutriPorUnidade = new Map(unidades.map((u, i) => [u, soma[i].total]));
             if (adicional) {
                 texto = `São ${(total + adicional).toLocaleString('pt-BR')} Nutri ${quando}${em}.`;
                 blocos.push(bloco('🥗', '', [linha('🧾', 'Vendidos no sistema', total), linha('➕', 'A mais no Tecace (renovações)', adicional)]));
             }
             if (soma.some(x => x.divergencia)) avisos.push('Em alguma unidade o Tecace está menor que as vendas: vale conferir o Nutri digitado na Movimentação.');
+        }
+        if (separar) {
+            if (medida.tipo === 'tudo') {
+                const tipos = ['planos', 'produtos', 'servicos'].map(categoria => medidaDaPergunta({ categoria }, ctx).contar(vendas));
+                blocos.unshift(porUnidadeBloco(u => somaQtd(daUnidade(contados, u)), u => {
+                    const [pl, pr, se] = tipos.map(t => somaQtd(daUnidade(t, u)));
+                    return pl + pr + se ? `📋 Planos ${pl} · 📦 Produtos ${pr} · 🛠️ Serviços ${se}` : '';
+                }));
+            } else {
+                blocos.unshift(porUnidadeBloco(u => nutriPorUnidade?.get(u) ?? somaQtd(daUnidade(contados, u)), medida.tipo === 'plano' && !item ? gruposDaUnidade : null));
+            }
         }
         if (verComissao) blocos.push(bloco('💰', '', [linha('💰', 'Comissão dessas vendas', dinheiro(comissaoDe(contados)), { soTela: true })]));
         const nome = pessoa ? nomePessoa : setorPedido ? `Vendas ${setorPedido.rotulo}` : `Vendas${doQue}`;

@@ -32,7 +32,7 @@ export const proximasPerguntas = ({ p, frase, escolhas, assunto, periodo, pessoa
         if (unidades.length > 1 && !pessoa && !p.tem(/\b(unidades?|academias?)\b/)) por('Qual unidade vendeu mais?', `qual unidade vendeu mais ${item} ${quando}?`);
         if (quemVendeu) por('Quem não vendeu?', `quem não vendeu ${item} ${onde} ${quando}?`);
     } else if (assunto === 'metas') {
-        if (!p.tem(/\bbater\b/) && mesAtual(periodo, hoje)) por('Vou bater a meta?', `vou bater a meta ${onde}?`);
+        if (!p.tem(/\b(mensal|start)\b/) && mesAtual(periodo, hoje)) por('E a meta mensal?', `como está a meta mensal ${onde}?`);
         if (unidades.length > 1 && !p.tem(/\bunidades?\b/)) por('Qual unidade bateu a meta?', `qual unidade bateu a meta ${quando}?`);
     } else {
         if (!p.tem(/\bsaldo\b/)) por('Qual o saldo?', `qual o saldo ${onde} ${quando}?`);

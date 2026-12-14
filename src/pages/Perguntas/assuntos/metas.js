@@ -52,7 +52,8 @@ const QUADROS = { Nutri: ['Start', 'Mensal'], Produtos: ['Start'], Plus: ['Mensa
 
 // Quais blocos a resposta mostra: [rótulo, quadro]
 const pedidos = (alvo, quadro, varias) => {
-    if (!alvo) return quadro === 'Mensal' ? [['Nutri', 'Mensal']] : [['Nutri', 'Start'], ['Produtos', 'Start']];
+    // Pediu a "meta mensal" sem dizer qual: o card Meta Mensal inteiro
+    if (!alvo) return quadro === 'Mensal' ? [['Nutri', 'Mensal'], ['Plus', 'Mensal'], ['Personal Class', 'Mensal'], ['Ativos', 'Mensal']] : [['Nutri', 'Start'], ['Produtos', 'Start']];
     const q = (QUADROS[alvo] || []).filter(x => !quadro || x === quadro);
     // Ranking de várias unidades: um quadro só (a Start, como na mensagem da rede), a não ser que peçam a Mensal
     return (varias ? q.slice(0, 1) : q).map(x => [alvo, x]);
@@ -91,7 +92,8 @@ export const ASSUNTO_METAS = {
     modelos: ['como está a meta {periodo}?', 'quais unidades bateram a meta {periodo}?', 'quanto falta para a meta de Nutri?', 'quanto falta para a meta de produtos?'],
     grupo: { emoji: '🎯', nome: 'Metas' },
     exemplos: (ctx) => [
-        ctx.unidadeTopo ? ['🏆', 'Como está a meta?'] : ['🏆', 'Quais unidades já bateram a meta?'],
+        ['🏆', ctx.unidadeTopo ? 'Bateu a meta start?' : 'Quais unidades já bateram a meta start?'],
+        ['🥇', ctx.unidadeTopo ? 'Bateu a meta mensal?' : 'Alguma unidade bateu a meta mensal?'],
         ['🥗', 'Quanto falta para a meta de Nutri?'],
         ['📦', 'Quanto falta para a meta de produtos?'],
     ],

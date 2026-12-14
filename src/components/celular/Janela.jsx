@@ -8,13 +8,14 @@ import NaCamadaDoApp from '../NaCamadaDoApp.jsx';
 // Computador: caixa no meio da tela, largura `largura` (px, cabe no celular com min(..., 100%)), até 90% da altura, corpo rola.
 // Celular: TELA CHEIA (modo 'cheia', padrão) ou FOLHA QUE SOBE DE BAIXO (modo 'baixo', para janelas curtas: escolher uma opção).
 // O rodapé (botões) fica sempre visível, com o espaço da barra do iPhone. Esc fecha. X de 40px.
+// alta = no computador ocupa a altura toda (desfaz o encolhimento do zoom Pequeno/Médio na altura).
 // Use em toda janela nova. As antigas vão sendo trocadas tela por tela (sem mudar o que fazem).
 //
 // <Janela titulo="Editar venda" icone={Pencil} onFechar={fechar} rodape={<>...botões...</>}>conteúdo</Janela>
 // ==========================================
 const Janela = ({
     titulo, subtitulo, icone: Icone, onFechar, children, rodape,
-    largura = 560, modoCelular = 'cheia', camada = 'z-[200]', fecharNoFundo = true, semCabecalho = false, classeCorpo = 'p-4 md:p-5',
+    largura = 560, modoCelular = 'cheia', camada = 'z-[200]', fecharNoFundo = true, semCabecalho = false, classeCorpo = 'p-4 md:p-5', alta = false,
 }) => {
     useEffect(() => {
         if (!onFechar) return undefined;
@@ -35,7 +36,8 @@ const Janela = ({
             <div
                 style={{ '--largura-janela': `${largura}px` }}
                 className={`w-full md:w-[min(var(--largura-janela),100%)] flex flex-col bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden
-                    ${baixo ? 'max-h-[90dvh] rounded-t-2xl' : 'h-[100dvh] rounded-none'} md:h-auto md:max-h-[90dvh] md:rounded-2xl`}
+                    ${baixo ? 'max-h-[90dvh] rounded-t-2xl' : 'h-[100dvh] rounded-none'}
+                    ${alta ? 'md:h-[calc(100dvh/var(--escala-interface,1)-2rem)] md:max-h-none' : 'md:h-auto md:max-h-[90dvh]'} md:rounded-2xl`}
             >
                 {!semCabecalho && (
                     <div className="shrink-0 flex items-start gap-3 px-4 py-3 md:px-5 md:py-4 border-b border-slate-200 dark:border-slate-800">

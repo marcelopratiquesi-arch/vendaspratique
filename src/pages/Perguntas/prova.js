@@ -70,6 +70,9 @@ const NA_PRAIA1 = { topo: 'PRAIA 1' };
 export const PERGUNTAS_PROVA = {
     Vendas: [
         ['quantos planos vendeu hoje?', '3 planos hoje'],
+        ['quantos planos vendeu hoje?', 'PRAIA 1 — 2 · 🔵 Plus 1 · 🟣 Fit 1 · 🥗 Nutri 1'],          // separado por unidade
+        ['quantos planos vendeu hoje?', '🔴 SERRA — 0'],
+        ['quantos planos vendeu hoje?', '2 planos hoje', NA_PRAIA1, 'POR UNIDADE'],
         ['quantos planos vendeu hoje?', '2 planos hoje em PRAIA 1', NA_PRAIA1],
         ['quanto vendeu hoje', '6 itens no total hoje'],
         ['quanto vendeu hoje', 'Comissão dessas vendas — R$ 25,00'],
@@ -132,6 +135,9 @@ export const PERGUNTAS_PROVA = {
     Metas: [
         ['quanto falta para a meta de Plus?', 'Faltam 5', NA_PRAIA1],
         ['como está a meta de nutri', '✅ Nutri — 6 de 5 · bateu', NA_PRAIA1],                     // 6 com o Tecace
+        ['quais unidades já bateram a meta start?', 'PRODUTOS — meta 20', {}, 'PLUS'],
+        ['alguma unidade bateu a meta mensal?', 'PLUS (MENSAL)'],                                      // o card Mensal inteiro
+        ['bateu a meta mensal?', 'Plus (Mensal)', NA_PRAIA1],
         ['vou bater a meta de plus?', '(estimativa)', NA_PRAIA1],
         ['quanto falta pra meta de produtos', '10 de 20', NA_PRAIA1],                                  // só 10 doses contam
         ['bateu a meta start?', 'Start', LIDER, 'Mensal'],

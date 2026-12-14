@@ -17,7 +17,7 @@ const DITADO = [
 export const trocarDitado = (s) => DITADO.reduce((t, [de, para]) => t.replace(de, `$1${para}`), s);
 
 // Palavras que não mudam o sentido da pergunta
-const VAZIAS = new Set((`a o as os um uma uns umas e de da do das dos em no na nos nas num numa ao aos que qual quais quem quanto quanta quantos quantas
+const VAZIAS = new Set((`a o as os um uma uns umas e de da do das dos em no na nos nas num numa ao aos que qual quais quem quanto quanta quantos quantas alguma algum algumas alguns
  me mim pra pro para por favor ai la aqui ta tao esta estao estava foi foram fui e era eram ser sao tem tinha teve tiveram ter temos ha so ate agora ja ainda
  com sem como porfa favor voce pode consegue dizer diz fala fale falar conta conte mostra mostre mostrar ver quero queria gostaria saber sabe preciso informa informar
  claude robo assistente sistema oi ola bom boa tarde noite obrigado obrigada por gentileza se tudo toda todo todas todos geral total totais soma somando numero numeros quantidade resumo resultado resultados valor
