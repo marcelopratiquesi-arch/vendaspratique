@@ -83,9 +83,9 @@ const juntarPartes = (partes) => base({
 });
 const comoParte = (r, pergunta) => r.partes || [{ ...r, proximas: [], opcoes: r.opcoes.map(o => ({ ...o, pergunta: o.pergunta || pergunta })) }];
 // Responde cada uma. Se forem perguntas demais, ou se não deu para separar, pede para escolher
-const responderCadaUma = async (frases, ctx, ensino, escolhas, nivel) => {
+const responderCadaUma = async (frases, ctx, ensino, escolhas, nivel, limite = 4) => {
     const pedirUma = () => base({ texto: 'Entendi mais de uma pergunta. Qual você quer primeiro?', opcoes: frases.map(f => ({ rotulo: f, pergunta: f })), duvida: true });
-    if (frases.length > 4 || nivel > 2) return pedirUma();
+    if (frases.length > limite || nivel > 2) return pedirUma();
     const partes = [];
     for (const f of frases) partes.push(...comoParte(await responderDados(f, ctx, ensino, escolhas, nivel + 1), f));
     return partes.length > MAX_PARTES ? pedirUma() : juntarPartes(partes);
@@ -106,7 +106,8 @@ const medidasJuntas = (p) => {
     pecas.forEach((x, n) => {
         let j = x.i - 1;
         while (j >= 0 && ENTRE.has(ps[j])) j--;
-        if (!n || ['e', 'ou', ','].includes(ps[j])) grupos.push([x.trecho]); else grupos[grupos.length - 1].push(x.trecho);
+        // ditado sem vírgula: "quantos cancelamentos quantas entradas" também são duas
+        if (!n || ['e', 'ou', ','].includes(ps[j]) || /^quant[oa]s?$/.test(ps[x.i - 1] || '')) grupos.push([x.trecho]); else grupos[grupos.length - 1].push(x.trecho);
     });
     return grupos.filter((g, i, l) => l.findIndex(o => o.join() === g.join()) === i);
 };
@@ -143,7 +144,8 @@ const responderDados = async (pergunta, ctx, ensino, escolhas, nivel = 0) => {
 
     // ---- Duas medidas numa frase ("planos e produtos") ----
     const medidas = p.tem(/\b(lanc\w*|preench\w*)\b/) ? [] : medidasJuntas(p);
-    if (medidas.length > 1) return responderCadaUma(frasesSeparadas(p, medidas), ctx, ensino, escolhas, nivel);
+    // números juntos ("cancelamentos, entradas, nutri, plus e ativos") vão até o máximo de partes
+    if (medidas.length > 1) return responderCadaUma(frasesSeparadas(p, medidas), ctx, ensino, escolhas, nivel, p.tem(/\b(cancelamentos?|entradas?|ativos?|faturamento|saidas?|saldo)\b/) ? MAX_PARTES : 4);
 
     // ---- Período ----
     const distintos = p.periodos.filter((x, i, l) => l.findIndex(y => y.inicio === x.inicio && y.fim === x.fim) === i)

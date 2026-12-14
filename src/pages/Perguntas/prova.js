@@ -210,6 +210,9 @@ export const PERGUNTAS_PROVA = {
         ['quantos planos vendeu às 10h', 'Não achei "10h"'],
     ],
     'Duas perguntas': [
+        ['quero saber apenas os planos de hoje, somente', '3 planos hoje'],
+        ['quantos neutrons vendeu hoje?', 'Nutri hoje'],
+        ['PRAIA 2 teve quantos cancelamentos quantas entradas quantos nêutrons e quantos Plus e quantos ativos hoje', '1 Plus hoje em PRAIA 2', undefined, 'Qual você quer primeiro'],
         ['quantos planos e produtos vendeu hoje?', '3 planos hoje em todas as unidades.\n3 produtos hoje'],  // antes respondia só os planos
         ['quantos planos e quantos whey hoje', '3 planos hoje em todas as unidades.\n3 Whey hoje'],
         ['quantos planos vendeu hoje e quem vendeu mais?', '3 planos hoje em todas as unidades.\nLorrane Invento vendeu mais hoje em todas as unidades: 2 planos'],

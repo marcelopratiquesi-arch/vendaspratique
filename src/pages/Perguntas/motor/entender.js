@@ -10,7 +10,7 @@ import { PALAVRA_DE_ASSUNTO } from '../assuntos/palavras.js';
 // Trocas comuns do ditado por voz (só palavra inteira). O dicionário do Admin vem por cima, no ensino.js.
 const DITADO = [
     ['uei|uey|wey|wei|whei|uai protein|way protein', 'whey'], ['enerji|enerdi|enerd|energi|enegy|enerjy', 'energy'],
-    ['fiti|fite|feet|fitt|fitness', 'fit'], ['pluis|plas|plusi|pluz|pluss', 'plus'], ['nutre|nutris|nutricionistas?|nutry|nutricao', 'nutri'],
+    ['fiti|fite|feet|fitt|fitness', 'fit'], ['pluis|plas|plusi|pluz|pluss', 'plus'], ['nutre|nutris|nutricionistas?|nutry|nutricao|neutrons?|neutri|neutro', 'nutri'],
     ['personals|personais|personau|personal trainers?', 'personal'], ['spining|espinin|espining|spinin|espini', 'spinning'],
     ['oiapoc|oiapoqui|oyapoque', 'oiapoque'], ['si ?1|santa ines um|santa ines i', 'santa ines 1'], ['si ?2|si ?02|santa ines dois|santa ines ii', 'santa ines 2'],
     ['black friday', 'blackfriday'], ['qtos', 'quantos'], ['qtas', 'quantas'], ['qto', 'quanto'], ['vc', 'voce'], ['cancelametos?|cansela\\w*', 'cancelamentos'],
@@ -20,7 +20,7 @@ export const trocarDitado = (s) => DITADO.reduce((t, [de, para]) => t.replace(de
 // Palavras que não mudam o sentido da pergunta
 const VAZIAS = new Set((`a o as os um uma uns umas e de da do das dos em no na nos nas num numa ao aos que qual quais quem quanto quanta quantos quantas alguma algum algumas alguns
  me mim pra pro para por favor ai la aqui ta tao esta estao estava foi foram fui e era eram ser sao tem tinha teve tiveram ter temos ha so ate agora ja ainda
- com sem como porfa favor voce pode consegue dizer diz fala fale falar conta conte mostra mostre mostrar ver quero queria gostaria saber sabe preciso informa informar
+ com sem como porfa favor apenas somente voce pode consegue dizer diz fala fale falar conta conte mostra mostre mostrar ver quero queria gostaria saber sabe preciso informa informar
  claude robo assistente sistema oi ola bom boa tarde noite obrigado obrigada por gentileza se tudo toda todo todas todos geral total totais soma somando numero numeros quantidade resumo resultado resultados valor
  ne entao tipo bem muito mais menos maior menor melhor pior primeiro primeira lugar dele isso esse essa esses essas este esta desse dessa deste desta nesse nessa neste nesta
  foi sido deu dei deram fez fizeram feito feitos feitas faz fazer fizemos tivemos rolou fechou fecharam fechado fechados beleza blz ok opa uai hein cara assim saiu sairam sai saem ficou ficaram fica vai vou vao vamos indo anda andam
@@ -121,7 +121,8 @@ const lerUnidades = (tokens, unidades) => {
     });
     formas.sort((a, b) => b.ps.length - a.ps.length);
     for (let i = 0; i < tokens.length; i++) {
-        const forma = formas.find(f => f.ps.every((p, k) => tokens[i + k] && !tokens[i + k].usado && parecida(tokens[i + k].p, p)));
+        // palavra comum ("saber") não vira unidade por parecença ("Serra"): só escrita igual
+        const forma = formas.find(f => f.ps.every((p, k) => tokens[i + k] && !tokens[i + k].usado && (tokens[i + k].p === p || (!VAZIAS.has(tokens[i + k].p) && parecida(tokens[i + k].p, p)))));
         if (!forma || tokens[i - 1]?.p === 'prefeitura') continue; // PREFEITURA NEVES é plano, não a unidade Neves
         const trecho = forma.ps.map((_, k) => tokens[i + k].p).join(' ');
         forma.ps.forEach((_, k) => { tokens[i + k].usado = 'unidade'; });
