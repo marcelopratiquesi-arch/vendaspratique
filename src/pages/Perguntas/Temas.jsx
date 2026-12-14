@@ -1,14 +1,18 @@
 import React, { useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, X } from 'lucide-react';
 import { tx } from '../../i18n/traduzir.js';
 import { temas, EM_BREVE } from './temas.js';
 
-// Barra lateral com as perguntas por tema. Só no computador: no celular a tela de abertura já basta (dono, 14/12/2026)
-const Temas = ({ ctx, desligado, aoPerguntar }) => {
-    const [aberto, setAberto] = useState('dashboard');
+// As perguntas por tema, atrás do botão "Temas" (a conversa ocupa a janela; pedido do dono, 14/12/2026).
+// Abre por cima da conversa: no computador de lado, no celular na largura toda
+const Temas = ({ ctx, desligado, aoPerguntar, aoFechar }) => {
+    const [aberto, setAberto] = useState('manual');
     return (
-        <aside aria-label={tx('Temas')} className="hidden md:block w-72 shrink-0 overflow-y-auto custom-scrollbar border-r border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 p-2">
-            <p className="px-2 py-1.5 text-[11px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">{tx('Temas')}</p>
+        <aside aria-label={tx('Temas')} className="absolute inset-y-0 left-0 z-10 w-full md:w-80 overflow-y-auto custom-scrollbar border-r border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 shadow-xl p-2">
+            <div className="flex items-center justify-between gap-2">
+                <p className="px-2 py-1.5 text-[11px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">{tx('Temas')}</p>
+                <button type="button" onClick={aoFechar} aria-label={tx('Fechar temas')} className="w-10 h-10 md:w-8 md:h-8 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800"><X className="w-4 h-4" /></button>
+            </div>
             {temas(ctx).map(t => (
                 <div key={t.id}>
                     <button type="button" aria-expanded={aberto === t.id} onClick={() => setAberto(a => (a === t.id ? null : t.id))}

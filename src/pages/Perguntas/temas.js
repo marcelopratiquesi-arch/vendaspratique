@@ -4,6 +4,8 @@
 // resposta fica em EM_BREVE, só com o nome.
 // ==========================================
 import { ASSUNTOS } from './assuntos/index.js';
+import { manualDe } from './assuntos/manual.js';
+import { EXEMPLOS } from './motor/responder.js';
 
 // [assunto, pergunta, quando] — quando: 'rede' = só com várias unidades no topo em "Todas"; 'uma' = só numa unidade;
 // 'comissao' = só para quem vê a aba Comissões
@@ -48,9 +50,20 @@ const TEMAS_TODOS = [
 ];
 export const EM_BREVE = ['Cadastros', 'Unidades', 'Comunicados', 'Acessos', 'Avaliação'];
 
+// Os botões da abertura da conversa: poucos, um de cada tipo (pedido do dono: parecer uma conversa, 14/12/2026).
+// Devolve [emoji, pergunta]
+const NA_ABERTURA = ['venda', 'faturamento', 'visitante'];
+export const sugestoesDeAbertura = (ctx) => {
+    const grupos = EXEMPLOS(ctx);
+    const dados = ['metas', 'vendas', 'pendencias', 'crm'].map(id => grupos.find(g => g.id === id)?.itens[0]).filter(Boolean).slice(0, 3);
+    const como = manualDe(ctx).filter(x => NA_ABERTURA.includes(x.id)).map(x => [x.emoji, x.pergunta]);
+    return [...dados, ...como].slice(0, 5);
+};
+
 export const temas = (ctx) => {
+    const comoFazer = { id: 'manual', emoji: '📘', nome: 'Como fazer', itens: manualDe(ctx).map(x => x.pergunta) };
     const pode = new Set(ASSUNTOS.filter(a => a.permitido(ctx)).map(a => a.id));
     const rede = !ctx.unidadeTopo && ctx.unidadesPermitidas.length > 1;
-    return TEMAS_TODOS.map(t => ({ ...t, itens: t.itens.filter(([assunto, , quando]) => pode.has(assunto) && (!quando || (quando === 'comissao' ? ctx.verComissao : (quando === 'rede') === rede))).map(([, pergunta]) => pergunta) }))
-        .filter(t => t.itens.length);
+    return [comoFazer, ...TEMAS_TODOS.map(t => ({ ...t, itens: t.itens.filter(([assunto, , quando]) => pode.has(assunto) && (!quando || (quando === 'comissao' ? ctx.verComissao : (quando === 'rede') === rede))).map(([, pergunta]) => pergunta) }))
+    ].filter(t => t.itens.length);
 };

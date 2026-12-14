@@ -1,6 +1,6 @@
 // ==========================================
 // ABA PERGUNTAS — porta de entrada: pergunta → resposta
-// Ordem: dicionário → o que o Admin ensinou → (manual, etapa 2) → dados → "não entendi".
+// Ordem: dicionário → o que o Admin ensinou → manual ("como faço") → dados → "não entendi".
 // Só lê. Nunca lança, edita, confere ou apaga nada.
 //
 // ctx = {
@@ -20,6 +20,7 @@ import { acharEnsinada, aplicarDicionario, lacunasDe } from './ensino.js';
 import { iso, periodoEsteMes, ddmmaaaa } from './periodos.js';
 import { comecaComE, completar, nomeCurto, separarPerguntas, trocar, MINUTOS_DE_MEMORIA } from './memoria.js';
 import { proximasPerguntas, telasParaAbrir } from './proximas.js';
+import { responderManual } from '../assuntos/manual.js';
 import { ASSUNTOS } from '../assuntos/index.js';
 import { SEM_FICHA, PEDE_DADO_PESSOAL } from '../assuntos/futuros.js';
 import { INICIO_VENDAS, mesmaUnidade, nomeUnidade, perguntaQuemNaoVendeu, querPessoas } from '../assuntos/comum.js';
@@ -28,7 +29,7 @@ import { INICIO_VENDAS, mesmaUnidade, nomeUnidade, perguntaQuemNaoVendeu, querPe
 // Se um dia autorizar, o único lugar dela é dentro de naoEntendi(), e ela só reescreve a pergunta: quem calcula é o sistema.
 
 const ORDEM_GRUPOS = ['metas', 'vendas', 'movimento', 'pendencias', 'fechamento', 'crm'];
-const RESPONDO = 'Por enquanto respondo sobre vendas, metas, movimentação, pendências, fechamento e CRM.';
+const RESPONDO = 'Por enquanto respondo sobre vendas, metas, movimentação, pendências, fechamento, CRM e o passo a passo das tarefas do dia a dia.';
 const base = (r) => ({ emoji: '', titulo: '', blocos: [], avisosZap: [], semTextoNoZap: false, considerei: [], avisos: [], detalhe: null, opcoes: [], partes: null, proximas: [], telas: [], entendeu: true, duvida: false, ensinada: false, ...r });
 
 // "hoje (14/12/2026)" → "hoje"; "novembro/2026" → "em novembro/2026"
@@ -264,6 +265,12 @@ export const responder = (bruta, ctx, ensino = {}, escolhas = {}, memoria = null
     let ensinada = acharEnsinada(bruta, ensino, ctx);
     let pergunta = aplicarDicionario(ensinada ? ensinada.valor : bruta, ensino.apelidos);
     let continuou = false;
+    // "Como faço...?": passo a passo das telas. Não lê dados e não muda o que está lembrado da conversa
+    const manual = !ensinada && responderManual(pergunta, ctx);
+    if (manual) {
+        const partes = manual.map(x => base(x));
+        return { ...(partes.length > 1 ? juntarPartes(partes) : partes[0]), pergunta: bruta, continuou, memoria };
+    }
     if (!ensinada && memoria) {
         const c = completar(pergunta, memoria, ctx);
         if (c.duvida) return base({ ...c.duvida, duvida: true, pergunta: bruta, memoria });

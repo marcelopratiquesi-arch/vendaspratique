@@ -1,7 +1,7 @@
 // Assuntos que ainda NÃO têm ficha (etapas 2 a 5). Reconhece a pergunta para dizer a verdade ("ainda não sei")
 // em vez de responder com outra coisa. Quando o assunto ganhar a ficha dele, tirar a linha daqui.
 export const SEM_FICHA = [
-    { nome: 'o passo a passo das telas', r: /^(?:e )?como (?:eu |que eu |se |q eu )?(?:fac[oa]|fazer|lanc[oa]r?|cadastr[oa]r?|corrij[oa]|corrigir|confir[oa]|conferir|pux[oa]r?|apag[oa]r?|exclu[oia]r?|mud[oa]r?|troc[oa]r?|edit[oa]r?|coloc[oa]r?|abr[oia]r?|envi[oa]r?|import[oa]r?|us[oa]r?|entr[oa]r?|registr[oa]r?|ve[jr][oa]?)\b|\bpasso a passo\b|\bonde (?:fica|eu|encontro|vejo)\b/ },
+    { nome: 'esse passo a passo', r: /^(?:e )?como (?:eu |que eu |se |q eu )?(?:fac[oa]|fazer|lanc[oa]r?|cadastr[oa]r?|corrij[oa]|corrigir|confir[oa]|conferir|pux[oa]r?|apag[oa]r?|exclu[oia]r?|mud[oa]r?|troc[oa]r?|edit[oa]r?|coloc[oa]r?|abr[oia]r?|envi[oa]r?|import[oa]r?|us[oa]r?|entr[oa]r?|registr[oa]r?|ve[jr][oa]?)\b|\bpasso a passo\b|\bonde (?:fica|eu|encontro|vejo)\b/ },
     { nome: 'comparação e motivo', r: /\bpor ?que\b|\bcompar\w+|\b(?:mais|menos|melhor|pior) (?:do )?que\b|\bdiferenca\b|\bcai[ru]\w*|\bcresce\w*|\baument\w*|\bdiminui\w*/ },
     { nome: 'salários e gratificação', r: /\bsalarios?\b|\bgratificac\w+|\bganh(?:a|ar|ou|o|ei|am|aram)\b/ },
     { nome: 'visitantes, carteiras e listas do CRM', r: /\bvisitantes?\b|\bgeladeira\b|\bcarteiras?\b|\bresgate\b|\bmigracao\b|\bwellhub\b|\bbanco bruto\b|\bfunil\b/ },

@@ -998,8 +998,10 @@ export default function App() {
         setPerguntasAberta(false);
         // Trocar a unidade monta a tela de novo: troca primeiro (na hora) e só depois pede a aba e o período
         if (ehChefe && unidade) flushSync(() => setUnidadeGlobal(unidade));
-        pedirPeriodo(tela, periodo);
-        abrirSubaba(tela, aba);
+        if (periodo) pedirPeriodo(tela, periodo);
+        if (tela === 'alunos' && aba === 'importar') pedirImportacaoAlunos(); // "como faço": abre já no Smart Paste
+        if (aba && aba !== 'importar') abrirSubaba(tela, aba);
+        else handleNavigation(tela);
     };
     const irParaPendencia = (tipo, u) => {
         if (ehChefe && u?.unidade) setUnidadeGlobal(u.unidade);

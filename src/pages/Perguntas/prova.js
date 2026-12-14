@@ -200,7 +200,7 @@ export const PERGUNTAS_PROVA = {
         ['quantos plus e quantos fit hoje?', '2 Plus hoje em todas as unidades.\n1 Fit hoje'],
         ['é verdade que vendeu plano hoje?', 'Não achei "verdade"', {}, 'pergunta de antes'],          // "É" não é "E"
         ['e ontem?', 'Escreva a pergunta inteira'],
-        ['como eu lanço uma venda?', 'Ainda não sei responder sobre o passo a passo'],
+        ['como eu envio um comunicado?', 'Ainda não sei responder sobre esse passo a passo'],  // passo a passo que não tenho
         ['como foi hoje a venda de plus?', '2 Plus hoje'],                                             // "como foi" pede resultado, não passo a passo
         ['quantas carteiras estão cheias?', 'Ainda não sei responder sobre visitantes'],
         ['qual o salário da Lorrane?', 'Ainda não sei responder sobre salários'],
@@ -297,6 +297,23 @@ export const PERGUNTAS_PROVA = {
 };
 
 Object.assign(PERGUNTAS_PROVA, {
+    // Passo a passo (assuntos/manual.js): textos aprovados pelo dono em docs/manual-perguntas.md
+    'Como fazer': [
+        ['como eu lanço uma venda?', 'Toque em Confirmar venda'],
+        ['como cadastra alunos?', 'Toque em Salvar Cliente'],
+        ['como cadastro visitante', 'Salvar e enviar no WhatsApp'],
+        ['como colocar o faturamento na central do aluno', 'APLICAR ATUALIZAÇÕES'],
+        ['como coloco o faturamento', 'O faturamento vai em dois lugares'],
+        ['como lanço a movimentação', 'Gravar movimentação', undefined, 'APLICAR'],
+        ['lancei a venda errada, e agora?', 'Salvar Alterações'],
+        ['apaguei sem querer uma venda', 'Restaurar'],
+        ['como corrijo o CPF do aluno', 'Corrigir CPF e salvar', undefined, 'eu não mostro'],
+        ['como cadastro aluno e como lanço venda?', 'Toque em Salvar Cliente'],
+        ['como apago uma venda', 'Seu acesso não apaga venda', { ...RECEPCAO, negadas: ['205'] }, 'Excluir Registro'],
+        ['como preencho as metas', 'Seu acesso só vê as metas', { ...RECEPCAO, negadas: ['307'] }],
+        ['como está a meta mensal?', 'METAS MENSAL', undefined, 'Gravar Meta'],                              // "como está" pede número
+        ['quantos planos vendeu hoje?', '3 planos hoje', undefined, 'Toque em'],
+    ],
     Fechamento: [
         ['o que falta conferir?', '9 vendas sem conferir desde 01/11 em todas as unidades: 1 atrasada'],
         ['o que falta conferir?', 'A mais antiga é de 10/11'],

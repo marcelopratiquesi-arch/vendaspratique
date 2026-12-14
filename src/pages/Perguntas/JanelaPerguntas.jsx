@@ -1,20 +1,22 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Building2, Eraser, GraduationCap, MessageCircleQuestion, Mic, Send, Square } from 'lucide-react';
+import { BookOpen, Bot, Building2, Eraser, GraduationCap, MessageCircleQuestion, Mic, Send, Square } from 'lucide-react';
 import Janela from '../../components/celular/Janela.jsx';
 import { avisar } from '../../components/avisar.js';
 import { tx } from '../../i18n/traduzir.js';
-import { responder, EXEMPLOS } from './motor/responder.js';
+import { responder } from './motor/responder.js';
 import { memoriaViva, MINUTOS_DE_MEMORIA } from './motor/memoria.js';
 import { montarContexto } from './dados.js';
 import { gravarPergunta, lerCaderno, lerEnsino } from './bancoPerguntas.js';
 import { paraEnsinar } from './fila.js';
 import { useMicrofone } from './useMicrofone.js';
-import Resposta from './Resposta.jsx';
+import Resposta, { Avatar } from './Resposta.jsx';
 import Ensinar from './Ensinar.jsx';
 import Temas from './Temas.jsx';
+import { sugestoesDeAbertura } from './temas.js';
 
 // ==========================================
-// ABA PERGUNTAS (decisão do dono, 14/12/2026; docs/modelo-perguntas.md): conversa em balões por cima da tela atual.
+// ABA PERGUNTAS (decisão do dono, 14/12/2026; docs/modelo-perguntas.md): conversa em balões por cima da tela atual,
+// com cara de conversa (janela estreita, o assistente cumprimenta, temas atrás de um botão).
 // Sem IA paga. Só lê. A resposta usa as contas das telas e o login da própria pessoa.
 // Fica montada no App (fora do <main>) para a conversa não se perder ao fechar, trocar de tela ou de unidade.
 // ==========================================
@@ -26,16 +28,6 @@ const ERROS_MICROFONE = {
     network: 'Sem internet para ouvir agora. Escreva a pergunta.',
 };
 const SEM_ENSINO = { apelidos: [], respostas: [] };
-// Cor dos botões de sugestão, por assunto
-const COR_GRUPO = {
-    metas: 'border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 text-amber-900 dark:text-amber-200 hover:border-amber-400',
-    vendas: 'border-blue-200 dark:border-blue-500/30 bg-blue-50 dark:bg-blue-500/10 text-blue-900 dark:text-blue-200 hover:border-blue-400',
-    movimento: 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-900 dark:text-emerald-200 hover:border-emerald-400',
-    pendencias: 'border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-900 dark:text-rose-200 hover:border-rose-400',
-    fechamento: 'border-orange-200 dark:border-orange-500/30 bg-orange-50 dark:bg-orange-500/10 text-orange-900 dark:text-orange-200 hover:border-orange-400',
-    crm: 'border-sky-200 dark:border-sky-500/30 bg-sky-50 dark:bg-sky-500/10 text-sky-900 dark:text-sky-200 hover:border-sky-400',
-};
-
 const JanelaPerguntas = ({ aberta, onFechar, aoAbrirTela, usuario, unidadesTodas, unidadesPermitidas, unidadesDesativadas, unidadeTopo, rotuloTodas, equipe, planos, produtos, servicos, vendas, vendasProntas }) => {
     const podeEnsinar = !!usuario?.pode?.('015');
     const [texto, setTexto] = useState('');
@@ -44,6 +36,7 @@ const JanelaPerguntas = ({ aberta, onFechar, aoAbrirTela, usuario, unidadesTodas
     const [pensando, setPensando] = useState(false);
     const [ensinando, setEnsinando] = useState(false);
     const [editando, setEditando] = useState(false);
+    const [verTemas, setVerTemas] = useState(false);
     const [ensino, setEnsino] = useState(SEM_ENSINO);
     const [caderno, setCaderno] = useState(null);
     const [fila, setFila] = useState([]);
@@ -104,7 +97,7 @@ const JanelaPerguntas = ({ aberta, onFechar, aoAbrirTela, usuario, unidadesTodas
         const pergunta = String(bruta).trim().slice(0, 300);
         if (!pergunta || pensando || !pronto) return;
         largar();
-        setPensando(true); setTexto('');
+        setPensando(true); setTexto(''); setVerTemas(false);
         const chave = proximaChave.current++;
         setConversa(c => [...c, { chave, pergunta: mostrar || pergunta }]);
         const antes = memoriaViva(memoria);
@@ -134,14 +127,19 @@ const JanelaPerguntas = ({ aberta, onFechar, aoAbrirTela, usuario, unidadesTodas
         setMemoria(null);
         setConversa([]);
         setTexto('');
+        setVerTemas(false);
         campoRef.current?.focus();
     };
 
     if (!aberta) return null;
     const onde = unidadeTopo || (unidadesPermitidas.length === 1 ? unidadesPermitidas[0] : rotuloTodas || tx('Todas as unidades'));
+    // O login da Recepção é da unidade, não da pessoa: cumprimenta sem nome
+    const primeiro = usuario?.role === 'RECEPCAO' ? '' : String(usuario?.nome || '').trim().split(/\s+/)[0];
+    const nome = primeiro ? primeiro.charAt(0).toUpperCase() + primeiro.slice(1).toLowerCase() : '';
+    const balao = 'rounded-2xl rounded-tl-sm border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-sm';
 
     return (
-        <Janela titulo={tx('Perguntas')} icone={MessageCircleQuestion} onFechar={editando ? undefined : onFechar} largura={1360} alta classeCorpo="p-0" fecharNoFundo={!ensinando}
+        <Janela titulo={tx('Assistente Pratique')} icone={Bot} onFechar={editando ? undefined : onFechar} largura={ensinando ? 1100 : 720} alta classeCorpo="p-0" fecharNoFundo={!ensinando}
             subtitulo={<span className="inline-flex items-center gap-1"><Building2 className="w-3.5 h-3.5 shrink-0" />{onde}</span>}>
             <div className="h-full flex flex-col">
                 {podeEnsinar && (
@@ -158,37 +156,48 @@ const JanelaPerguntas = ({ aberta, onFechar, aoAbrirTela, usuario, unidadesTodas
                 {!guardando && podeEnsinar && <p className="shrink-0 px-4 py-2 text-[12px] font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-500/10">{tx('Respondo normalmente, mas ainda não guardo as perguntas: falta rodar o passo 1 do SQL 2026-12-14-perguntas.')}</p>}
                 {ensinando ? (
                     <Ensinar ctx={ctx} pronto={pronto} guardando={guardando} ensino={ensino} caderno={caderno} fila={fila} recarregar={recarregar} nome={usuario?.nome} aoEditar={setEditando} />
-                ) : (<div className="flex-1 min-h-0 flex">
-                    {pronto && <Temas ctx={ctx} desligado={pensando} aoPerguntar={(q) => perguntar(q, { inteira: true })} />}
-                    <div className="flex-1 min-w-0 flex flex-col">
-                    <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 space-y-4" aria-live="polite">
+                ) : (<div className="flex-1 min-h-0 flex flex-col">
+                    <div className="relative flex-1 min-h-0 flex flex-col">
+                    {verTemas && pronto && <Temas ctx={ctx} desligado={pensando} aoPerguntar={(q) => perguntar(q, { inteira: true })} aoFechar={() => setVerTemas(false)} />}
+                    <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar bg-slate-100 dark:bg-slate-950/60 p-3 md:p-4 space-y-4" aria-live="polite">
                         {conversa.length === 0 && (
-                            <div className="space-y-3">
-                                <p className="text-[14px] font-bold text-slate-700 dark:text-slate-200">{tx('Pergunte do seu jeito, escrevendo ou falando. Por enquanto respondo sobre vendas, metas, movimentação, pendências, fechamento e CRM.')}</p>
-                                {!pronto && <p className="text-[12px] font-bold text-slate-400 animate-pulse">{tx('Carregando os dados...')}</p>}
-                                {pronto && EXEMPLOS(ctx).map(g => (
-                                    <div key={g.id} className="space-y-1.5">
-                                        <p className="text-[11px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400"><span aria-hidden="true">{g.emoji}</span> {tx(g.nome)}</p>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                            {g.itens.map(([emoji, pergunta]) => (
+                            <div className="flex gap-2">
+                                <Avatar />
+                                <div className="flex-1 min-w-0 space-y-2">
+                                    <div className={`${balao} w-fit max-w-full px-4 py-3 space-y-1`}>
+                                        <p className="text-[15px] font-bold text-slate-800 dark:text-slate-100">{nome ? tx('Oi, {nome}! 👋 O que você quer saber?', { nome }) : tx('Oi! 👋 O que você quer saber?')}</p>
+                                        <p className="text-[13px] font-medium text-slate-500 dark:text-slate-400">{tx('Escreva ou fale do seu jeito: um número (vendas, metas, pendências...) ou "como faço...".')}</p>
+                                    </div>
+                                    {!pronto && <p className="text-[12px] font-bold text-slate-400 animate-pulse">{tx('Carregando os dados...')}</p>}
+                                    {pronto && (
+                                        <div className="flex flex-col items-start gap-2">
+                                            {sugestoesDeAbertura(ctx).map(([emoji, pergunta]) => (
                                                 <button key={pergunta} type="button" onClick={() => perguntar(pergunta, { inteira: true })}
-                                                    className={`min-h-11 px-3 py-2 rounded-xl border text-[13px] font-bold text-left flex items-center gap-2.5 shadow-sm transition-transform hover:-translate-y-0.5 ${COR_GRUPO[g.id]}`}>
-                                                    <span aria-hidden="true" className="text-[18px] shrink-0">{emoji}</span>{pergunta}
+                                                    className="min-h-10 px-3.5 py-2 rounded-full border border-blue-300 dark:border-blue-500/50 bg-white dark:bg-slate-900 text-[13px] font-bold text-left text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-500/10">
+                                                    <span aria-hidden="true">{emoji}</span> {pergunta}
                                                 </button>
                                             ))}
                                         </div>
-                                    </div>
-                                ))}
+                                    )}
+                                </div>
                             </div>
                         )}
                         {conversa.map((c, i) => (
-                            <div key={c.chave} ref={i === conversa.length - 1 ? ultimaRef : null} className="space-y-2">
-                                <p className="ml-auto max-w-[85%] w-fit rounded-2xl rounded-tr-sm bg-blue-600 text-white px-4 py-2 text-[14px] font-semibold break-words">{c.pergunta}</p>
+                            <div key={c.chave} ref={i === conversa.length - 1 ? ultimaRef : null} className="space-y-3">
+                                <p className="ml-auto max-w-[85%] w-fit rounded-2xl rounded-tr-sm bg-blue-600 text-white px-4 py-2 text-[14px] font-semibold break-words shadow-sm">{c.pergunta}</p>
                                 {c.r && <Resposta item={c} ultima={i === conversa.length - 1} aoEscolher={escolher} aoAbrir={aoAbrirTela} />}
                             </div>
                         ))}
-                        {pensando && <p className="text-[12px] font-bold text-slate-400 animate-pulse">{tx('Procurando nos dados...')}</p>}
+                        {pensando && (
+                            <div className="flex gap-2" role="status" aria-label={tx('Procurando nos dados...')}>
+                                <Avatar />
+                                <div className={`${balao} px-4 py-3 flex items-center gap-1`}>
+                                    {[0, 150, 300].map(ms => <span key={ms} className="w-2 h-2 rounded-full bg-slate-400 animate-bounce" style={{ animationDelay: `${ms}ms` }} />)}
+                                </div>
+                            </div>
+                        )}
                         <div ref={fimRef} />
+                    </div>
                     </div>
                     {conversa.length > 0 && (
                         <div className="shrink-0 px-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
@@ -197,20 +206,23 @@ const JanelaPerguntas = ({ aberta, onFechar, aoAbrirTela, usuario, unidadesTodas
                         </div>
                     )}
                     <form onSubmit={(e) => { e.preventDefault(); perguntar(texto); }} className={`shrink-0 ${conversa.length ? '' : 'border-t border-slate-200 dark:border-slate-800 pt-3'} px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex gap-2`}>
+                        <button type="button" onClick={() => setVerTemas(v => !v)} aria-pressed={verTemas} disabled={!pronto} title={tx('Temas')} aria-label={tx('Temas')}
+                            className={`h-11 w-11 md:w-auto md:px-3 shrink-0 rounded-full flex items-center justify-center gap-1.5 text-[12px] font-bold disabled:opacity-50 ${verTemas ? 'bg-blue-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400'}`}>
+                            <BookOpen className="w-5 h-5 md:w-4 md:h-4" /><span className="hidden md:inline">{tx('Temas')}</span>
+                        </button>
                         <input ref={campoRef} type="text" value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={300} enterKeyHint="send" autoComplete="off"
-                            placeholder={ouvindo ? tx('Pode falar...') : tx('Escreva a sua pergunta')} aria-label={tx('Escreva a sua pergunta')}
-                            className={`flex-1 min-w-0 h-11 px-4 rounded-xl border bg-white dark:bg-slate-800 text-[14px] font-medium text-slate-800 dark:text-white outline-none focus:border-blue-500 ${ouvindo ? 'border-rose-400' : 'border-slate-200 dark:border-slate-700'}`} />
+                            placeholder={ouvindo ? tx('Pode falar...') : tx('Escreva aqui...')} aria-label={tx('Escreva a sua pergunta')}
+                            className={`flex-1 min-w-0 h-11 px-4 rounded-full border bg-white dark:bg-slate-800 text-[14px] font-medium text-slate-800 dark:text-white outline-none focus:border-blue-500 ${ouvindo ? 'border-rose-400' : 'border-slate-200 dark:border-slate-700'}`} />
                         {temMicrofone && (
                             <button type="button" onClick={ouvindo ? parar : ouvir} title={ouvindo ? tx('Parar de ouvir') : tx('Falar a pergunta')} aria-label={ouvindo ? tx('Parar de ouvir') : tx('Falar a pergunta')}
-                                className={`w-11 h-11 shrink-0 rounded-xl flex items-center justify-center ${ouvindo ? 'bg-rose-600 text-white animate-pulse' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400'}`}>
+                                className={`w-11 h-11 shrink-0 rounded-full flex items-center justify-center ${ouvindo ? 'bg-rose-600 text-white animate-pulse' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400'}`}>
                                 {ouvindo ? <Square className="w-4 h-4" fill="currentColor" /> : <Mic className="w-5 h-5" />}
                             </button>
                         )}
-                        <button type="submit" disabled={!texto.trim() || pensando || !pronto} aria-label={tx('Perguntar')} className="h-11 px-4 shrink-0 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 dark:disabled:bg-slate-700 text-white text-[13px] font-bold flex items-center gap-2">
-                            <Send className="w-4 h-4" /><span className="hidden sm:inline">{tx('Perguntar')}</span>
+                        <button type="submit" disabled={!texto.trim() || pensando || !pronto} aria-label={tx('Perguntar')} title={tx('Perguntar')} className="h-11 w-11 shrink-0 rounded-full bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 dark:disabled:bg-slate-700 text-white flex items-center justify-center">
+                            <Send className="w-4 h-4" />
                         </button>
                     </form>
-                    </div>
                 </div>)}
             </div>
         </Janela>

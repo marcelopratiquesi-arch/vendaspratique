@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertTriangle, Check, ChevronDown, Copy, ExternalLink, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { AlertTriangle, Bot, Check, ChevronDown, Copy, ExternalLink, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { paraWhatsApp, tomDaMarca } from './motor/cartao.js';
 import { avisar } from '../../components/avisar.js';
 import { localeAtual, tx } from '../../i18n/traduzir.js';
@@ -31,22 +31,22 @@ const Voto = ({ registro }) => {
         e.preventDefault();
         if (esperado.trim() && await gravar('nao', esperado.trim())) setEnviado(true);
     };
-    const botao = (ativo, cor) => `h-10 md:h-7 px-3 md:px-2.5 rounded-lg border text-[12px] md:text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors ${ativo ? `${cor} text-white border-transparent` : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400'}`;
+    const botao = (ativo, cor) => `w-10 h-10 md:w-7 md:h-7 rounded-full inline-flex items-center justify-center transition-colors ${ativo ? `${cor} text-white` : 'text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800 hover:text-blue-600 dark:hover:text-blue-400'}`;
     return (
-        <div className="space-y-2">
-            <div className="flex gap-2">
-                <button type="button" aria-pressed={voto === 'sim'} onClick={() => gravar('sim')} className={botao(voto === 'sim', 'bg-emerald-600')}><ThumbsUp className="w-3.5 h-3.5" />{tx('Ajudou')}</button>
-                <button type="button" aria-pressed={voto === 'nao'} onClick={() => { setEnviado(false); gravar('nao'); }} className={botao(voto === 'nao', 'bg-rose-600')}><ThumbsDown className="w-3.5 h-3.5" />{tx('Não ajudou')}</button>
-            </div>
-            {voto === 'nao' && enviado && <p className="text-[12px] font-bold text-emerald-600 dark:text-emerald-400">{tx('Obrigado! O Admin vai ver e me ensinar.')}</p>}
+        <>
+            <span className="ml-auto inline-flex gap-0.5">
+                <button type="button" aria-pressed={voto === 'sim'} title={tx('Ajudou')} aria-label={tx('Ajudou')} onClick={() => gravar('sim')} className={botao(voto === 'sim', 'bg-emerald-600')}><ThumbsUp className="w-4 h-4 md:w-3.5 md:h-3.5" /></button>
+                <button type="button" aria-pressed={voto === 'nao'} title={tx('Não ajudou')} aria-label={tx('Não ajudou')} onClick={() => { setEnviado(false); gravar('nao'); }} className={botao(voto === 'nao', 'bg-rose-600')}><ThumbsDown className="w-4 h-4 md:w-3.5 md:h-3.5" /></button>
+            </span>
+            {voto === 'nao' && enviado && <p className="basis-full text-[12px] font-bold text-emerald-600 dark:text-emerald-400">{tx('Obrigado! O Admin vai ver e me ensinar.')}</p>}
             {voto === 'nao' && !enviado && (
-                <form className="flex gap-2 max-w-xl" onSubmit={enviar}>
+                <form className="basis-full flex gap-2 max-w-xl" onSubmit={enviar}>
                     <input value={esperado} onChange={(e) => setEsperado(e.target.value)} maxLength={300} placeholder={tx('O que você esperava de resposta?')} aria-label={tx('O que você esperava de resposta?')}
                         className="flex-1 min-w-0 h-10 md:h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[13px] font-medium text-slate-800 dark:text-white outline-none focus:border-blue-500" />
                     <button type="submit" disabled={!esperado.trim()} className="h-10 md:h-9 px-3 rounded-xl text-[12px] font-bold text-white bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 dark:disabled:bg-slate-700">{tx('Enviar')}</button>
                 </form>
             )}
-        </div>
+        </>
     );
 };
 
@@ -127,19 +127,23 @@ const Bloco = ({ b }) => {
     );
 };
 
-export const BalaoResposta = ({ r, children }) => (
-    <div className={`max-w-[95%] md:max-w-[88%] rounded-2xl rounded-tl-sm overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 shadow-sm ${r.blocos.length ? 'w-full md:w-[520px]' : 'w-fit'}`}>
-        {r.titulo && <p className="px-4 py-2.5 bg-gradient-to-r from-[#0B1F4B] to-blue-600 text-white text-[12px] font-black uppercase tracking-wide break-words">{r.emoji} {r.titulo}</p>}
-        <div className="px-3 py-3 space-y-3">
-            <p className="px-1 text-[15px] font-bold whitespace-pre-line leading-snug break-words">{r.texto}</p>
-            {r.blocos.map((b, i) => <Bloco key={`${b.titulo}-${i}`} b={b} />)}
-            {r.avisos.map(a => <p key={a} className="px-1 flex gap-1.5 text-[12px] font-semibold text-amber-700 dark:text-amber-400"><AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />{a}</p>)}
-            {r.considerei.length > 0 && <p className="px-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">{tx('Considerei:')} {r.considerei.join(' · ')}</p>}
-            {r.ensinada && <p className="px-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">{tx('Resposta ensinada pelo Admin.')}</p>}
-            {children}
+export const BalaoResposta = ({ r }) => {
+    const cartao = !!r.titulo || r.blocos.length > 0;
+    return (
+        <div className={`max-w-full rounded-2xl rounded-tl-sm border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 shadow-sm p-2.5 space-y-2.5 ${cartao ? 'w-full md:w-[520px]' : 'w-fit'}`}>
+            <p className="px-1.5 pt-0.5 text-[15px] font-semibold whitespace-pre-line leading-snug break-words">{r.texto}</p>
+            {cartao && (
+                <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700">
+                    {r.titulo && <p className="px-3 py-2 bg-gradient-to-r from-[#0B1F4B] to-blue-600 text-white text-[12px] font-black uppercase tracking-wide break-words">{r.emoji} {r.titulo}</p>}
+                    {r.blocos.length > 0 && <div className="p-2 space-y-3">{r.blocos.map((b, i) => <Bloco key={`${b.titulo}-${i}`} b={b} />)}</div>}
+                </div>
+            )}
+            {r.avisos.map(a => <p key={a} className="px-1.5 flex gap-1.5 text-[12px] font-semibold text-amber-700 dark:text-amber-400"><AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />{a}</p>)}
+            {r.considerei.length > 0 && <p className="px-1.5 text-[11px] font-semibold text-slate-400 dark:text-slate-500">{tx('Considerei:')} {r.considerei.join(' · ')}</p>}
+            {r.ensinada && <p className="px-1.5 text-[11px] font-semibold text-slate-400 dark:text-slate-500">{tx('Resposta ensinada pelo Admin.')}</p>}
         </div>
-    </div>
-);
+    );
+};
 
 // Só copia: o sistema nunca envia nada sozinho
 const copiarTexto = async (texto) => {
@@ -169,50 +173,65 @@ const CopiarZap = ({ r }) => {
         }
     };
     return (
-        <button type="button" onClick={copiar} className="h-11 md:h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[12px] font-bold inline-flex items-center gap-2">
-            {copiado ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}{tx('Copiar para o WhatsApp')}
+        <button type="button" onClick={copiar} className="h-10 md:h-7 px-3 rounded-full border border-emerald-300 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 text-[12px] md:text-[11px] font-bold inline-flex items-center gap-1.5">
+            {copiado ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}{tx('Copiar para o WhatsApp')}
         </button>
     );
 };
 
-const BOTAO = 'min-h-10 md:min-h-8 px-3 py-1.5 rounded-xl border text-[12px] font-bold text-left';
+const BOTAO = 'min-h-10 md:min-h-8 px-3.5 py-1.5 rounded-full border bg-white dark:bg-slate-900 text-[12px] font-bold text-left';
 const Botoes = ({ lista, aoEscolher, destaque }) => (
     <div className="flex flex-wrap gap-2">
         {lista.map((o, i) => (
-            <button key={i} type="button" onClick={() => aoEscolher(o)} className={`${BOTAO} ${destaque ? 'border-blue-200 dark:border-blue-500/40 bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-500/20' : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400'}`}>{o.rotulo}</button>
+            <button key={i} type="button" onClick={() => aoEscolher(o)} className={`${BOTAO} ${destaque ? 'border-blue-300 dark:border-blue-500/50 text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-500/10' : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400'}`}>{o.rotulo}</button>
         ))}
     </div>
 );
 
-// Uma resposta (ou uma das partes, quando a frase tinha duas perguntas): balão, dúvida em botões, a conta e "Abrir na tela"
-const Parte = ({ r, escolhida, aoEscolher, aoAbrir }) => (
-    <div className="space-y-2">
-        <BalaoResposta r={r} />
-        {(r.titulo || r.ensinada) && !r.semZap && r.entendeu && !r.duvida && !r.falhou && <CopiarZap r={r} />}
-        {r.opcoes.length > 0 && !escolhida && <Botoes lista={r.opcoes} aoEscolher={aoEscolher} destaque />}
-        {(r.detalhe || (aoAbrir && r.telas.length > 0)) && (
-            <div className="flex flex-wrap items-start gap-x-4">
-                {r.detalhe && <ComoCheguei detalhe={r.detalhe} />}
-                {aoAbrir && r.telas.map(t => (
-                    <button key={t.rotulo} type="button" onClick={() => aoAbrir(t)} className="h-10 md:h-7 inline-flex items-center gap-1 text-[12px] md:text-[11px] font-bold text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:underline">
-                        <ExternalLink className="w-3.5 h-3.5" />{tx(t.rotulo)}{t.unidade ? ` (${t.unidade})` : ''}
-                    </button>
-                ))}
-            </div>
-        )}
-    </div>
+// Uma resposta (ou uma das partes, quando a frase tinha duas perguntas): balão, dúvida em botões e, numa linha só,
+// copiar, a conta, "Abrir na tela" e o voto
+const Parte = ({ r, escolhida, aoEscolher, aoAbrir, voto }) => {
+    const copia = (r.titulo || r.ensinada) && !r.semZap && r.entendeu && !r.duvida && !r.falhou;
+    const telas = aoAbrir ? r.telas : [];
+    return (
+        <div className="space-y-1.5">
+            <BalaoResposta r={r} />
+            {r.opcoes.length > 0 && !escolhida && <Botoes lista={r.opcoes} aoEscolher={aoEscolher} destaque />}
+            {(copia || r.detalhe || telas.length > 0 || voto) && (
+                <div className="w-full md:w-[520px] max-w-full flex flex-wrap items-center gap-x-3 gap-y-1">
+                    {copia && <CopiarZap r={r} />}
+                    {telas.map(t => (
+                        <button key={t.rotulo} type="button" onClick={() => aoAbrir(t)} className="h-10 md:h-7 inline-flex items-center gap-1 text-[12px] md:text-[11px] font-bold text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:underline">
+                            <ExternalLink className="w-3.5 h-3.5" />{tx(t.rotulo)}{t.unidade ? ` (${t.unidade})` : ''}
+                        </button>
+                    ))}
+                    {r.detalhe && <ComoCheguei detalhe={r.detalhe} />}
+                    {voto}
+                </div>
+            )}
+        </div>
+    );
+};
+
+export const Avatar = () => (
+    <span aria-hidden="true" className="w-7 h-7 md:w-8 md:h-8 shrink-0 rounded-full bg-gradient-to-br from-[#0B1F4B] to-blue-500 text-white flex items-center justify-center shadow-sm"><Bot className="w-4 h-4 md:w-5 md:h-5" /></span>
 );
 
 // ultima = só a última resposta mostra as próximas perguntas (as de antes já passaram)
 const Resposta = ({ item, ultima, aoEscolher, aoAbrir }) => {
     const { r, registro } = item;
     const escolher = (o) => aoEscolher(item, o);
+    const partes = r.partes || [r];
+    const voto = registro && !r.duvida ? <Voto registro={registro} /> : null;
     return (
-        <div className="space-y-2">
-            {r.continuou && <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">{tx('Entendi assim:')} “{r.pergunta}”</p>}
-            {(r.partes || [r]).map((parte, i) => <Parte key={i} r={parte} escolhida={item.escolhida} aoEscolher={escolher} aoAbrir={aoAbrir} />)}
-            {registro && !r.duvida && <Voto registro={registro} />}
-            {ultima && r.proximas.length > 0 && !item.escolhida && <Botoes lista={r.proximas} aoEscolher={escolher} />}
+        <div className="flex gap-2">
+            <Avatar />
+            <div className="flex-1 min-w-0 space-y-2">
+                {r.continuou && <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">{tx('Entendi assim:')} “{r.pergunta}”</p>}
+                {partes.map((parte, i) => <Parte key={i} r={parte} escolhida={item.escolhida} aoEscolher={escolher} aoAbrir={aoAbrir} voto={partes.length === 1 ? voto : null} />)}
+                {partes.length > 1 && voto && <div className="w-full md:w-[520px] max-w-full flex flex-wrap items-center">{voto}</div>}
+                {ultima && r.proximas.length > 0 && !item.escolhida && <Botoes lista={r.proximas} aoEscolher={escolher} />}
+            </div>
         </div>
     );
 };
