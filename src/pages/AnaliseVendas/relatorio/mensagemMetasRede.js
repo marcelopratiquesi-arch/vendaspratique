@@ -15,7 +15,7 @@ const numero = (n) => Number(n || 0).toLocaleString('pt-BR');
 // Faixas de cor pela parte da meta já feita
 const FAIXA_LARANJA = 0.5;
 const FAIXA_AMARELA = 0.75;
-const sinal = (feito, meta) => {
+export const sinal = (feito, meta) => {
     const r = feito / meta;
     if (r >= 1) return '✅';
     if (r >= FAIXA_AMARELA) return '🟡';
@@ -24,7 +24,7 @@ const sinal = (feito, meta) => {
 };
 
 // Meta que a maioria das unidades usa (empate: a maior)
-const metaDaMaioria = (valores) => {
+export const metaDaMaioria = (valores) => {
     const conta = new Map();
     valores.filter(v => v > 0).forEach(v => conta.set(v, (conta.get(v) || 0) + 1));
     let melhor = 0; let vezes = 0;

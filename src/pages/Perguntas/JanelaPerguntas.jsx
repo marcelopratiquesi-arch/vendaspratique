@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Building2, GraduationCap, MessageCircleQuestion, Mic, Send, Square } from 'lucide-react';
+import { Building2, Eraser, GraduationCap, MessageCircleQuestion, Mic, Send, Square } from 'lucide-react';
 import Janela from '../../components/celular/Janela.jsx';
 import { avisar } from '../../components/avisar.js';
 import { tx } from '../../i18n/traduzir.js';
 import { responder, EXEMPLOS } from './motor/responder.js';
+import { memoriaViva, MINUTOS_DE_MEMORIA } from './motor/memoria.js';
 import { montarContexto } from './dados.js';
 import { gravarPergunta, lerCaderno, lerEnsino } from './bancoPerguntas.js';
 import { paraEnsinar } from './fila.js';
@@ -24,11 +25,18 @@ const ERROS_MICROFONE = {
     network: 'Sem internet para ouvir agora. Escreva a pergunta.',
 };
 const SEM_ENSINO = { apelidos: [], respostas: [] };
+// Cor dos botões de sugestão, por assunto
+const COR_GRUPO = {
+    metas: 'border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 text-amber-900 dark:text-amber-200 hover:border-amber-400',
+    vendas: 'border-blue-200 dark:border-blue-500/30 bg-blue-50 dark:bg-blue-500/10 text-blue-900 dark:text-blue-200 hover:border-blue-400',
+    movimento: 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-900 dark:text-emerald-200 hover:border-emerald-400',
+};
 
-const JanelaPerguntas = ({ aberta, onFechar, usuario, unidadesTodas, unidadesPermitidas, unidadesDesativadas, unidadeTopo, rotuloTodas, equipe, planos, produtos, servicos, vendas, vendasProntas }) => {
+const JanelaPerguntas = ({ aberta, onFechar, aoAbrirTela, usuario, unidadesTodas, unidadesPermitidas, unidadesDesativadas, unidadeTopo, rotuloTodas, equipe, planos, produtos, servicos, vendas, vendasProntas }) => {
     const podeEnsinar = !!usuario?.pode?.('015');
     const [texto, setTexto] = useState('');
-    const [conversa, setConversa] = useState([]); // { chave, pergunta?, r?, registro?, escolhida? }
+    const [conversa, setConversa] = useState([]); // { chave, pergunta?, r?, registro?, escolhida? } | { chave, nova: true }
+    const [memoria, setMemoria] = useState(null); // a pergunta de antes (motor/memoria.js); some em 15 minutos ou em "Nova conversa"
     const [pensando, setPensando] = useState(false);
     const [ensinando, setEnsinando] = useState(false);
     const [editando, setEditando] = useState(false);
@@ -80,31 +88,41 @@ const JanelaPerguntas = ({ aberta, onFechar, usuario, unidadesTodas, unidadesPer
         return promessa;
     };
 
-    // mostrar = o balão azul (o texto da pergunta ou o botão tocado); registroAnterior = linha do caderno que a escolha completa
-    const perguntar = async (bruta, { mostrar, escolhas = {}, registroAnterior = null } = {}) => {
+    // mostrar = o balão azul (o texto da pergunta ou o botão tocado); registroAnterior = linha do caderno que a escolha completa;
+    // inteira = a pergunta já vem completa (botão): não junta com a de antes
+    const perguntar = async (bruta, { mostrar, escolhas = {}, registroAnterior = null, inteira = false } = {}) => {
         const pergunta = String(bruta).trim().slice(0, 300);
         if (!pergunta || pensando || !pronto) return;
         largar();
         setPensando(true); setTexto('');
         const chave = proximaChave.current++;
         setConversa(c => [...c, { chave, pergunta: mostrar || pergunta }]);
-        const r = await responder(pergunta, ctx, ensino, escolhas);
+        const antes = memoriaViva(memoria);
+        const r = await responder(pergunta, ctx, ensino, escolhas, inteira ? null : antes);
+        setMemoria(r.memoria || antes);
         let registro = null;
         if (!r.falhou && registroAnterior) {
-            registro = registroAnterior.then(id => gravarPergunta({ id, pergunta, r }));
+            registro = registroAnterior.then(id => gravarPergunta({ id, pergunta: r.pergunta || pergunta, r }));
             registro.catch(e => console.warn('Perguntas: não gravou a escolha', e?.message || e));
-        } else if (!r.falhou) registro = guardar({ pergunta, r });
-        setConversa(c => c.map(x => (x.chave === chave ? { ...x, original: pergunta, r, registro } : x)));
+        } else if (!r.falhou) registro = guardar({ pergunta: r.pergunta || pergunta, r }); // a pergunta inteira: "e ontem?" sozinho não diz nada ao Admin
+        setConversa(c => c.map(x => (x.chave === chave ? { ...x, original: r.pergunta || pergunta, r, registro } : x)));
         setPensando(false);
     };
 
     const escolher = (item, opcao) => {
         if (pensando || !pronto) return;
         setConversa(c => c.map(x => (x.chave === item.chave ? { ...x, escolhida: true } : x)));
-        if (opcao.escolhas) { perguntar(item.original, { mostrar: opcao.rotulo, escolhas: opcao.escolhas, registroAnterior: item.registro }); return; }
+        // Botão que já leva a pergunta inteira (próxima pergunta, "ela" escolhida, uma das duas perguntas)
+        if (opcao.pergunta && !opcao.sugestao) { perguntar(opcao.pergunta, { mostrar: opcao.rotulo, escolhas: opcao.escolhas, inteira: true }); return; }
+        if (opcao.escolhas) { perguntar(item.original, { mostrar: opcao.rotulo, escolhas: opcao.escolhas, registroAnterior: item.registro, inteira: true }); return; }
         // "Você quis dizer": a ligação fica sugerida para o Admin ensinar com um toque
         if (opcao.sugestao && item.registro) item.registro.then(id => gravarPergunta({ id, pergunta: item.original, r: item.r, sugestao: opcao.pergunta })).catch(() => {});
-        perguntar(opcao.pergunta);
+        perguntar(opcao.pergunta, { inteira: true });
+    };
+    const novaConversa = () => {
+        setMemoria(null);
+        setConversa(c => (c.length && !c[c.length - 1].nova ? [...c, { chave: proximaChave.current++, nova: true }] : c));
+        campoRef.current?.focus();
     };
 
     if (!aberta) return null;
@@ -134,23 +152,39 @@ const JanelaPerguntas = ({ aberta, onFechar, usuario, unidadesTodas, unidadesPer
                             <div className="space-y-3">
                                 <p className="text-[14px] font-bold text-slate-700 dark:text-slate-200">{tx('Pergunte do seu jeito, escrevendo ou falando. Por enquanto respondo sobre vendas, metas e movimentação.')}</p>
                                 {!pronto && <p className="text-[12px] font-bold text-slate-400 animate-pulse">{tx('Carregando os dados...')}</p>}
-                                <div className="flex flex-wrap gap-2">
-                                    {pronto && EXEMPLOS(ctx).map(e => (
-                                        <button key={e} type="button" onClick={() => perguntar(e)} className="min-h-10 md:min-h-8 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-[12px] font-bold text-left text-slate-600 dark:text-slate-300 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400">{e}</button>
-                                    ))}
-                                </div>
+                                {pronto && EXEMPLOS(ctx).map(g => (
+                                    <div key={g.id} className="space-y-1.5">
+                                        <p className="text-[11px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400"><span aria-hidden="true">{g.emoji}</span> {tx(g.nome)}</p>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                            {g.itens.map(([emoji, pergunta]) => (
+                                                <button key={pergunta} type="button" onClick={() => perguntar(pergunta, { inteira: true })}
+                                                    className={`min-h-11 px-3 py-2 rounded-xl border text-[13px] font-bold text-left flex items-center gap-2.5 shadow-sm transition-transform hover:-translate-y-0.5 ${COR_GRUPO[g.id]}`}>
+                                                    <span aria-hidden="true" className="text-[18px] shrink-0">{emoji}</span>{pergunta}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                ))}
                             </div>
                         )}
-                        {conversa.map(c => (
+                        {conversa.map((c, i) => c.nova ? (
+                            <p key={c.chave} className="flex items-center gap-3 text-[11px] font-bold text-slate-400 before:flex-1 before:h-px before:bg-slate-200 dark:before:bg-slate-700 after:flex-1 after:h-px after:bg-slate-200 dark:after:bg-slate-700">{tx('Nova conversa')}</p>
+                        ) : (
                             <div key={c.chave} className="space-y-2">
                                 <p className="ml-auto max-w-[85%] w-fit rounded-2xl rounded-tr-sm bg-blue-600 text-white px-4 py-2 text-[14px] font-semibold break-words">{c.pergunta}</p>
-                                {c.r && <Resposta item={c} aoEscolher={escolher} />}
+                                {c.r && <Resposta item={c} ultima={i === conversa.length - 1} aoEscolher={escolher} aoAbrir={aoAbrirTela} />}
                             </div>
                         ))}
                         {pensando && <p className="text-[12px] font-bold text-slate-400 animate-pulse">{tx('Procurando nos dados...')}</p>}
                         <div ref={fimRef} />
                     </div>
-                    <form onSubmit={(e) => { e.preventDefault(); perguntar(texto); }} className="shrink-0 border-t border-slate-200 dark:border-slate-800 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex gap-2">
+                    {memoria && (
+                        <div className="shrink-0 px-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                            <p className="text-[11px] font-semibold text-slate-400 truncate" title={tx('Eu lembro da pergunta de antes por {n} minutos. Para mudar de assunto, toque em "Nova conversa".', { n: MINUTOS_DE_MEMORIA })}>{tx('Pode continuar: "e ontem?", "e a Maria?"')}</p>
+                            <button type="button" onClick={novaConversa} className="h-10 md:h-8 shrink-0 inline-flex items-center gap-1.5 text-[12px] md:text-[11px] font-bold text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400"><Eraser className="w-3.5 h-3.5" />{tx('Nova conversa')}</button>
+                        </div>
+                    )}
+                    <form onSubmit={(e) => { e.preventDefault(); perguntar(texto); }} className={`shrink-0 ${memoria ? '' : 'border-t border-slate-200 dark:border-slate-800 pt-3'} px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex gap-2`}>
                         <input ref={campoRef} type="text" value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={300} enterKeyHint="send" autoComplete="off"
                             placeholder={ouvindo ? tx('Pode falar...') : tx('Escreva a sua pergunta')} aria-label={tx('Escreva a sua pergunta')}
                             className={`flex-1 min-w-0 h-11 px-4 rounded-xl border bg-white dark:bg-slate-800 text-[14px] font-medium text-slate-800 dark:text-white outline-none focus:border-blue-500 ${ouvindo ? 'border-rose-400' : 'border-slate-200 dark:border-slate-700'}`} />

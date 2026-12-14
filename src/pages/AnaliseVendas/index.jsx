@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useHojeIso, consumirAbaPedida, consumirRolarPedido, EVENTO_ABA_ANALISE } from './movimentoDiario.js';
 import { avisarSubabaAtual } from '../../components/subAbas.js';
+import { usePeriodoPedido } from '../../components/periodoPedido.js';
 import { supabase } from '../../supabaseClient.js';
 import { getMeses, safeIsoDate } from './utils.js';
 import { regraDoGrupo } from './regrasGrupos.js';
@@ -263,6 +264,8 @@ const AnaliseDashboard = ({ usuarioLogado, vendas = [], visitantes = [], avaliac
             setFiltroAno(hoje.getFullYear().toString());
         }
     }, [abaPrincipal]);
+    // Aba Perguntas, "Abrir no Dashboard" / "Abrir nas Metas": o período da resposta (tem que ficar DEPOIS do efeito acima)
+    usePeriodoPedido('analise', aplicarPeriodo);
 
     // Abas pelas permissões (Configurações → Permissões, 06/11/2026). A aba Dashboard é a principal (sempre).
     // Ranking global também precisa da visão de várias unidades (Admin/Mentor com o topo em "Todas").

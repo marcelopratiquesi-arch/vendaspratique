@@ -9,13 +9,17 @@
 //   equipe, pessoas (prepararPessoas), catalogo (prepararCatalogo), planos, produtos, servicos,
 //   ler: { vendas({inicio,fim}), movimento({inicio,fim}), metas({ano,mes}), semPersonal() }
 // }
-// Resposta = { texto, linhas, considerei, avisos, detalhe, opcoes, entendeu, duvida, ensinada, assunto }
+// Resposta = { texto, linhas, considerei, avisos, detalhe, opcoes, entendeu, duvida, ensinada, assunto,
+//   pergunta (a pergunta inteira, já completada pela conversa: é ela que vai para o caderno), continuou, memoria,
+//   partes (duas perguntas numa frase = uma resposta para cada), proximas (botões), telas ("Abrir no Dashboard") }
 //   entendeu: false = vai para a fila do Ensinar. duvida: true = precisa de um toque num botão para continuar.
 // ==========================================
-import { limpar, palavras, parecida, normalizarNome } from './texto.js';
+import { palavras, parecida, normalizarNome } from './texto.js';
 import { entender, comoEscreveu } from './entender.js';
 import { acharEnsinada, aplicarDicionario, lacunasDe } from './ensino.js';
 import { iso, periodoEsteMes, ddmmaaaa } from './periodos.js';
+import { comecaComE, completar, nomeCurto, separarPerguntas, trocar, MINUTOS_DE_MEMORIA } from './memoria.js';
+import { proximasPerguntas, telasParaAbrir } from './proximas.js';
 import { ASSUNTOS } from '../assuntos/index.js';
 import { SEM_FICHA, PEDE_DADO_PESSOAL } from '../assuntos/futuros.js';
 import { INICIO_VENDAS, mesmaUnidade, nomeUnidade, perguntaQuemNaoVendeu, querPessoas } from '../assuntos/comum.js';
@@ -23,7 +27,8 @@ import { INICIO_VENDAS, mesmaUnidade, nomeUnidade, perguntaQuemNaoVendeu, querPe
 // IA PAGA COMO RESERVA: DESLIGADA. O dono ainda não autorizou (docs/modelo-perguntas.md, parte 8).
 // Se um dia autorizar, o único lugar dela é dentro de naoEntendi(), e ela só reescreve a pergunta: quem calcula é o sistema.
 
-const base = (r) => ({ linhas: [], considerei: [], avisos: [], detalhe: null, opcoes: [], entendeu: true, duvida: false, ensinada: false, ...r });
+const ORDEM_GRUPOS = ['metas', 'vendas', 'movimento'];
+const base = (r) => ({ emoji: '', titulo: '', blocos: [], avisosZap: [], semTextoNoZap: false, considerei: [], avisos: [], detalhe: null, opcoes: [], partes: null, proximas: [], telas: [], entendeu: true, duvida: false, ensinada: false, ...r });
 
 // "hoje (14/12/2026)" → "hoje"; "novembro/2026" → "em novembro/2026"
 const comFrase = (p) => ({ ...p, frase: / \(/.test(p.rotulo) && !p.rotulo.startsWith('de ') ? p.rotulo.replace(/ \(.*$/, '') : p.tipo === 'periodo' ? p.rotulo : `em ${p.tipo === 'dia' ? ddmmaaaa(p.inicio) : p.rotulo}` });
@@ -54,37 +59,73 @@ const naoEntendi = (p, ctx, ensino, texto) => {
     return base({ texto: `${texto || 'Não entendi essa pergunta.'}${opcoes.length ? ' Você quis dizer:' : ' Guardei para o Admin me ensinar.'}`, opcoes, entendeu: false });
 };
 
-// Duas peças do mesmo tipo: uma pergunta de cada vez (as duas juntas chegam na etapa 2)
-const umaPorVez = (p, pecas, oQue) => base({
-    texto: `Entendi ${oQue} na mesma pergunta. Por enquanto respondo um de cada vez. Qual você quer?`,
-    opcoes: pecas.map(quero => {
-        const outras = pecas.filter(x => x !== quero).map(x => comoEscreveu(x.trecho, p.original));
-        let frase = outras.every(x => p.original.includes(x)) ? p.original : p.ditado;
-        // Tira a outra peça junto com a ligação dela ("Plus e quantos Fit" → "Plus")
-        const artigo = (quantos) => `(?:\\b(?:${quantos ? 'quant[oa]s|' : ''}da|do|de|das|dos|a|o|em|no|na)\\s+)*`;
-        outras.forEach(x => {
-            frase = frase.replace(frase === p.ditado ? limpar(x) : x, '§');
-            const antes = new RegExp(`(?:\\s(?:e|ou)\\s+|,\\s*)${artigo(true)}§`, 'i');
-            frase = antes.test(frase) ? frase.replace(antes, ' ') : frase.replace(new RegExp(`${artigo(false)}§\\s*(?:(?:e|ou)\\s+|,\\s*)?`, 'i'), '');
-        });
-        frase = frase.replace(/quant[oa]s\s+(?=quant[oa]s)/i, '').replace(/\s+([?!.])/g, '$1').replace(/\s+/g, ' ').trim();
-        return { rotulo: frase.charAt(0).toUpperCase() + frase.slice(1), pergunta: frase };
-    }),
-    duvida: true,
+// ---------- DUAS PERGUNTAS NUMA FRASE (ideia 6) ----------
+// "quantos Plus e quantos Fit hoje?" → "quantos Plus hoje?" + "quantos Fit hoje?". grupos = [[trechos de uma], [trechos da outra]]
+const frasesSeparadas = (p, grupos) => grupos.map(quero => {
+    const outras = grupos.filter(g => g !== quero).flat().map(x => comoEscreveu(x, p.original));
+    let frase = outras.every(x => trocar(p.original, x, '§') !== null) ? p.original : p.ditado;
+    // Tira a outra peça junto com a ligação dela ("Plus e quantos Fit" → "Plus")
+    const artigo = (quantos) => `(?:\\b(?:${quantos ? 'quant[oa]s|quanto|qual|quais|' : ''}da|do|de|das|dos|a|o|as|os|em|no|na)\\s+)*`;
+    outras.forEach(x => {
+        frase = trocar(frase, x, '§') ?? frase;
+        const antes = new RegExp(`(?:\\s(?:e|ou)\\s+|,\\s*)${artigo(true)}§`, 'i');
+        frase = antes.test(frase) ? frase.replace(antes, ' ') : frase.replace(new RegExp(`${artigo(false)}§\\s*(?:(?:e|ou)\\s+|,\\s*)?`, 'i'), '');
+    });
+    frase = frase.replace(/quant[oa]s\s+(?=(?:quant[oa]s?|qual|quais)\s)/i, '').replace(/\s+([?!.])/g, '$1').replace(/\s+/g, ' ').trim();
+    return frase.charAt(0).toUpperCase() + frase.slice(1);
 });
 
+const MAX_PARTES = 6;
+const juntarPartes = (partes) => base({
+    texto: partes.map(r => r.texto).join('\n'), partes, entendeu: partes.every(r => r.entendeu), assunto: partes.find(r => r.assunto)?.assunto,
+    pessoas: partes.flatMap(r => r.pessoas || []),
+});
+const comoParte = (r, pergunta) => r.partes || [{ ...r, proximas: [], opcoes: r.opcoes.map(o => ({ ...o, pergunta: o.pergunta || pergunta })) }];
+// Responde cada uma. Se forem perguntas demais, ou se não deu para separar, pede para escolher
+const responderCadaUma = async (frases, ctx, ensino, escolhas, nivel) => {
+    const pedirUma = () => base({ texto: 'Entendi mais de uma pergunta. Qual você quer primeiro?', opcoes: frases.map(f => ({ rotulo: f, pergunta: f })), duvida: true });
+    if (frases.length > 4 || nivel > 2) return pedirUma();
+    const partes = [];
+    for (const f of frases) partes.push(...comoParte(await responderDados(f, ctx, ensino, escolhas, nivel + 1), f));
+    return partes.length > MAX_PARTES ? pedirUma() : juntarPartes(partes);
+};
+
+// "planos e produtos", "cancelamentos e entradas", "planos e whey": medidas ligadas por "e", "ou" ou vírgula
+const MEDIDA = /^(planos?|produtos?|servicos?|doses?|cancelamentos?|faturamento|ativos?|entradas?|saidas?|saldo|produtividade)$/;
+const ENTRE = new Set('quantos quantas quanto qual quais o a os as de do da dos das no na'.split(' '));
+const medidasJuntas = (p) => {
+    const ps = p.ditado.match(/[a-z0-9]+|,/g) || [];
+    const itens = p.itens.map(x => x.trecho.split(' '));
+    const pecas = [];
+    for (let i = 0; i < ps.length; i++) {
+        const item = itens.find(t => t.every((w, k) => ps[i + k] === w));
+        if (item) { pecas.push({ i, trecho: item.join(' ') }); i += item.length - 1; } else if (MEDIDA.test(ps[i])) pecas.push({ i, trecho: ps[i] });
+    }
+    const grupos = [];
+    pecas.forEach((x, n) => {
+        let j = x.i - 1;
+        while (j >= 0 && ENTRE.has(ps[j])) j--;
+        if (!n || ['e', 'ou', ','].includes(ps[j])) grupos.push([x.trecho]); else grupos[grupos.length - 1].push(x.trecho);
+    });
+    return grupos.filter((g, i, l) => l.findIndex(o => o.join() === g.join()) === i);
+};
+
+// Posição do trecho na frase (os períodos são lidos por regra, não na ordem em que foram escritos)
+const onde1a = (p, trecho) => trocar(p.original, trecho, '§')?.indexOf('§') ?? 0;
+const OBRIGADO = /^(?:muito |ok |beleza )?(?:obrigad[oa]|valeu|brigad[oa])(?: (?:viu|claude|demais))?[\s.!]*$/;
 const nomeComUnidade = (c, varias) => `${c.nome}${varias ? ` (${c.unidade || 'sem unidade'})` : ''}${c.ativo === false ? ' · desligado(a)' : ''}`;
 
-const responderDados = async (pergunta, ctx, ensino, escolhas) => {
+const responderDados = async (pergunta, ctx, ensino, escolhas, nivel = 0) => {
     const p = entender(pergunta, ctx);
     if (!palavras(pergunta).length) return base({ texto: 'Escreva a pergunta.', duvida: true });
+    if (OBRIGADO.test(p.limpo)) return base({ texto: 'De nada! Pode perguntar mais.', duvida: true, semMemoria: true });
     if (PEDE_DADO_PESSOAL.test(p.limpo)) return base({ texto: 'CPF, telefone, e-mail e dados de banco eu não mostro. Procure na ficha da pessoa, na tela dela.' });
     const semFicha = SEM_FICHA.find(s => s.r.test(p.limpo) && !s.exceto?.test(p.limpo));
     if (semFicha) {
         const opcoes = sugestoes(p, ctx, ensino);
         return base({ texto: `Ainda não sei responder sobre ${semFicha.nome}. Por enquanto respondo sobre vendas, metas e movimentação. Guardei a sua pergunta.`, opcoes, entendeu: false });
     }
-    if (p.pronome && !escolhas.pessoa) return base({ texto: `Ainda não ligo "${p.pronome}" à pergunta de antes. Escreva de novo com o nome da pessoa.`, entendeu: false });
+    if (p.pronome && !escolhas.pessoa) return base({ texto: `Não sei de quem é "${p.pronome}". Escreva de novo com o nome da pessoa.`, duvida: true, semMemoria: true });
     if (p.periodos.some(x => x.invalida)) return base({ texto: `Essa data não existe: "${p.periodos.find(x => x.invalida).trecho}".` });
 
     const assunto = ASSUNTOS.find(a => a.serve(p));
@@ -93,12 +134,18 @@ const responderDados = async (pergunta, ctx, ensino, escolhas) => {
         const nomes = p.sobraram.map(x => `"${x}"`).join(', ');
         return naoEntendi(p, ctx, ensino, assunto ? `Não achei ${nomes} na equipe, no catálogo nem nas unidades${ctx.unidadeTopo ? ` de ${nomeUnidade(ctx.unidadeTopo)}` : ''}, então não vou arriscar um número.` : `Não entendi ${nomes}.`);
     }
-    if (!assunto) return naoEntendi(p, ctx, ensino, p.continuacao ? 'Ainda não lembro da pergunta de antes. Escreva a pergunta inteira.' : '');
+    if (!assunto && comecaComE(pergunta)) return base({ texto: `Não tenho a pergunta de antes: eu lembro da conversa por ${MINUTOS_DE_MEMORIA} minutos. Escreva a pergunta inteira.`, duvida: true, semMemoria: true });
+    if (!assunto) return naoEntendi(p, ctx, ensino);
     if (!assunto.permitido(ctx)) return base({ texto: `Seu acesso não mostra ${assunto.nome}, então também não posso responder aqui.`, assunto: assunto.id });
 
+    // ---- Duas medidas numa frase ("planos e produtos") ----
+    const medidas = p.tem(/\b(lanc\w*|preench\w*)\b/) ? [] : medidasJuntas(p);
+    if (medidas.length > 1) return responderCadaUma(frasesSeparadas(p, medidas), ctx, ensino, escolhas, nivel);
+
     // ---- Período ----
-    const distintos = p.periodos.filter((x, i, l) => l.findIndex(y => y.inicio === x.inicio && y.fim === x.fim) === i);
-    if (distintos.length > 1) return umaPorVez(p, distintos, 'dois períodos');
+    const distintos = p.periodos.filter((x, i, l) => l.findIndex(y => y.inicio === x.inicio && y.fim === x.fim) === i)
+        .sort((a, b) => onde1a(p, a.trecho) - onde1a(p, b.trecho));
+    if (distintos.length > 1) return responderCadaUma(frasesSeparadas(p, distintos.map(x => [x.trecho])), ctx, ensino, escolhas, nivel);
     const hoje = iso(ctx.agora);
     const dito = distintos[0] || null;
     const periodo = comFrase(dito || periodoEsteMes(ctx.agora));
@@ -133,15 +180,15 @@ const responderDados = async (pergunta, ctx, ensino, escolhas) => {
     const todas = porUnidade || (unidades.length === ctx.unidadesPermitidas.length && unidades.length > 1);
     const onde = unidades.length === 1 ? `em ${nomeUnidade(unidades[0])}` : todas ? (ctx.papel === 'ADMIN' ? 'em todas as unidades' : 'nas suas unidades') : `em ${unidades.map(nomeUnidade).join(' e ')}`;
 
-    if (p.itens.length > 1) return umaPorVez(p, p.itens, 'mais de um item');
-    if (p.setores.length > 1) return umaPorVez(p, p.setores.map(s => ({ ...s, trecho: p.ditado.match(/\b(recepcao|recepcionistas?|savers?|musculacao|professor\w*|bem-estar|lider\w*)\b/g)?.[p.setores.indexOf(s)] || s.rotulo })), 'mais de um setor');
+    if (p.itens.length > 1) return responderCadaUma(frasesSeparadas(p, p.itens.map(x => [x.trecho])), ctx, ensino, escolhas, nivel);
+    if (p.setores.length > 1) return responderCadaUma(frasesSeparadas(p, p.setores.map((s, i) => [p.ditado.match(/\b(recepcao|recepcionistas?|savers?|musculacao|professor\w*|bem-estar|lider\w*)\b/g)?.[i] || s.rotulo])), ctx, ensino, escolhas, nivel);
 
     // ---- Pessoa ----
     let pessoa = null;
     let pessoaDeFora = false;
     if (assunto.id === 'vendas') {
         const daTela = (c) => unidades.some(u => mesmaUnidade(u, c.unidade)) || c.foraDaEquipe;
-        if (p.pessoas.length > 1 && !escolhas.pessoa) return umaPorVez(p, p.pessoas, 'duas pessoas');
+        if (p.pessoas.length > 1 && !escolhas.pessoa) return responderCadaUma(frasesSeparadas(p, p.pessoas.map(x => [x.trecho])), ctx, ensino, escolhas, nivel);
         if (escolhas.pessoa) pessoa = ctx.pessoas.find(x => String(x.id ?? x.nome) === String(escolhas.pessoa)) || null;
         else if (p.pessoas.length) {
             const todos = p.pessoas[0].candidatos;
@@ -171,12 +218,21 @@ const responderDados = async (pergunta, ctx, ensino, escolhas) => {
     }
 
     const escopo = { periodo, periodoDito: !!dito, hoje: { tipo: 'dia', inicio: hoje, fim: hoje, rotulo: `hoje (${ddmmaaaa(hoje)})`, frase: 'hoje' }, unidades, onde, pessoa, pessoaDeFora, porUnidade };
+    if (assunto.id === 'movimento' && (p.itens.length || p.setores.length)) return base({ texto: `A Movimentação é da unidade inteira: não separa por ${p.itens.length ? p.itens[0].rotulo : 'setor'}. Pergunte sem ${p.itens.length ? 'o item' : 'o setor'}, ou pergunte quanto vendeu.`, assunto: assunto.id });
     const r = await assunto.responder(p, ctx, escopo);
     const avisos = [...(r.avisos || [])];
     if (pessoaDeFora) avisos.unshift(`${pessoa.nome} é da equipe de ${pessoa.unidade || 'outra unidade'}. Aqui entram só as vendas feitas ${onde}.`);
     if (periodo.inicio < INICIO_VENDAS) avisos.push(`O sistema só tem dados a partir de ${ddmmaaaa(INICIO_VENDAS)}.`);
     const considerei = [!r.periodoMostrado && `${periodo.rotulo}${dito ? '' : ' (você não disse o período)'}`, onde.replace(/^(em|nas) /, ''), pessoa && pessoa.nome, ...(r.considerei || [])].filter(Boolean);
-    return base({ ...r, avisos, considerei, assunto: assunto.id });
+    // A pergunta com a pessoa já escolhida ("Maria" → "Maria Clara"), para a conversa continuar dela
+    const frase = (pessoa && p.pessoas[0] && trocar(pergunta, p.pessoas[0].trecho, nomeCurto(pessoa.nome))) || pergunta;
+    const daEscolha = { ...(pessoa ? { pessoa: pessoa.id ?? pessoa.nome } : {}), ...(escolhas.unidade ? { unidade: escolhas.unidade } : {}) };
+    const dados = { p, frase, escolhas: daEscolha, assunto: assunto.id, periodo: r.periodoDaTela || periodo, pessoa, unidades, citadas, porUnidade, ctx };
+    return base({
+        ...r, avisos, considerei, assunto: assunto.id, pergunta: frase, escolhas: daEscolha,
+        pessoas: (pessoa ? [pessoa] : r.citados || []).map(c => ({ id: c.id ?? c.nome, nome: c.nome })),
+        proximas: proximasPerguntas(dados), telas: telasParaAbrir(dados),
+    });
 };
 
 // Quando a leitura dos dados falha, diz que falhou: nunca responde com um pedaço como se fosse tudo
@@ -187,11 +243,50 @@ const comErro = async (fn) => {
     }
 };
 
-export const responder = (pergunta, ctx, ensino = {}, escolhas = {}) => comErro(async () => {
-    const ensinada = acharEnsinada(pergunta, ensino, ctx);
-    if (ensinada?.resposta.modo === 'texto') return base({ texto: ensinada.valor, ensinada: true });
-    const r = await responderDados(aplicarDicionario(ensinada ? ensinada.valor : pergunta, ensino.apelidos), ctx, ensino, escolhas);
-    return { ...r, ensinada: !!ensinada };
+// O que fica lembrado depois da resposta. O que não foi entendido não apaga a conversa
+const lembrar = (r, pergunta, escolhas, antes, ctx) => {
+    if (r.semMemoria || !(r.assunto || r.duvida || r.partes)) return antes;
+    const pessoas = r.pessoas?.length ? r.pessoas.filter((x, i, l) => l.findIndex(y => y.id === x.id) === i) : antes?.pessoas || [];
+    return { pergunta: r.pergunta || pergunta, escolhas: r.escolhas || escolhas, pessoas, quando: ctx.agora.getTime() };
+};
+
+// memoria = a da última resposta (r.memoria), ou null quando a conversa é nova ou passou dos 15 minutos
+export const responder = (bruta, ctx, ensino = {}, escolhas = {}, memoria = null) => comErro(async () => {
+    let ensinada = acharEnsinada(bruta, ensino, ctx);
+    let pergunta = aplicarDicionario(ensinada ? ensinada.valor : bruta, ensino.apelidos);
+    let continuou = false;
+    if (!ensinada && memoria) {
+        const c = completar(pergunta, memoria, ctx);
+        if (c.duvida) return base({ ...c.duvida, duvida: true, pergunta: bruta, memoria });
+        if (c.continuou) {
+            continuou = true; pergunta = c.pergunta; escolhas = { ...c.escolhas, ...escolhas };
+            ensinada = acharEnsinada(pergunta, ensino, ctx);
+            if (ensinada) pergunta = aplicarDicionario(ensinada.valor, ensino.apelidos);
+        }
+    }
+    if (ensinada?.resposta.modo === 'texto') return base({ texto: ensinada.valor, ensinada: true, pergunta: bruta, memoria });
+
+    const separadas = separarPerguntas(pergunta, ctx);
+    let r, nova = memoria;
+    if (separadas) {
+        // Cada pergunta é completada pela de antes: "quantos planos hoje e quem vendeu mais?"
+        const partes = [];
+        for (const [i, texto] of separadas.entries()) {
+            const c = i ? completar(comecaComE(texto) ? texto : `e ${texto}`, nova, ctx) : { pergunta: texto, escolhas };
+            const parte = c.duvida ? base({ ...c.duvida, duvida: true }) : await responderDados(c.pergunta, ctx, ensino, c.escolhas);
+            if (!c.duvida) nova = lembrar(parte, c.pergunta, c.escolhas, nova, ctx);
+            partes.push(...comoParte(parte, c.pergunta));
+        }
+        r = juntarPartes(partes);
+        // "e ontem?" depois das duas vale para as duas
+        nova = { pergunta, escolhas: {}, pessoas: nova?.pessoas || [], quando: ctx.agora.getTime() };
+    } else {
+        r = await responderDados(pergunta, ctx, ensino, escolhas);
+        nova = lembrar(r, pergunta, escolhas, memoria, ctx);
+    }
+    return { ...r, ensinada: !!ensinada, pergunta: ensinada && !continuou ? bruta : r.pergunta || pergunta, continuou, memoria: nova };
 });
 
-export const EXEMPLOS = (ctx) => ASSUNTOS.filter(a => a.permitido(ctx)).flatMap(a => a.exemplos.map(e => e));
+// Botões de sugestão, por assunto, na ordem Metas · Vendas · Movimentação
+export const EXEMPLOS = (ctx) => ASSUNTOS.filter(a => a.permitido(ctx)).map(a => ({ ...a.grupo, id: a.id, itens: a.exemplos(ctx) }))
+    .sort((a, b) => ORDEM_GRUPOS.indexOf(a.id) - ORDEM_GRUPOS.indexOf(b.id));

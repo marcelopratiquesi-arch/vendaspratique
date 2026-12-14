@@ -8,6 +8,7 @@
 // ==========================================
 import { prepararCatalogo, prepararPessoas } from './motor/entender.js';
 import { responder } from './motor/responder.js';
+import { linhaDoItem } from './motor/cartao.js';
 
 export const AGORA_PROVA = new Date(2026, 11, 14, 10, 0, 0);
 const UNIDADES = ['PRAIA 1', 'PRAIA 2', 'SERRA'];
@@ -65,16 +66,16 @@ const LIDER = { papel: 'LIDER', unidades: ['PRAIA 1'], nome: 'OLGA DIAS TESTE' }
 const NA_PRAIA1 = { topo: 'PRAIA 1' };
 
 // [pergunta, trecho que a resposta inteira tem que conter, contexto?, o que ela NÃO pode conter?]
-// A resposta inteira = texto + linhas + "Considerei" + avisos + botões
+// A resposta inteira = título + texto + blocos + "Considerei" + avisos + botões
 export const PERGUNTAS_PROVA = {
     Vendas: [
         ['quantos planos vendeu hoje?', '3 planos hoje'],
         ['quantos planos vendeu hoje?', '2 planos hoje em PRAIA 1', NA_PRAIA1],
         ['quanto vendeu hoje', '6 itens no total hoje'],
-        ['quanto vendeu hoje', 'Comissão dessas vendas: R$ 25,00'],
+        ['quanto vendeu hoje', 'Comissão dessas vendas — R$ 25,00'],
         ['Quantos planos a Lorrane vendeu ontem?', 'Lorrane Invento não vendeu nenhum plano ontem'],
         ['quanto a lohane vendeu hoje', 'Lorrane Invento vendeu 2 itens hoje'],                        // ditado troca o nome
-        ['quanto a Lorrane vendeu este mês', 'Planos: 3 (Plus 2, Fit 1)'],                             // repetido conta 1
+        ['quanto a Lorrane vendeu este mês', 'PLANOS — total 3\n🔵 Plus — 2\n🟣 Fit — 1'],                             // repetido conta 1
         ['qual plano vende mais este mês?', 'PLUS, com 3'],
         ['qual produto vende mais', 'ENERGY LIMÃO DOSE ÚNICA 20G, com 9'],
         ['quem vendeu mais esse mês', 'vendeu mais este mês'],
@@ -88,7 +89,7 @@ export const PERGUNTAS_PROVA = {
         ['quantas reavaliações fizemos ontem', '1 REAVALIAÇÃO ontem'],
         ['quantos serviços ontem', '1 serviço ontem'],
         ['quantos nutri hoje', '1 Nutri hoje'],
-        ['quantos nutri este mês', 'A mais no Tecace (renovações): 5'],
+        ['quantos nutri este mês', 'A mais no Tecace (renovações) — 5'],
         ['quem não vendeu hoje?', 'SERRA', undefined, 'Maria Rita'],                                   // várias unidades: as UNIDADES (14/12/2026)
         ['quem não vendeu hoje?', 'não só PRAIA 1', NA_PRAIA1, 'Maria Rita'],                          // mesmo com o topo numa só
         ['quem não vendeu hoje?', 'Ver as pessoas de PRAIA 1', NA_PRAIA1],
@@ -125,17 +126,21 @@ export const PERGUNTAS_PROVA = {
         ['quantos planos em março', 'só tem dados a partir de', {}, 'Marco Lima'],
         ['quanto o Marco vendeu este mês', 'Marco Lima vendeu 1 item este mês'],
         ['quantos planos vendeu dia 31/02', 'Essa data não existe'],
-        ['quantos planos hoje e ontem', 'dois períodos'],
+        ['quantos planos hoje e ontem', '3 planos hoje em todas as unidades.\n1 plano ontem'],                  // duas perguntas numa frase (etapa 2)
         ['quantos planos semana passada', '07/12 a 13/12/2026'],
     ],
     Metas: [
         ['quanto falta para a meta de Plus?', 'Faltam 5', NA_PRAIA1],
-        ['como está a meta de nutri', 'Nutri (Start): 6 de 5 · bateu', NA_PRAIA1],                     // 6 com o Tecace
+        ['como está a meta de nutri', '✅ Nutri — 6 de 5 · bateu', NA_PRAIA1],                     // 6 com o Tecace
         ['vou bater a meta de plus?', '(estimativa)', NA_PRAIA1],
         ['quanto falta pra meta de produtos', '10 de 20', NA_PRAIA1],                                  // só 10 doses contam
         ['bateu a meta start?', 'Start', LIDER, 'Mensal'],
-        ['como estão as metas', 'PRAIA 2: 4 de 5 metas batidas'],
+        ['como estão as metas', '✅ PRAIA 2 — 1', {}, 'PLUS'],                                         // só "meta": Nutri e Produtos
+        ['quais unidades já bateram a meta?', 'PRODUTOS — meta 20', {}, 'PLUS'],
+        ['quais unidades bateram a meta?', '2 de 2 bateram a meta de Nutri'],
+        ['como está a meta?', '✅ Nutri — 6 de 5 · bateu', NA_PRAIA1, 'Plus'],
         ['como está a meta de personal', 'Sem essa meta cadastrada: PRAIA 2, SERRA'],
+        ['como está a meta de personal', '🔴 SERRA — 1 (sem meta)'],
         ['qual a meta de fit', 'não tem meta própria', NA_PRAIA1],
     ],
     Movimento: [
@@ -154,7 +159,7 @@ export const PERGUNTAS_PROVA = {
     'Não chutar': [
         ['em quantos dias vendeu plano', 'Não achei "dias"'],
         ['quanto vendeu nos dias 5 e 6', 'Não achei'],
-        ['quanto vendeu a Thaís e a Lorrane hoje', 'Quanto vendeu a Lorrane hoje'],
+        ['quanto vendeu a Thaís e a Lorrane hoje', 'Thaís Moura vendeu 1 item hoje.\nLorrane Invento vendeu 2 itens hoje.'],
         ['quanto a Joaquina vendeu hoje?', 'Não achei "joaquina"'],                                    // nome que não existe: nunca o total de todos
         ['quantos pilates vendeu hoje', 'Não achei "pilates"'],
         ['quanto a Maria vendeu hoje', 'Qual delas?'],
@@ -162,7 +167,7 @@ export const PERGUNTAS_PROVA = {
         ['quanto a serra vendeu ontem', '1 item'],
         ['quanto o Bruno Serra vendeu hoje', 'Bruno Serra não vendeu nada hoje'],                      // sobrenome igual ao nome da unidade
         ['quantos planos vendeu em praia 2 hoje', 'O seletor do topo está em PRAIA 1', NA_PRAIA1],
-        ['quantos plus e quantos fit hoje?', 'mais de um item'],
+        ['quantos plus e quantos fit hoje?', '2 Plus hoje em todas as unidades.\n1 Fit hoje'],
         ['é verdade que vendeu plano hoje?', 'Não achei "verdade"', {}, 'pergunta de antes'],          // "É" não é "E"
         ['e ontem?', 'Escreva a pergunta inteira'],
         ['como eu lanço uma venda?', 'Ainda não sei responder sobre o passo a passo'],
@@ -173,6 +178,71 @@ export const PERGUNTAS_PROVA = {
         ['quanto ela vendeu hoje', 'Escreva de novo com o nome'],
         ['bom dia', 'Não entendi'],
         ['quantos planos vendeu às 10h', 'Não achei "10h"'],
+    ],
+    'Duas perguntas': [
+        ['quantos planos e produtos vendeu hoje?', '3 planos hoje em todas as unidades.\n3 produtos hoje'],  // antes respondia só os planos
+        ['quantos planos e quantos whey hoje', '3 planos hoje em todas as unidades.\n3 Whey hoje'],
+        ['quantos planos vendeu hoje e quem vendeu mais?', '3 planos hoje em todas as unidades.\nLorrane Invento vendeu mais hoje em todas as unidades: 2 planos'],
+        ['quantos planos vendeu hoje? quem vendeu mais?', 'Lorrane Invento vendeu mais hoje'],
+        ['quantos cancelamentos e quanto faturou este mês?', '17 cancelamentos este mês em todas as unidades.\nFaturamento este mês'],
+        ['quantos cancelamentos e entradas este mês', '17 cancelamentos este mês em todas as unidades.\n6 entradas este mês'],
+        ['quanto a Lorrane e a Thaís venderam de plus hoje', 'Lorrane Invento vendeu 1 Plus hoje.\nThaís Moura vendeu 1 Plus hoje'],
+        ['quantos planos hoje, ontem e anteontem', '3 planos hoje em todas as unidades.\n1 plano ontem'],
+        ['quanto vendeu a recepção e os savers este mês', 'Saver vendeu 10 itens este mês'],
+        ['quanto falta para a meta de plus e nutri', '1 de 2 metas de Nutri bateram em PRAIA 1', NA_PRAIA1],
+        ['quanto a Maria e a Thaís venderam hoje', 'Thaís Moura vendeu 1 item hoje'],
+        ['quantos planos plus vendeu hoje e ontem', '2 Plus hoje em todas as unidades.\n1 Plus ontem'],
+        ['quantos cancelamentos de plus este mês', 'não separa por Plus'],                                // antes respondia o total de todos
+    ],
+    // [conversa, resposta da ÚLTIMA pergunta]
+    Conversa: [
+        [['Quantos planos a Lorrane vendeu hoje?', 'e ontem?'], 'Lorrane Invento não vendeu nenhum plano ontem'],
+        [['Quantos planos a Lorrane vendeu hoje?', 'e ontem?', 'e em novembro?'], 'Lorrane Invento vendeu 1 plano em novembro'],
+        [['Quantos planos a Lorrane vendeu hoje?', 'e de Fit?'], 'Lorrane Invento vendeu 1 Fit hoje'],
+        [['Quantos planos a Lorrane vendeu hoje?', 'e de Whey?'], 'Lorrane Invento não vendeu nenhum Whey hoje'],
+        [['Quantos planos a Lorrane vendeu hoje?', 'e de Whey?', 'quanto ela vendeu no mês?'], 'Lorrane Invento vendeu 5 itens este mês'],
+        [['Quantos planos a Lorrane vendeu hoje?', 'e a Thaís?'], 'Thaís Moura vendeu 1 plano hoje'],
+        [['Quantos planos a Lorrane vendeu hoje?', 'e quantos produtos?'], 'Lorrane Invento não vendeu nenhum produto hoje'],
+        [['Quantos planos a Lorrane vendeu hoje?', 'e no total?'], '6 itens no total hoje'],
+        [['Quantos planos a Lorrane vendeu hoje?', 'e quem vendeu mais?'], 'Lorrane Invento vendeu mais hoje em todas as unidades: 2 planos'],
+        [['Quantos planos a Lorrane vendeu hoje?', 'quanto vendeu ontem?'], '2 itens no total ontem', {}, 'Lorrane'],     // pergunta completa = assunto novo
+        [['quantos planos vendeu hoje', 'quantos produtos vendeu'], 'você não disse o período'],
+        [['quem vendeu mais este mês?', 'e quanto ela vendeu hoje?'], 'Maria Rita não vendeu nada hoje'],
+        [['quem vendeu mais este mês?', 'e a Thaís?'], 'Thaís Moura vendeu 1 item este mês'],
+        [['quem vendeu Plus hoje?', 'quanto ela vendeu no mês?'], 'De quem você está falando'],                          // empate: pergunta qual
+        [['quem vendeu mais planos hoje?', 'e quem não vendeu?'], '1 unidade não vendeu plano hoje'],
+        [['quem vendeu mais planos hoje?', 'e por unidade?'], 'PRAIA 1 vendeu mais hoje: 2 planos'],
+        [['qual unidade vendeu mais este mês?', 'e na serra?'], '3 itens no total este mês em SERRA'],
+        [['qual produto vende mais este mês?', 'e plano?'], 'PLUS, com 3'],
+        [['quanto a Maria vendeu hoje', 'a Clara'], 'Maria Clara vendeu 3 itens hoje'],                                  // responde a dúvida escrevendo
+        [['quanto a Maria vendeu hoje', 'a Clara', 'e ontem?'], 'Maria Clara vendeu 1 item ontem'],
+        [['quantos plus e quantos fit hoje?', 'e ontem?'], '1 Plus ontem em todas as unidades.\nNenhuma venda de Fit ontem'],
+        [['quantos planos vendeu hoje e quem vendeu mais?', 'e ontem?'], '1 plano ontem em todas as unidades.\nSó Maria Clara vendeu ontem'],
+        [['quantos planos e produtos vendeu hoje?', 'e serviços?'], 'Nenhuma venda de serviço hoje'],
+        [['quantos cancelamentos este mês?', 'e o faturamento?'], 'Faturamento este mês em todas as unidades'],
+        [['quantos cancelamentos este mês?', 'e na praia 1?'], '10 cancelamentos este mês em PRAIA 1'],
+        [['quantos cancelamentos este mês?', 'e de plus?'], '4 Plus este mês'],                                          // movimento não tem Plus: vira venda
+        [['quanto falta para a meta de Plus?', 'e de nutri?'], 'meta de Nutri'],
+        [['quanto falta para a meta de Plus?', 'e mês passado?'], 'novembro/2026', NA_PRAIA1],
+        [['quanto vendeu em serra hoje', 'e ontem'], '1 item no total ontem em SERRA'],
+        [['quanto vendeu em serra ontem', 'e quantos serviços lá?'], '1 serviço ontem em SERRA'],
+        [['quanto a recepção vendeu hoje', 'e os savers?'], 'Nenhuma venda do setor Saver hoje'],
+        [['quanto a recepção vendeu hoje', 'e ontem?'], 'Recepção vendeu 2 itens ontem'],
+        [['qual a produtividade este mês', 'e a da Lorrane?'], 'A produtividade de Lorrane Invento este mês'],
+        [['quanto eu vendi hoje?', 'e ontem?'], 'Olga Dias não vendeu nada ontem', LIDER],
+        [['quantos uei saíram hoje', 'e energy ontem'], 'Nenhuma venda de Energy ontem'],
+        [['quantos planos vendeu hoje', 'ontem'], '1 plano ontem'],                                                     // sem o "e" também vale
+        [['quantos planos vendeu hoje', 'e a Joaquina?'], 'Não achei "joaquina"', {}, '3 planos hoje em todas'],         // nunca o total de todos
+        [['quantos planos vendeu hoje', 'e a Joaquina?', 'e ontem?'], '1 plano ontem'],                                 // o erro não apaga a conversa
+        [['quantos planos vendeu hoje', 'é verdade?'], 'Não entendi "verdade"'],
+        [['quanto a Lorrane vendeu hoje', 'qual o cpf dela?'], 'eu não mostro'],
+        [['quanto a Lorrane vendeu hoje', 'e a comissão dela?'], 'Ainda não sei responder sobre comissão'],
+        [['quanto a Lorrane vendeu hoje', 'e na praia 2?'], 'Você não tem acesso aos dados de PRAIA 2', RECEPCAO],
+        [['quanto vendeu hoje', 'obrigado'], 'De nada'],
+        [['quanto ela vendeu hoje'], 'Escreva de novo com o nome'],
+        [['quantos planos vendeu hoje', 'e xpto?'], 'Não achei "xpto"'],
+        [['quem vendeu mais este mês?', 'vendas dela em novembro'], 'Maria Rita não vendeu nada em novembro'],
+        [['E aí, quanto vendeu hoje?'], '6 itens no total hoje'],
     ],
     'Quem vê o quê': [
         ['quanto vendeu hoje', '5 itens no total', RECEPCAO, 'omissão'],                               // Recepção: só a quantidade
@@ -188,7 +258,15 @@ export const PERGUNTAS_PROVA = {
     ],
 };
 
-export const textoInteiro = (r) => [r.texto, ...r.linhas, ...r.considerei, ...r.avisos, ...r.opcoes.map(o => o.rotulo)].join('\n');
+const textoDoBloco = (b) => [b.titulo && `${b.titulo} — ${b.nota}`, ...b.itens.map(i => [linhaDoItem(i), i.extra, i.sub].filter(Boolean).join(' · '))].filter(Boolean);
+export const textoInteiro = (r) => [r.titulo, r.texto, ...r.blocos.flatMap(textoDoBloco), ...r.considerei, ...r.avisos, ...r.opcoes.map(o => o.rotulo), ...(r.partes || []).map(textoInteiro)].join('\n');
+
+// Uma pergunta, ou várias seguidas lembrando da anterior → a resposta da última
+export const conversar = async (perguntas, ctx, ensino) => {
+    let r = null;
+    for (const q of [perguntas].flat()) r = await responder(q, ctx, ensino, {}, r?.memoria || null);
+    return r;
+};
 
 // Faz a prova inteira com o que foi ensinado. → { total, certas, falhas, porAssunto }
 export const fazerProva = async (ensino = {}) => {
@@ -197,9 +275,10 @@ export const fazerProva = async (ensino = {}) => {
     let total = 0;
     for (const [assunto, perguntas] of Object.entries(PERGUNTAS_PROVA)) {
         porAssunto[assunto] = { total: perguntas.length, certas: 0 };
-        for (const [pergunta, esperado, contexto, proibido] of perguntas) {
+        for (const [conversa, esperado, contexto, proibido] of perguntas) {
+            const pergunta = [conversa].flat().join(' → ');
             total += 1;
-            const r = textoInteiro(await responder(pergunta, contextoProva(contexto), ensino));
+            const r = textoInteiro(await conversar(conversa, contextoProva(contexto), ensino));
             if (r.includes(esperado) && !(proibido && r.includes(proibido))) porAssunto[assunto].certas += 1;
             else falhas.push({ assunto, pergunta, esperado, proibido, recebido: r });
         }

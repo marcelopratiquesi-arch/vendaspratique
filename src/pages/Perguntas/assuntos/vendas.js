@@ -6,6 +6,7 @@ import { contarPlanosDoCard } from '../../AnaliseVendas/utils.js';
 import { nutriDaUnidade, tecaceVigentePorUnidade } from '../../AnaliseVendas/nutriTecace.js';
 import { diaDaVenda } from '../../AnaliseVendas/painel/calculosPainel.js';
 import { ddmm, deIso } from '../motor/periodos.js';
+import { bloco, item as linha, medalhas, tituloPeriodo } from '../motor/cartao.js';
 import { setorDaPessoa } from '../../FechamentoCaixa/setorDaVenda.js';
 import {
     agrupar, comissaoDe, criarQuemVendeu, detalheDasVendas, lerVendasDoPeriodo, medidaDaPergunta, mesmaUnidade, nomeUnidade,
@@ -34,7 +35,13 @@ export const ASSUNTO_VENDAS = {
         'quanto vendeu {periodo}?', 'quantos planos vendeu {periodo}?', 'quem vendeu mais {periodo}?', 'quanto vendeu de {item} {periodo}?', 'quanto {pessoa} vendeu {periodo}?',
         'qual plano vende mais {periodo}?', 'qual produto vende mais {periodo}?', 'quem não vendeu {periodo}?', 'quantos produtos vendeu {periodo}?', 'qual a produtividade {periodo}?', 'qual unidade vendeu mais {periodo}?', 'qual dia vendeu mais {periodo}?',
     ],
-    exemplos: ['Quantos planos vendeu hoje?', 'Quem vendeu mais este mês?', 'Qual produto vende mais este mês?', 'Quem não vendeu hoje?'],
+    grupo: { emoji: '🛒', nome: 'Vendas' },
+    exemplos: (ctx) => [
+        ['📋', 'Quantos planos vendeu hoje?'],
+        ['🥇', 'Quem vendeu mais este mês?'],
+        ['📦', 'Qual produto vende mais este mês?'],
+        ['🔴', ctx.unidadesPermitidas.length > 1 ? 'Quais unidades não venderam hoje?' : 'Quem não vendeu hoje?'],
+    ],
 
     responder: async (p, ctx, escopo) => {
         const { periodo, unidades, pessoa, onde } = escopo;
@@ -52,6 +59,10 @@ export const ASSUNTO_VENDAS = {
         const em = pessoa ? '' : ` ${onde}`;
         const nomePessoa = pessoa ? (curtos.get(pessoa.nome) || pessoa.nome) : '';
         const verComissao = ctx.verComissao;
+        // Título da mensagem: "VENDAS DE PLUS – HOJE (14/12) – VENEZA"
+        const sufixo = `${tituloPeriodo(periodo, ctx.agora)}${unidades.length === 1 ? ` – ${nomeUnidade(unidades[0])}` : ''}`;
+        const titulo = (nome) => `${nome.toUpperCase()} – ${sufixo}`;
+        const doQue = medida.tipo === 'tudo' ? '' : ` de ${medida.rotulo[1]}`;
 
         // ---- Unidades que NÃO venderam (quem tem várias unidades; a rede toda, mesmo com o topo numa só) ----
         if (escopo.porUnidade) {
@@ -62,7 +73,8 @@ export const ASSUNTO_VENDAS = {
             const periodoDito = p.periodos[0]?.trecho || 'este mês';
             return {
                 texto: sem.length ? `${plural(sem.length, 'unidade não vendeu', 'unidades não venderam')}${oQue || ' nada'} ${quando}, de ${unidades.length}.` : `Todas as ${unidades.length} unidades já venderam${oQue} ${quando}.`,
-                linhas: sem,
+                emoji: '🚨', titulo: `SEM VENDA${oQue.toUpperCase()} – ${tituloPeriodo(periodo, ctx.agora)}`,
+                blocos: sem.length ? [bloco('🏢', '', sem.map(u => linha('🔴', u)))] : [],
                 avisos: ctx.unidadeTopo ? [`Olhei ${ctx.papel === 'ADMIN' ? 'a rede toda' : 'todas as suas unidades'}, não só ${nomeUnidade(ctx.unidadeTopo)}.`] : [],
                 opcoes: [{ rotulo: `Ver as pessoas${soTopo}`, pergunta: `quais pessoas não venderam${medida.tipo === 'tudo' ? '' : ` ${p.itens[0]?.trecho || medida.rotulo[1]}`} ${periodoDito}?` }],
             };
@@ -75,10 +87,11 @@ export const ASSUNTO_VENDAS = {
                 && (setorPedido ? setorDaPessoa(c).chave === setorPedido.chave : ['RECEPCAO', 'SAVER'].includes(setorDaPessoa(c).chave)));
             const zerados = cobrados.filter(c => !venderam.has(`id:${c.id ?? c.nome}`)).sort((a, b) => String(a.unidade).localeCompare(String(b.unidade)) || a.nome.localeCompare(b.nome, 'pt-BR'));
             const oQue = medida.tipo === 'tudo' ? 'nada' : `nenhum ${medida.rotulo[0]}`;
-            if (!cobrados.length) return { texto: `Não achei ${setorPedido ? setorPedido.rotulo : 'Recepção nem Saver'} com cadastro ativo na Equipe ${onde}.`, linhas: [] };
+            if (!cobrados.length) return { texto: `Não achei ${setorPedido ? setorPedido.rotulo : 'Recepção nem Saver'} com cadastro ativo na Equipe ${onde}.` };
             return {
                 texto: zerados.length ? `${plural(zerados.length, 'pessoa não vendeu', 'pessoas não venderam')} ${oQue} ${quando}${em}.` : `Todo mundo já vendeu ${quando}${em}.`,
-                linhas: zerados.map(c => `${curtos.get(c.nome) || c.nome} · ${setorDaPessoa(c).rotulo}${unidades.length > 1 ? ` · ${nomeUnidade(c.unidade)}` : ''}`),
+                emoji: '🚨', titulo: titulo(zerados.length ? `Sem venda${doQue}` : 'Todo mundo vendeu'),
+                blocos: zerados.length ? [bloco('👤', '', zerados.map(c => linha('🔴', `${curtos.get(c.nome) || c.nome} · ${setorDaPessoa(c).rotulo}${unidades.length > 1 ? ` · ${nomeUnidade(c.unidade)}` : ''}`)))] : [],
                 considerei: [setorPedido ? `setor ${setorPedido.rotulo}` : 'só Recepção e Saver com cadastro ativo'],
             };
         }
@@ -92,8 +105,9 @@ export const ASSUNTO_VENDAS = {
         const menos = p.tem(/\b(menos|pior|menor)\b/);
         const ordenar = (l) => (menos ? [...l].reverse() : l);
         const nadaVendido = () => ({
-            texto: pessoa ? `${nomePessoa} não vendeu ${medida.tipo === 'tudo' ? 'nada' : `nenhum ${medida.rotulo[0]}`} ${quando}${escopo.pessoaDeFora ? ` ${onde}` : ''}.` : `Nenhuma venda${medida.tipo === 'tudo' ? '' : ` de ${medida.rotulo[0]}`} ${quando}${em}.`,
-            linhas: [], considerei,
+            emoji: '🚨', titulo: titulo(pessoa ? nomePessoa : `Vendas${doQue}`),
+            texto: pessoa ? `${nomePessoa} não vendeu ${medida.tipo === 'tudo' ? 'nada' : `nenhum ${medida.rotulo[0]}`} ${quando}${escopo.pessoaDeFora ? ` ${onde}` : ''}.` : `Nenhuma venda${medida.tipo === 'tudo' ? '' : ` de ${medida.rotulo[0]}`}${setorPedido ? ` do setor ${setorPedido.rotulo}` : ''} ${quando}${em}.`,
+            considerei,
         });
 
         // ---- Produtividade (a do Dashboard: 100% − Fit ÷ planos base) ----
@@ -103,7 +117,8 @@ export const ASSUNTO_VENDAS = {
             const perc = Math.max(100 - (c.grupos.FIT.total / c.total) * 100, 0);
             return {
                 texto: `A produtividade${pessoa ? ` de ${nomePessoa}` : ''} ${quando}${em} é de ${perc.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%.`,
-                linhas: [`${plural(c.total, 'plano', 'planos')}, sendo ${c.grupos.FIT.total} Fit`],
+                emoji: '📈', titulo: titulo(`Produtividade${pessoa ? ` de ${nomePessoa}` : ''}`),
+                blocos: [bloco('📋', '', [linha('📋', 'Planos', c.total), linha('🟣', 'Fit (não entra)', c.grupos.FIT.total)])],
                 considerei, detalhe: detalheDasVendas(c.contados, 'Produtividade = 100% menos a parte dos planos que é Fit (com ou sem Nutri).', quem),
             };
         }
@@ -112,27 +127,35 @@ export const ASSUNTO_VENDAS = {
         const verItens = p.tem(/\b(qual|quais|que) (?:e |foi |foram |sao |era )?(?:o |a |os |as )?(planos?|produtos?|servicos?|item|itens|sabor(?:es)?|complementos?|suplementos?)\b|\b(planos?|produtos?|servicos?|itens?|complementos?|sabor(?:es)?) (?:que )?(?:mais|menos)\b|\bo que (?:mais |menos )?(?:vend\w+|sai\w*)\b|\b(mais|menos) vendid[oa]s?\b|\bpor (item|sabor|produto|plano)\b/) && !p.tem(/\bquem\b|\bvendedor\w*\b|\bconsultor\w*\b/);
         const verUnidades = p.tem(/\b(qual|quais|que|por|cada|ranking d[ea]s?) (?:e |foi )?(?:a |as )?(unidades?|academias?)\b/);
         const verPessoas = !pessoa && p.tem(/\b(quem|ranking|campeao|campea|vendedor(?:a|es)?|consultor(?:a|es)?|por pessoa|cada (?:pessoa|um|uma)|top)\b/);
-        const linhaDe = (g) => `${g.nome}: ${g.qtd.toLocaleString('pt-BR')}${verComissao ? ` · comissão ${dinheiro(comissaoDe(g.lista))}` : ''}`;
+        // Ranking com medalhas. A comissão fica só na tela ("extra"): nunca vai para a mensagem copiada
+        const ranking = (emoji, nome, grupos, zerados = []) => {
+            const marcas = menos ? grupos.map(() => '▫️') : medalhas(grupos.map(g => g.qtd));
+            const maior = Math.max(...grupos.map(g => g.qtd), 1);
+            return bloco(emoji, nome, [
+                ...grupos.map((g, i) => linha(marcas[i], g.nome, g.qtd.toLocaleString('pt-BR'), { barra: g.qtd / maior, extra: verComissao ? `comissão ${dinheiro(comissaoDe(g.lista))}` : undefined })),
+                ...zerados.map(n => linha('🔴', n, 0, { barra: 0 })),
+            ]);
+        };
         const empate = (l) => l.filter(g => g.qtd === l[0].qtd);
 
         // Dia que mais (ou menos) vendeu: só entre os dias que tiveram venda
         if (p.tem(/\b(qual|que|em que|quais|melhor|pior|por|cada) (?:foi |e )?(?:o |os )?(?:melhor |pior )?dias?\b/)) {
             const grupos = ordenar(agrupar(contados, v => { const d = diaDaVenda(v); return { chave: d, nome: `${ddmm(d)} (${DIAS[deIso(d).getDay()]})` }; }));
-            return { texto: `${empate(grupos).length > 1 ? 'Empate. ' : ''}O dia que ${menos ? 'menos' : 'mais'} vendeu ${quando}${pessoa ? ` com ${nomePessoa}` : em} foi ${empate(grupos).slice(0, 3).map(g => g.nome).join(' e ')}, com ${rotulo(grupos[0].qtd)}.`, linhas: grupos.map(linhaDe), considerei: [...considerei, 'só dias com venda'], detalhe };
+            return { texto: `${empate(grupos).length > 1 ? 'Empate. ' : ''}O dia que ${menos ? 'menos' : 'mais'} vendeu ${quando}${pessoa ? ` com ${nomePessoa}` : em} foi ${empate(grupos).slice(0, 3).map(g => g.nome).join(' e ')}, com ${rotulo(grupos[0].qtd)}.`, emoji: '📅', titulo: titulo(`Dias que ${menos ? 'menos' : 'mais'} venderam${doQue}`), blocos: [ranking('📅', '', grupos)], considerei: [...considerei, 'só dias com venda'], detalhe };
         }
         if (verUnidades) {
-            if (unidades.length < 2) return { texto: `Só estou vendo ${nomeUnidade(unidades[0])}. ${ctx.unidadesPermitidas.length > 1 ? 'Para comparar, coloque o seletor do topo em "Todas".' : ''}`.trim(), linhas: [] };
+            if (unidades.length < 2) return { texto: `Só estou vendo ${nomeUnidade(unidades[0])}. ${ctx.unidadesPermitidas.length > 1 ? 'Para comparar, coloque o seletor do topo em "Todas".' : ''}`.trim() };
             const grupos = ordenar(agrupar(contados, v => ({ chave: nomeUnidade(v.unidade), nome: nomeUnidade(v.unidade) })));
             const semVenda = unidades.filter(u => !grupos.some(g => g.chave === nomeUnidade(u)));
             return {
                 texto: menos && semVenda.length ? `${semVenda.map(nomeUnidade).join(', ')}: nenhuma venda ${quando}.` : `${empate(grupos).map(g => g.nome).join(' e ')} ${empate(grupos).length > 1 ? 'venderam' : 'vendeu'} ${menos ? 'menos' : 'mais'} ${quando}: ${rotulo(grupos[0].qtd)}.`,
-                linhas: grupos.map(linhaDe), considerei, detalhe,
+                emoji: '🏆', titulo: titulo(`Ranking das unidades${doQue}`), blocos: [ranking('🏢', '', grupos, semVenda.map(nomeUnidade))], considerei, detalhe,
                 avisos: semVenda.length ? [`Sem venda ${quando}: ${semVenda.map(nomeUnidade).join(', ')}.`] : [],
             };
         }
         if (verItens) {
             const grupos = ordenar(agrupar(contados, v => { const n = String(v.produto || '').trim().toUpperCase(); return { chave: n, nome: n }; }));
-            return { texto: `${primeiraMaiuscula(menos ? 'o que menos saiu' : 'o que mais saiu')} ${quando}${pessoa ? ` com ${nomePessoa}` : em}: ${empate(grupos).slice(0, 3).map(g => g.nome).join(' e ')}, com ${grupos[0].qtd}.`, linhas: grupos.map(linhaDe), considerei, detalhe };
+            return { texto: `${primeiraMaiuscula(menos ? 'o que menos saiu' : 'o que mais saiu')} ${quando}${pessoa ? ` com ${nomePessoa}` : em}: ${empate(grupos).slice(0, 3).map(g => g.nome).join(' e ')}, com ${grupos[0].qtd}.`, emoji: '🔥', titulo: titulo(`${menos ? 'O que menos saiu' : 'O que mais saiu'}${pessoa ? ` com ${nomePessoa}` : ''}`), blocos: [ranking('📦', '', grupos)], considerei, detalhe };
         }
         if (verPessoas) {
             const grupos = ordenar(agrupar(contados, quem));
@@ -140,29 +163,36 @@ export const ASSUNTO_VENDAS = {
             return {
                 texto: grupos.length === 1 ? `Só ${grupos[0].nome} vendeu ${quando}${em}: ${rotulo(grupos[0].qtd)}.`
                     : `${lideres.map(g => g.nome).slice(0, 4).join(' e ')} ${lideres.length > 1 ? 'estão empatados: venderam' : 'vendeu'} ${menos ? 'menos' : 'mais'} ${quando}${em}: ${rotulo(grupos[0].qtd)}${lideres.length > 1 ? ' cada' : ''}.`,
-                linhas: grupos.map(linhaDe), considerei: [...considerei, menos && 'só quem vendeu pelo menos 1'].filter(Boolean), detalhe,
+                emoji: '🏆', titulo: titulo(`Ranking de vendas${doQue}`), blocos: [ranking('👤', '', grupos)], considerei: [...considerei, menos && 'só quem vendeu pelo menos 1'].filter(Boolean), detalhe,
+                // Quem está na frente: "e quanto ela vendeu ontem?" é desta pessoa (memoria.js)
+                citados: lideres.map(g => ctx.pessoas.find(c => `id:${c.id ?? c.nome}` === g.chave)).filter(Boolean),
             };
         }
 
         // ---- Quanto vendeu ----
-        const linhas = [];
+        const blocos = [];
         const avisos = [];
+        const porItem = () => agrupar(contados, v => { const n = String(v.produto || '').trim().toUpperCase(); return { chave: n, nome: n }; });
         if (medida.tipo === 'tudo' || medida.tipo === 'plano') {
             const c = contarPlanosDoCard(medida.tipo === 'tudo' ? vendas : contados.map(x => x.venda), ctx.planos, ctx.produtos);
-            const grupos = [['Plus', 'PLUS'], ['Fit', 'FIT'], ['Personal Class', 'PERSONAL CLASS'], ['Outros', 'OUTROS PLANOS']].filter(([, g]) => c.grupos[g].total).map(([n, g]) => `${n} ${c.grupos[g].total}`);
-            if (medida.tipo === 'tudo' || categoria === 'planos') linhas.push(`Planos: ${c.total}${grupos.length ? ` (${grupos.join(', ')})` : ''}`);
-            else Object.entries(c.grupos[item.base].detalhes).sort((a, b) => b[1] - a[1]).forEach(([n, q]) => linhas.push(`${n}: ${q}`));
-            if (c.nutri.total && !item?.nutri) linhas.push(`Nutri (adicional): ${c.nutri.total}`);
+            const linhas = medida.tipo === 'tudo' || categoria === 'planos'
+                ? [['🔵', 'Plus', 'PLUS'], ['🟣', 'Fit', 'FIT'], ['🩷', 'Personal Class', 'PERSONAL CLASS'], ['⚪', 'Outros', 'OUTROS PLANOS']].filter(([, , g]) => c.grupos[g].total).map(([m, n, g]) => linha(m, n, c.grupos[g].total, { barra: c.grupos[g].total / c.total }))
+                : Object.entries(c.grupos[item.base].detalhes).sort((a, b) => b[1] - a[1]).map(([n, q]) => linha('🔵', n, q, { barra: q / total }));
+            if (c.nutri.total && !item?.nutri) linhas.push(linha('🥗', 'Nutri (adicional)', c.nutri.total));
+            if (linhas.length) blocos.push(bloco('📋', 'PLANOS', linhas, `total ${c.total}`));
         }
         if (medida.tipo === 'tudo') {
             const prod = medidaDaPergunta({ categoria: 'produtos' }, ctx).contar(vendas);
             const serv = medidaDaPergunta({ categoria: 'servicos' }, ctx).contar(vendas);
             const naMeta = validasNaMeta(prod, doses);
-            linhas.push(`Produtos: ${somaQtd(prod)}${naMeta < somaQtd(prod) ? ` (${naMeta === 1 ? '1 conta' : `${naMeta} contam`} para a meta)` : ''}`, `Serviços: ${somaQtd(serv)}`);
+            blocos.push(bloco('🛍️', 'PRODUTOS E SERVIÇOS', [
+                linha('📦', 'Produtos', somaQtd(prod), naMeta < somaQtd(prod) ? { sub: `${naMeta === 1 ? '1 conta' : `${naMeta} contam`} para a meta` } : {}),
+                linha('🛠️', 'Serviços', somaQtd(serv)),
+            ]));
         }
         if (medida.tipo === 'produto' || medida.tipo === 'dose' || medida.tipo === 'item') {
-            const grupos = agrupar(contados, v => { const n = String(v.produto || '').trim().toUpperCase(); return { chave: n, nome: n }; });
-            if (grupos.length > 1) grupos.forEach(g => linhas.push(`${g.nome}: ${g.qtd}`));
+            const grupos = porItem();
+            if (grupos.length > 1) blocos.push(bloco('📦', '', grupos.map(g => linha('📦', g.nome, g.qtd, { barra: g.qtd / grupos[0].qtd }))));
             const naMeta = validasNaMeta(contados, doses);
             if (naMeta < total) avisos.push(`Para a meta ${naMeta === 1 ? 'conta' : 'contam'} ${naMeta}: cada unidade tem até 10 doses únicas (Whey e Energy) por mês. A comissão é paga normalmente.`);
         }
@@ -174,11 +204,12 @@ export const ASSUNTO_VENDAS = {
             const adicional = soma.reduce((s, x) => s + x.adicional, 0);
             if (adicional) {
                 texto = `São ${(total + adicional).toLocaleString('pt-BR')} Nutri ${quando}${em}.`;
-                linhas.push(`Vendidos no sistema: ${total}`, `A mais no Tecace (renovações): ${adicional}`);
+                blocos.push(bloco('🥗', '', [linha('🧾', 'Vendidos no sistema', total), linha('➕', 'A mais no Tecace (renovações)', adicional)]));
             }
             if (soma.some(x => x.divergencia)) avisos.push('Em alguma unidade o Tecace está menor que as vendas: vale conferir o Nutri digitado na Movimentação.');
         }
-        if (verComissao) linhas.push(`Comissão dessas vendas: ${dinheiro(comissaoDe(contados))}`);
-        return { texto, linhas, considerei, avisos, detalhe };
+        if (verComissao) blocos.push(bloco('💰', '', [linha('💰', 'Comissão dessas vendas', dinheiro(comissaoDe(contados)), { soTela: true })]));
+        const nome = pessoa ? nomePessoa : setorPedido ? `Vendas ${setorPedido.rotulo}` : `Vendas${doQue}`;
+        return { emoji: '📊', titulo: titulo(nome), texto, blocos, considerei, avisos, detalhe };
     },
 };

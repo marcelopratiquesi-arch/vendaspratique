@@ -1,5 +1,6 @@
 import { pedirImportacaoAlunos } from './pages/Pendencias/importacaoTecace.js';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { definirRegrasGrupos } from './pages/AnaliseVendas/regrasGrupos.js';
 import { supabase, definirLoginLembrado } from './supabaseClient.js';
 import { useI18n } from './i18n/I18nContext.jsx'; 
@@ -34,6 +35,7 @@ import AvaliacaoFisica from './pages/AvaliacaoFisica/index.jsx';
 import CentralComunicados from './pages/Comunicados/index.jsx';
 import { pedirAbaAnalise } from './pages/AnaliseVendas/movimentoDiario.js';
 import { pedirSubaba, EVENTO_PEDIR_TELA } from './components/subAbas.js';
+import { pedirPeriodo } from './components/periodoPedido.js';
 import { pedirConferencia } from './pages/FechamentoCaixa/cobrancaAuditoria.js';
 import PaginaPendencias from './pages/Pendencias/index.jsx';
 import JanelaPendencias from './pages/Pendencias/JanelaPendencias.jsx';
@@ -991,6 +993,14 @@ export default function App() {
         if (opcoes.aba) pedirAbaAnalise(opcoes.aba);
         handleNavigation(tela);
     };
+    // "Abrir no Dashboard" / "Abrir no Histórico" na aba Perguntas: a mesma conta, no mesmo período (14/12/2026)
+    const abrirTelaDaPergunta = ({ tela, aba, periodo, unidade }) => {
+        setPerguntasAberta(false);
+        // Trocar a unidade monta a tela de novo: troca primeiro (na hora) e só depois pede a aba e o período
+        if (ehChefe && unidade) flushSync(() => setUnidadeGlobal(unidade));
+        pedirPeriodo(tela, periodo);
+        abrirSubaba(tela, aba);
+    };
     const irParaPendencia = (tipo, u) => {
         if (ehChefe && u?.unidade) setUnidadeGlobal(u.unidade);
         if (tipo === 'conferencia') {
@@ -1248,7 +1258,7 @@ export default function App() {
 
             {/* Perguntas (14/12/2026, permissão 014): pergunta em português, responde com os dados do sistema. Só lê. */}
             {pode('014') && (
-                <JanelaPerguntas aberta={perguntasAberta} onFechar={() => setPerguntasAberta(false)} usuario={usuarioComPode}
+                <JanelaPerguntas aberta={perguntasAberta} onFechar={() => setPerguntasAberta(false)} aoAbrirTela={abrirTelaDaPergunta} usuario={usuarioComPode}
                     unidadesTodas={nomesUnidades} unidadesPermitidas={unidadesPerguntas} unidadesDesativadas={unidadesDesativadas} unidadeTopo={unidadeTopoPerguntas} rotuloTodas={rotuloTodas}
                     equipe={colaboradores} planos={planos} produtos={produtos} servicos={servicos}
                     vendas={vendasEnriquecidas} vendasProntas={vendasDaUnidade === (unidadeTopoPerguntas || 'TODAS')} />

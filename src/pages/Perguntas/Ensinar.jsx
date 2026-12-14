@@ -117,7 +117,7 @@ const JanelaEnsinar = ({ inicio, ctx, ensino, nome, onFechar, aoSalvar }) => {
                 {previa && (
                     <div className="space-y-1">
                         <p className="text-[11px] font-black uppercase tracking-widest text-slate-400">{tx('Como vai responder')}{lacunas.length > 0 && ` · ${exemplo}`}</p>
-                        <BalaoResposta r={previa} />
+                        {(previa.partes || [previa]).map((parte, i) => <BalaoResposta key={i} r={parte} />)}
                         {!(previa.ensinada && previa.entendeu) && <p className="font-bold text-rose-600 dark:text-rose-400">{tx('Também não entendo essa outra pergunta. Escreva de um jeito que eu já sei responder.')}</p>}
                     </div>
                 )}

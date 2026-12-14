@@ -1,11 +1,15 @@
-// ASSUNTO: METAS — quanto falta, bateu, vou bater? (Meta Start e Meta Mensal, sempre do mês inteiro)
+// ASSUNTO: METAS — quanto falta, quais unidades bateram (Meta Start e Meta Mensal, sempre do mês inteiro)
+// Só "meta", sem dizer qual = NUTRI e PRODUTOS da Meta Start, igual à mensagem da rede (decisão do dono, 14/12/2026).
+// Plus, Personal e Ativos só quando a pessoa fala o nome.
 // As contas são as da aba Metas: contarVendasDoMes + montarPlacar, produto com o limite de doses (regra 15) e
 // Nutri somado com o Tecace (regra 25). "Vou bater?" usa a projeção que a aba Metas já mostra, sempre como estimativa.
 import { getCategoriaItem } from '../../AnaliseVendas/utils.js';
 import { qtdValidaProduto } from '../../AnaliseVendas/limiteDoses.js';
 import { contarVendasDoMes, infoDoMes, montarPlacar } from '../../AnaliseVendas/painel/calculosPainel.js';
 import { nutriDaUnidade, tecaceVigentePorUnidade } from '../../AnaliseVendas/nutriTecace.js';
+import { metaDaMaioria, sinal } from '../../AnaliseVendas/relatorio/mensagemMetasRede.js';
 import { periodoEsteMes, periodoMes } from '../motor/periodos.js';
+import { bloco, item, tituloPeriodo } from '../motor/cartao.js';
 import { lerVendasDoPeriodo, mesmaUnidade, nomeUnidade } from './comum.js';
 
 const numero = (n) => Number(n || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
@@ -17,6 +21,7 @@ const alvoDe = (p) => {
     if (item?.tipo === 'grupo' && item.base === 'PERSONAL CLASS') return 'Personal Class';
     if (p.tem(/\b(produtos?|suplementos?|complementos?|doses?)\b/)) return 'Produtos';
     if (p.tem(/\bativos?\b/)) return 'Ativos';
+    if (p.tem(/\bservicos?\b/)) return { semMeta: 'Serviço' };
     return item ? { semMeta: item.rotulo } : null;
 };
 
@@ -36,19 +41,45 @@ export const placaresDoMes = async (ctx, unidades, mes) => {
         const linha = metas.find(m => mesmaUnidade(m.unidade, u));
         const metaLinha = linha && semP ? { ...linha, meta_personal: 0, meta_pers_mensal: 0 } : linha;
         const placar = montarPlacar({ metaLinha, contagem, mes: info });
-        const itens = [...placar.start.map(i => ({ ...i, quadro: 'Start' })), ...placar.mensal.map(i => ({ ...i, quadro: 'Mensal' }))].filter(i => i.resultado);
+        const itens = [...placar.start.map(i => ({ ...i, quadro: 'Start' })), ...placar.mensal.map(i => ({ ...i, quadro: 'Mensal' }))]
+            .filter(i => !(semP && i.rotulo === 'Personal Class'));
         return { unidade: nomeUnidade(u), itens, info };
     });
 };
 
-const frase = (i) => {
-    const r = i.resultado;
-    return `${i.rotulo} (${i.quadro}): ${numero(r.vendido)} de ${numero(r.meta)} · ${r.batida ? 'bateu ✅' : `faltam ${numero(r.falta)}`}`;
+const EMOJI = { Nutri: '🥗', Produtos: '📦', Plus: '💪', 'Personal Class': '🏋️', Ativos: '👥' };
+const QUADROS = { Nutri: ['Start', 'Mensal'], Produtos: ['Start'], Plus: ['Mensal'], 'Personal Class': ['Start', 'Mensal'], Ativos: ['Mensal'] };
+
+// Quais blocos a resposta mostra: [rótulo, quadro]
+const pedidos = (alvo, quadro, varias) => {
+    if (!alvo) return quadro === 'Mensal' ? [['Nutri', 'Mensal']] : [['Nutri', 'Start'], ['Produtos', 'Start']];
+    const q = (QUADROS[alvo] || []).filter(x => !quadro || x === quadro);
+    // Ranking de várias unidades: um quadro só (a Start, como na mensagem da rede), a não ser que peçam a Mensal
+    return (varias ? q.slice(0, 1) : q).map(x => [alvo, x]);
 };
+const doPedido = (u, [rotulo, quadro]) => u.itens.find(i => i.rotulo === rotulo && i.quadro === quadro);
+const nomeDoPedido = ([rotulo, quadro]) => `${rotulo}${quadro === 'Mensal' ? ' (Mensal)' : ''}`;
+
 const ritmoDe = (i, info) => {
     const r = i.resultado;
-    if (info.situacao !== 'andamento' || r.batida || i.manual) return null;
-    return `${i.rotulo} (${i.quadro}): precisa de ${numero(r.ritmo)} por dia. No ritmo de hoje, fecha o mês com ${Math.floor(r.projecao)} de ${numero(r.meta)} (estimativa).`;
+    if (info.situacao !== 'andamento' || r.batida || i.manual) return undefined;
+    return `precisa de ${numero(r.ritmo)} por dia · no ritmo de hoje fecha com ${Math.floor(r.projecao)} (estimativa)`;
+};
+
+// Ranking de uma meta, igual à mensagem da rede: quem fez a maior parte primeiro, "sem meta" no fim
+const rankingDaMeta = (placares, pedido) => {
+    const linhas = placares.map(u => ({ unidade: u.unidade, i: doPedido(u, pedido) })).filter(x => x.i);
+    const comum = metaDaMaioria(linhas.map(x => x.i.resultado?.meta || 0));
+    const feito = (x) => x.i.resultado?.vendido ?? x.i.vendidoSemMeta ?? 0;
+    const parte = (x) => (x.i.resultado ? x.i.resultado.vendido / x.i.resultado.meta : -1);
+    const itens = [...linhas].sort((a, b) => parte(b) - parte(a) || feito(b) - feito(a)).map(x => {
+        const r = x.i.resultado;
+        if (!r) return item('🔴', x.unidade, `${numero(feito(x))} (sem meta)`, { barra: 0 });
+        return item(sinal(r.vendido, r.meta), x.unidade, `${numero(r.vendido)}${r.meta !== comum ? ` · meta ${numero(r.meta)}` : ''}`, { barra: r.vendido / r.meta });
+    });
+    const bateram = linhas.filter(x => x.i.resultado?.batida).length;
+    const comMeta = linhas.filter(x => x.i.resultado).length;
+    return { bloco: bloco(EMOJI[pedido[0]], nomeDoPedido(pedido).toUpperCase(), itens, comum > 0 ? `meta ${numero(comum)}` : ''), bateram, comMeta, nome: nomeDoPedido(pedido) };
 };
 
 export const ASSUNTO_METAS = {
@@ -57,11 +88,18 @@ export const ASSUNTO_METAS = {
     permitido: (ctx) => ctx.pode('003') && ctx.pode('302'),
     telaDaPermissao: 'Metas',
     serve: (p) => p.tem(/\b(metas?|start|mensal|bat(?:er|eu|em|i|emos|eram|endo|ida|idas))\b/),
-    modelos: ['como está a meta {periodo}?', 'quanto falta para a meta de Plus?', 'quanto falta para a meta de Nutri?', 'quanto falta para a meta de produtos?', 'vou bater a meta?', 'qual unidade bateu a meta {periodo}?'],
-    exemplos: ['Quanto falta para a meta de Plus?', 'Vou bater a meta?'],
+    modelos: ['como está a meta {periodo}?', 'quais unidades bateram a meta {periodo}?', 'quanto falta para a meta de Nutri?', 'quanto falta para a meta de produtos?'],
+    grupo: { emoji: '🎯', nome: 'Metas' },
+    exemplos: (ctx) => [
+        ctx.unidadeTopo ? ['🏆', 'Como está a meta?'] : ['🏆', 'Quais unidades já bateram a meta?'],
+        ['🥗', 'Quanto falta para a meta de Nutri?'],
+        ['📦', 'Quanto falta para a meta de produtos?'],
+    ],
 
     responder: async (p, ctx, escopo) => {
-        const { unidades } = escopo;
+        // Unidade desativada não entra no ranking
+        const ativas = escopo.unidades.filter(u => !(ctx.unidadesDesativadas || []).some(x => mesmaUnidade(x, u)));
+        const unidades = escopo.unidades.length > 1 && ativas.length ? ativas : escopo.unidades;
         // Meta é do mês inteiro: "hoje" ou "esta semana" viram o mês daquela data
         const pedido = escopo.periodo;
         const mes = pedido.tipo === 'mes' ? pedido : escopo.periodoDito ? periodoMes(Number(pedido.fim.slice(0, 4)), Number(pedido.fim.slice(5, 7))) : periodoEsteMes(ctx.agora);
@@ -69,28 +107,45 @@ export const ASSUNTO_METAS = {
         const avisos = escopo.periodoDito && pedido.tipo !== 'mes' ? ['A meta é do mês inteiro, então respondi com o mês.'] : [];
         const considerei = [`mês de ${nomeMes}`];
         const alvo = alvoDe(p);
-        if (alvo?.semMeta) return { texto: `${alvo.semMeta} não tem meta própria. As metas são de Nutri, Plus, Personal Class, Produtos e Ativos.`, linhas: [], periodoMostrado: true };
+        if (alvo?.semMeta) return { texto: `${alvo.semMeta} não tem meta própria. As metas são de Nutri, Plus, Personal Class, Produtos e Ativos.`, periodoMostrado: true };
         const quadro = p.tem(/\bstart\b/) ? 'Start' : p.tem(/\bmensal\b/) ? 'Mensal' : null;
-        const placares = (await placaresDoMes(ctx, unidades, mes)).map(u => ({ ...u, itens: u.itens.filter(i => (!alvo || i.rotulo === alvo) && (!quadro || i.quadro === quadro)) }));
-        const comMeta = placares.filter(u => u.itens.length);
-        const sem = placares.filter(u => !u.itens.length).map(u => u.unidade);
+        const varias = unidades.length > 1;
+        const quais = pedidos(alvo, quadro, varias);
+        const placares = await placaresDoMes(ctx, unidades, mes);
+        const temMeta = (u) => quais.some(q => doPedido(u, q)?.resultado);
         const oQue = `${alvo ? `a meta de ${alvo}` : 'a meta'}${quadro ? ` ${quadro}` : ''}`;
-        if (!comMeta.length) return { texto: `Não achei ${oQue} cadastrada em ${nomeMes} ${escopo.onde}.`, linhas: [], avisos, considerei, periodoMostrado: true };
+        if (!placares.some(temMeta)) return { texto: `Não achei ${oQue} cadastrada em ${nomeMes} ${escopo.onde}.`, avisos, considerei, periodoMostrado: true };
+        if (ctx.unidadeTopo && ctx.unidadesPermitidas.length > 1 && p.tem(/\bunidades\b/)) avisos.push('Para ver as outras unidades, escolha "Todas" no topo.');
 
         const regra = { regra: 'Conta igual à aba Metas: Plus e Personal são planos; Nutri soma as vendas e o que o Tecace tem a mais; produto tem limite de 10 doses únicas por mês; Ativos é o número digitado na Movimentação.', vendas: [] };
-        if (comMeta.length === 1 && unidades.length === 1) {
-            const u = comMeta[0];
-            const abertas = u.itens.filter(i => !i.resultado.batida);
-            const um = u.itens.length === 1 ? u.itens[0] : null;
-            const texto = um ? (um.resultado.batida ? `Sim, ${oQue} (${um.quadro}) de ${nomeMes} já bateu: ${numero(um.resultado.vendido)} de ${numero(um.resultado.meta)}.` : `Faltam ${numero(um.resultado.falta)} para ${oQue} (${um.quadro}) de ${nomeMes}: ${numero(um.resultado.vendido)} de ${numero(um.resultado.meta)}.`)
-                : abertas.length ? `Em ${nomeMes}, ${u.itens.length - abertas.length} de ${u.itens.length} metas bateram ${escopo.onde}.` : `Todas as ${u.itens.length} metas de ${nomeMes} bateram ${escopo.onde}!`;
-            return { texto, linhas: [...(um ? [] : u.itens.map(frase)), ...u.itens.map(i => ritmoDe(i, u.info)).filter(Boolean)], avisos, considerei, detalhe: regra, periodoMostrado: true };
+        const quando = `${tituloPeriodo(mes, ctx.agora)}`;
+        const metas = `METAS${quadro ? ` ${quadro.toUpperCase()}` : ''}`;
+        const dequal = `${alvo ? ` de ${alvo}` : ''}${quadro ? ` ${quadro}` : ''}`;
+
+        if (!varias) {
+            const u = placares[0];
+            const itens = quais.map(q => ({ q, i: doPedido(u, q) })).filter(x => x.i?.resultado);
+            const abertas = itens.filter(x => !x.i.resultado.batida);
+            const um = itens.length === 1 ? itens[0] : null;
+            const r = um?.i.resultado;
+            const texto = um ? (r.batida ? `Sim, ${oQue} (${um.i.quadro}) de ${nomeMes} já bateu: ${numero(r.vendido)} de ${numero(r.meta)}.` : `Faltam ${numero(r.falta)} para ${oQue} (${um.i.quadro}) de ${nomeMes}: ${numero(r.vendido)} de ${numero(r.meta)}.`)
+                : abertas.length ? `Em ${nomeMes}, ${itens.length - abertas.length} de ${itens.length} metas${dequal} bateram ${escopo.onde}.` : `Todas as ${itens.length} metas${dequal} de ${nomeMes} bateram ${escopo.onde}!`;
+            const linhas = itens.map(({ q, i }) => {
+                const res = i.resultado;
+                return item(sinal(res.vendido, res.meta), nomeDoPedido(q), `${numero(res.vendido)} de ${numero(res.meta)} · ${res.batida ? 'bateu' : `faltam ${numero(res.falta)}`}`, { barra: res.vendido / res.meta, sub: ritmoDe(i, u.info) });
+            });
+            return { emoji: '🏆', titulo: `${metas} – ${u.unidade} – ${quando}`, texto, blocos: [bloco('🎯', '', linhas)], avisos, considerei, detalhe: regra, periodoMostrado: true };
         }
-        // Várias unidades
-        const bateram = comMeta.filter(u => u.itens.every(i => i.resultado.batida));
+
+        // Várias unidades: o ranking, igual à mensagem do WhatsApp
+        const rankings = quais.map(q => rankingDaMeta(placares, q)).filter(x => x.comMeta);
+        const sem = placares.filter(u => !temMeta(u)).map(u => u.unidade);
+        const rede = ctx.papel === 'ADMIN' && unidades.length >= ctx.unidadesPermitidas.length - (ctx.unidadesDesativadas || []).length;
         return {
-            texto: `${bateram.length} de ${comMeta.length} unidades bateram ${alvo || quadro ? oQue : 'todas as metas'} em ${nomeMes}${bateram.length ? `: ${bateram.map(u => u.unidade).join(', ')}` : ''}.`,
-            linhas: comMeta.map(u => `${u.unidade}: ${alvo ? u.itens.map(i => `${i.quadro} ${numero(i.resultado.vendido)} de ${numero(i.resultado.meta)}${i.resultado.batida ? ' ✅' : ''}`).join(' · ') : `${u.itens.filter(i => i.resultado.batida).length} de ${u.itens.length} metas batidas`}`),
+            emoji: '🏆', titulo: `${metas}${rede ? ' DA REDE' : ''} – ${quando}`,
+            texto: `${rankings.map(x => `${x.bateram} de ${x.comMeta} ${x.bateram === 1 ? 'bateu' : 'bateram'} a meta de ${x.nome}`).join(' · ')}.`,
+            semTextoNoZap: true,
+            blocos: rankings.map(x => x.bloco),
             avisos: [...avisos, ...(sem.length ? [`Sem essa meta cadastrada: ${sem.join(', ')}.`] : [])], considerei, detalhe: regra, periodoMostrado: true,
         };
     },

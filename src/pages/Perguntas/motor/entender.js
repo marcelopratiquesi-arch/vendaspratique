@@ -207,7 +207,6 @@ export const entender = (textoOriginal, ctx) => {
         // "eu" = a própria pessoa ("quanto eu vendi"), não "eu quero saber"
         eu: /\beu\b(?! (quero|queria|gostaria|preciso|posso|vou|sei))|\bvendi\b|\b(minhas? vendas?|meus? (planos|produtos|servicos|itens))\b/.test(texto),
         pronome: (limpoTodo.match(/\b(ele|ela|eles|elas|dele|dela|deles|delas)\b/) || [])[0] || null,
-        continuacao: /^\s*e\s/i.test(original) && palavras(original).length <= 8,
     };
 };
 

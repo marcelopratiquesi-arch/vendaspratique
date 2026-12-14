@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import TabelaHistorico from './TabelaHistorico.jsx';
+import { usePeriodoPedido } from '../../components/periodoPedido.js';
 import { supabase } from '../../supabaseClient.js';
 import { safeIsoDate, safeNumber, formatMoney, meses, toTitleCase, buildCatalogoMap, normalizeString } from './utils.js';
 import { decomporPlano } from '../AnaliseVendas/utils.js';
@@ -126,6 +127,8 @@ const AssinaturasPratique = ({ usuarioLogado, data = [], setData, colaboradores 
         if (p.tipo === 'periodo') { setDataInicio(p.inicio || ''); setDataFim(p.fim || ''); }
         if (p.tipo === 'mes') { setFiltroMes(p.mes || 'TODOS'); setFiltroAno(p.ano || 'TODOS'); }
     };
+    // Aba Perguntas, "Abrir no Histórico": o período da resposta, sem os filtros que estavam na tela
+    usePeriodoPedido('assinaturas', (p) => { limparFiltros(); aplicarPeriodo(p); });
 
     useEffect(() => {
         setVendedoresOcultos([]);
