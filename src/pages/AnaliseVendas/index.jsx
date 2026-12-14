@@ -5,6 +5,7 @@ import { avisarSubabaAtual } from '../../components/subAbas.js';
 import { supabase } from '../../supabaseClient.js';
 import { getMeses, safeIsoDate } from './utils.js';
 import { regraDoGrupo } from './regrasGrupos.js';
+import { vendaNoPeriodo } from './filtroVendasPeriodo.js';
 import ModalTextoWhatsapp from './Modais.jsx';
 import DashboardTab from './DashboardTab.jsx';
 import MetasTab from './MetasTab.jsx';
@@ -361,23 +362,8 @@ const AnaliseDashboard = ({ usuarioLogado, vendas = [], visitantes = [], avaliac
             if (produtosOcultos.includes(prodUpper)) return false;
             if (servicosOcultos.includes(prodUpper)) return false;
 
-            if (!v.data && !v.created_at) return false;
-
-            const dataRef = v.data || v.created_at;
-            const isoDate = safeIsoDate(dataRef);
-            const partes = isoDate.split('-');
-            if (partes.length !== 3) return false;
-            
-            let y = partes[0];
-            let m = partes[1];
-            let d = partes[2];
-            if (partes[2].length === 4) { y = partes[2]; m = partes[1]; d = partes[0]; }
-            const dataFormatada = `${y}-${m}-${d}`;
-
-            if (tipoFiltro === 'mes') return (filtroMes === 'TODOS' || m === filtroMes) && (filtroAno === 'TODOS' || y === filtroAno);
-            if (tipoFiltro === 'periodo') return (!dataInicio || dataFormatada >= dataInicio) && (!dataFim || dataFormatada <= dataFim);
-            if (tipoFiltro === 'dia') return !diaEspecifico || dataFormatada === diaEspecifico;
-            return true;
+            // Mesma regra de data usada pela aba Perguntas (filtroVendasPeriodo.js)
+            return vendaNoPeriodo(v, { tipoFiltro, filtroMes, filtroAno, dataInicio, dataFim, diaEspecifico });
         });
     }, [vendas, temVisaoGlobal, filtroUnidade, usuarioLogado, tipoFiltro, filtroMes, filtroAno, dataInicio, dataFim, diaEspecifico, vendedoresOcultos, planosOcultos, produtosOcultos, servicosOcultos]);
 

@@ -55,6 +55,8 @@ export const CATALOGO_PERMISSOES = [
     { codigo: '011', nome: 'Configurações', tipo: 'ver', padrao: SO_ADMIN, travada: true, descricao: 'Backup: só o Admin (logins e permissões foram para o menu Acessos em 04/12/2026).' },
     { codigo: '012', nome: 'Trocar a unidade no topo', tipo: 'fazer', padrao: GLOBAL, travada: true, descricao: 'Regra das unidades (Admin e Mentor).' },
     { codigo: '013', nome: 'Acessos', tipo: 'ver', padrao: GLOBAL, mudavelPara: ['MENTOR'], descricao: 'Liderança, logins, pendentes e histórico (Permissões e cadastro de logins só o Admin). Admin todas as unidades; Mentor as dele.' },
+    { codigo: '014', nome: 'Perguntas', tipo: 'ver', padrao: TODOS, descricao: 'Pergunta em português e responde com os dados do sistema. Cada assunto segue também a permissão da tela dele. O banco só guarda a pergunta de quem pode.' },
+    { codigo: '015', nome: 'Perguntas: ensinar', tipo: 'fazer', padrao: SO_ADMIN, travada: true, descricao: 'Caderno, dicionário e respostas ensinadas: só o Admin.' },
 
     // ---------- 1xx NOVA VENDA ----------
     { codigo: '101', nome: 'Lançar venda', tipo: 'fazer', padrao: TODOS },

@@ -40,6 +40,7 @@ import JanelaPendencias from './pages/Pendencias/JanelaPendencias.jsx';
 import CartaoPendencias from './pages/Pendencias/CartaoPendencias.jsx';
 import JanelaConferirRelatorio from './pages/Pendencias/JanelaConferirRelatorio.jsx';
 import CentralUnidadeGlobal from './pages/CadastroGeral/CentralUnidadeGlobal.jsx';
+import JanelaPerguntas from './pages/Perguntas/JanelaPerguntas.jsx';
 import { usePendencias } from './pages/Pendencias/pendencias.js';
 import CobrancaRelatorioRecepcao from './pages/Pendencias/CobrancaRelatorioRecepcao.jsx';
 import LembreteCrm from './pages/Pendencias/LembreteCrm.jsx';
@@ -166,6 +167,8 @@ export default function App() {
     const [aoVivoOk, setAoVivoOk] = useState(true);
 
     const [dadosAssinaturas, setDadosAssinaturas] = useState([]);
+    const [vendasDaUnidade, setVendasDaUnidade] = useState(null); // de qual unidade é a lista acima (a aba Perguntas só a usa quando é a do topo)
+    const [perguntasAberta, setPerguntasAberta] = useState(false); // janela Perguntas (14/12/2026)
     const [dadosVisitantes, setDadosVisitantes] = useState([]);
     const [dadosAvaliacoes, setDadosAvaliacoes] = useState([]); 
     const [planos, setPlanos] = useState([]);
@@ -676,6 +679,7 @@ export default function App() {
         }
         if (aindaVale(isMounted) && data) {
             setDadosAssinaturas(data);
+            setVendasDaUnidade(deveFiltrar ? unidadeFiltro : 'TODAS');
             fetchAlunosEspecificos(data, isMounted);
         }
     }, [deveFiltrar, unidadeFiltro, fetchAlunosEspecificos]);
@@ -1075,6 +1079,13 @@ export default function App() {
         pode, // permissões (catalogoPermissoes.js): as telas usam podeVer(usuario, 'codigo')
     } : null), [usuarioLogado, ehChefe, unidadeGlobal, pode, liderVariasUnidades]);
 
+    // Aba Perguntas (14/12/2026): Admin todas as unidades (as desativadas também somam no Dashboard); Mentor e Líder com
+    // várias as deles; Líder/Recepção a própria. O banco confere de novo.
+    const nomesUnidades = useMemo(() => unidades.map(u => u.nome), [unidades]);
+    const unidadesPerguntas = useMemo(() => (usuarioLogado?.role === 'ADMIN' ? nomesUnidades
+        : ehChefe ? unidadesVisiveis.map(u => u.nome) : (usuarioLogado?.unidade ? [usuarioLogado.unidade] : [])), [usuarioLogado, ehChefe, nomesUnidades, unidadesVisiveis]);
+    const unidadeTopoPerguntas = ehChefe ? (unidadeGlobal === 'TODAS' ? null : unidadeGlobal) : (usuarioLogado?.unidade || null);
+
     if (!usuarioLogado) {
         if (verificandoLogin) {
             return (
@@ -1225,6 +1236,14 @@ export default function App() {
                 unidadesPermitidas={usuarioLogado?.role === 'ADMIN' ? null : usuarioLogado?.role === 'MENTOR' ? unidadesVisiveis.map(u => u.nome) : (usuarioLogado?.unidade ? [usuarioLogado.unidade] : [])}
                 planos={planos} produtos={produtos} />
 
+            {/* Perguntas (14/12/2026, permissão 014): pergunta em português, responde com os dados do sistema. Só lê. */}
+            {pode('014') && (
+                <JanelaPerguntas aberta={perguntasAberta} onFechar={() => setPerguntasAberta(false)} usuario={usuarioComPode}
+                    unidadesTodas={nomesUnidades} unidadesPermitidas={unidadesPerguntas} unidadeTopo={unidadeTopoPerguntas} rotuloTodas={rotuloTodas}
+                    equipe={colaboradores} planos={planos} produtos={produtos} servicos={servicos}
+                    vendas={vendasEnriquecidas} vendasProntas={vendasDaUnidade === (unidadeTopoPerguntas || 'TODAS')} />
+            )}
+
             <CobrancaRelatorioRecepcao usuario={usuarioComPode} colaboradores={colaboradores}
                 aoIrRelatorio={() => { pedirAbaAnalise('relatorio'); handleNavigation('analise'); }} />
 
@@ -1235,6 +1254,7 @@ export default function App() {
             <AvisoBackup usuario={usuarioComPode} aoFazerBackup={() => { pedirAbaBackup(); handleNavigation('config'); }} />
 
             <SidebarDesktop 
+                onAbrirPerguntas={pode('014') ? () => setPerguntasAberta(true) : null}
                 isCollapsed={isCollapsed} setIsCollapsed={setIsCollapsed} 
                 abasPermitidas={abasPermitidas} activeTab={telaAtual} setActiveTab={handleNavigation} abrirSubaba={abrirSubaba}
                 ehChefe={ehChefe} unidadeGlobal={unidadeGlobal} setUnidadeGlobal={setUnidadeGlobal} unidades={unidadesVisiveis} rotuloTodas={rotuloTodas}
@@ -1242,6 +1262,7 @@ export default function App() {
             />
 
             <SidebarMobile 
+                onAbrirPerguntas={pode('014') ? () => setPerguntasAberta(true) : null}
                 isMobileMenuOpen={isMobileMenuOpen} fecharMobile={() => setIsMobileMenuOpen(false)}
                 abasPermitidas={abasPermitidas} activeTab={telaAtual} setActiveTab={handleNavigation} abrirSubaba={abrirSubaba}
                 ehChefe={ehChefe} unidadeGlobal={unidadeGlobal} setUnidadeGlobal={setUnidadeGlobal} unidades={unidadesVisiveis} rotuloTodas={rotuloTodas}
@@ -1260,6 +1281,7 @@ export default function App() {
                     onSelecionarAlunoGlobal={handleSelecionarAlunoGlobal}
                     pendentesTotais={comunicadosGlobais.pendentesTotais}
                     onNavigate={handleNavigation}
+                    onAbrirPerguntas={pode('014') ? () => setPerguntasAberta(true) : null}
                     podeTrocarUnidade={ehChefe}
                     unidadeGlobal={unidadeGlobal}
                     setUnidadeGlobal={setUnidadeGlobal}

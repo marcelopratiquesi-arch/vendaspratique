@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { Search, Bell, Sun, Moon, Monitor, Menu, Globe, Building2, ChevronDown, Check } from 'lucide-react';
+import { Search, Bell, Sun, Moon, Monitor, Menu, Globe, Building2, ChevronDown, Check, MessageCircleQuestion } from 'lucide-react';
 import LanguageSwitcher from '../LanguageSwitcher.jsx';
 import CommandPalette from './CommandPalette.jsx';
 import { useI18n } from '../../i18n/I18nContext.jsx';
@@ -144,6 +144,7 @@ export default function TopBar({
     onSelecionarAlunoGlobal,
     pendentesTotais = 0,
     onNavigate,
+    onAbrirPerguntas, // janela Perguntas (14/12/2026); vazio = sem a permissão 014
     // Novas (opcionais) — vêm do App, as mesmas que já vão para a Sidebar:
     podeTrocarUnidade,
     unidadeGlobal,
@@ -205,7 +206,7 @@ export default function TopBar({
             <header className="shrink-0 h-[60px] bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 px-4 lg:px-6 z-20 transition-colors">
 
                 {/* Esquerda: menu mobile + título + seletor de unidade */}
-                <div className="flex items-center gap-4 sm:min-w-[200px]">
+                <div className="flex items-center gap-2 sm:gap-4 min-w-0 sm:min-w-[200px]">
                     <button
                         type="button"
                         onClick={onAbrirMenuMobile}
@@ -226,15 +227,15 @@ export default function TopBar({
                                 rotuloTodas={rotuloTodas}
                             />
                         ) : (
-                            <span className="inline-flex items-center gap-1.5 px-3 h-9 max-w-[42vw] sm:max-w-none rounded-lg bg-slate-100 text-[13px] font-bold text-slate-700 truncate dark:bg-slate-800 dark:text-slate-200">
-                                <Building2 className="w-4 h-4 shrink-0" aria-hidden="true" />{usuarioLogado?.unidade || ''}
+                            <span className="inline-flex items-center gap-1.5 px-3 h-9 max-w-[30vw] sm:max-w-none rounded-lg bg-slate-100 text-[13px] font-bold text-slate-700 overflow-hidden dark:bg-slate-800 dark:text-slate-200">
+                                <Building2 className="w-4 h-4 shrink-0" aria-hidden="true" /><span className="truncate">{usuarioLogado?.unidade || ''}</span>
                             </span>
                         )}
                     </div>
                 </div>
 
                 {/* Centro: abre a busca (Ctrl+K) */}
-                <div className="flex-1 max-w-xl px-1 sm:px-2 xl:px-12">
+                <div className="flex-1 min-w-[44px] max-w-xl sm:px-2 xl:px-12">
                     <button
                         type="button"
                         onClick={() => setSearchOpen(true)}
@@ -255,7 +256,7 @@ export default function TopBar({
                 </div>
 
                 {/* Direita: idioma, tema, comunicados */}
-                <div className="flex items-center justify-end gap-1.5 sm:gap-2 sm:min-w-[120px]">
+                <div className="shrink-0 flex items-center justify-end gap-0.5 sm:gap-2 sm:min-w-[120px]">
                     <div className="flex items-center justify-center">
                         <LanguageSwitcher compact={true} posicao="abaixo-direita" />
                     </div>
@@ -315,6 +316,14 @@ export default function TopBar({
                     >
                         <IconeTemaAtual className="w-[18px] h-[18px]" strokeWidth={2.5} />
                     </button>
+
+                    {/* Perguntas: ao lado do sino e um pouco maior que os outros ícones (decisão do dono, 14/12/2026) */}
+                    {onAbrirPerguntas && (
+                        <button type="button" onClick={onAbrirPerguntas} title={tx('Perguntas')} aria-label={tx('Perguntas')}
+                            className="w-10 h-10 md:w-9 md:h-9 shrink-0 flex items-center justify-center rounded-full bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-500/25 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                            <MessageCircleQuestion className="w-[22px] h-[22px]" strokeWidth={2.25} />
+                        </button>
+                    )}
 
                     <button type="button" onClick={() => onNavigate?.('comunicados')} title={tituloSino} aria-label={tituloSino} className={`relative ${botaoIcone}`}>
                         <Bell className="w-[18px] h-[18px]" strokeWidth={2.5} />

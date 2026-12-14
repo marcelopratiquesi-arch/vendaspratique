@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useI18n } from '../../i18n/I18nContext.jsx';
 import { 
-    PanelLeftClose, PanelLeftOpen, Plus, Building2, Check, Globe, ChevronsUpDown, Search, X, Settings, LogOut, Zap, ChevronDown, History
+    PanelLeftClose, PanelLeftOpen, Plus, Building2, Check, Globe, ChevronsUpDown, Search, X, Settings, LogOut, Zap, ChevronDown, History, MessageCircleQuestion
 } from 'lucide-react';
 import { tx } from '../../i18n/traduzir.js';
 import { EVENTO_SUBABA_ATUAL, subabaAtual } from '../subAbas.js';
@@ -175,7 +175,27 @@ const BotaoNovaVenda = ({ tab, ativo, recolhido, onClick, mostrarDica, esconderD
     </button>
 );
 
-const ConteudoSidebar = ({ modo, recolhido, podeRecolher, setIsCollapsed, onFecharMobile, abasPermitidas = [], activeTab, setActiveTab, abrirSubaba, ehChefe, unidadeGlobal, setUnidadeGlobal, unidades, usuarioLogado, handleLogout, rotuloTodas }) => {
+// Perguntas (14/12/2026, decisão do dono): botão grande embaixo de Acessos; para quem não vê Acessos, no fim do menu
+const BotaoPerguntas = ({ recolhido, onClick, mostrarDica, esconderDica }) => (
+    <button type="button"
+        onClick={onClick}
+        onMouseEnter={(e) => mostrarDica(e, tx('Perguntas'))}
+        onMouseLeave={esconderDica}
+        className={`mt-4 flex items-center rounded-xl border border-blue-200 dark:border-blue-500/30 bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-500/20 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+            recolhido ? 'w-10 h-10 mx-auto justify-center' : 'w-full h-12 px-3 gap-2.5 text-left'
+        }`}
+    >
+        <MessageCircleQuestion className="w-5 h-5 shrink-0" strokeWidth={2.25} />
+        {!recolhido && (
+            <span className="min-w-0 leading-tight">
+                <span className="block text-[13px] font-bold">{tx('Perguntas')}</span>
+                <span className="block text-[10px] font-semibold opacity-75 truncate">{tx('Pergunte e eu respondo')}</span>
+            </span>
+        )}
+    </button>
+);
+
+const ConteudoSidebar = ({ onAbrirPerguntas, modo, recolhido, podeRecolher, setIsCollapsed, onFecharMobile, abasPermitidas = [], activeTab, setActiveTab, abrirSubaba, ehChefe, unidadeGlobal, setUnidadeGlobal, unidades, usuarioLogado, handleLogout, rotuloTodas }) => {
     const { t } = useI18n();
     const [dica, setDica] = useState(null);
     
@@ -305,6 +325,11 @@ const ConteudoSidebar = ({ modo, recolhido, podeRecolher, setIsCollapsed, onFech
                         </div>
                     );
                 })}
+
+                {onAbrirPerguntas && (
+                    <BotaoPerguntas recolhido={recolhido} mostrarDica={mostrarDica} esconderDica={esconderDica}
+                        onClick={() => { esconderDica(); if (modo === 'mobile' && onFecharMobile) onFecharMobile(); onAbrirPerguntas(); }} />
+                )}
             </div>
 
             <div className={`shrink-0 border-t border-slate-200 dark:border-slate-800 ${recolhido ? 'px-2 py-3' : 'px-3 py-3'}`}>
