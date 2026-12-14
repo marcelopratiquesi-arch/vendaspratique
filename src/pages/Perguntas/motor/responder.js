@@ -5,7 +5,7 @@
 //
 // ctx = {
 //   agora, papel, ehLoginDaUnidade, nomeUsuario, pode(codigo), verComissao,
-//   unidadesTodas, unidadesPermitidas, unidadeTopo (null = "Todas"),
+//   unidadesTodas, unidadesPermitidas, unidadesDesativadas, unidadeTopo (null = "Todas"),
 //   equipe, pessoas (prepararPessoas), catalogo (prepararCatalogo), planos, produtos, servicos,
 //   ler: { vendas({inicio,fim}), movimento({inicio,fim}), metas({ano,mes}), semPersonal() }
 // }
@@ -18,7 +18,7 @@ import { acharEnsinada, aplicarDicionario, lacunasDe } from './ensino.js';
 import { iso, periodoEsteMes, ddmmaaaa } from './periodos.js';
 import { ASSUNTOS } from '../assuntos/index.js';
 import { SEM_FICHA, PEDE_DADO_PESSOAL } from '../assuntos/futuros.js';
-import { INICIO_VENDAS, mesmaUnidade, nomeUnidade } from '../assuntos/comum.js';
+import { INICIO_VENDAS, mesmaUnidade, nomeUnidade, perguntaQuemNaoVendeu, querPessoas } from '../assuntos/comum.js';
 
 // IA PAGA COMO RESERVA: DESLIGADA. O dono ainda não autorizou (docs/modelo-perguntas.md, parte 8).
 // Se um dia autorizar, o único lugar dela é dentro de naoEntendi(), e ela só reescreve a pergunta: quem calcula é o sistema.
@@ -121,11 +121,16 @@ const responderDados = async (pergunta, ctx, ensino, escolhas) => {
     citadas = [...new Set(citadas)];
     const fora = citadas.filter(u => !ctx.unidadesPermitidas.some(x => mesmaUnidade(x, u)));
     if (fora.length) return base({ texto: `Você não tem acesso aos dados de ${fora.map(nomeUnidade).join(' e ')}.`, assunto: assunto.id });
+    // "Quem não vendeu?" para quem tem várias unidades = as UNIDADES que não venderam, mesmo com o topo numa só
+    // (decisão do dono, 14/12/2026). "Quais pessoas não venderam?" e quem tem uma unidade só: pessoas, como antes.
+    const ativas = ctx.unidadesPermitidas.filter(u => !(ctx.unidadesDesativadas || []).some(x => mesmaUnidade(x, u)));
+    const porUnidade = assunto.id === 'vendas' && ativas.length > 1 && !citadas.length && !p.pessoas.length && !p.setores.length && !p.eu
+        && perguntaQuemNaoVendeu(p) && !querPessoas(p);
     const outra = ctx.unidadeTopo ? citadas.filter(u => !mesmaUnidade(u, ctx.unidadeTopo)) : [];
     if (outra.length) return base({ texto: `O seletor do topo está em ${nomeUnidade(ctx.unidadeTopo)}. Para eu responder sobre ${outra.map(nomeUnidade).join(' e ')}, troque a unidade lá em cima (ou escolha "Todas").`, assunto: assunto.id });
-    const unidades = ctx.unidadeTopo ? [ctx.unidadeTopo] : citadas.length ? citadas : ctx.unidadesPermitidas;
+    const unidades = porUnidade ? ativas : ctx.unidadeTopo ? [ctx.unidadeTopo] : citadas.length ? citadas : ctx.unidadesPermitidas;
     if (!unidades.length) return base({ texto: 'Seu acesso não tem nenhuma unidade vinculada.' });
-    const todas = unidades.length === ctx.unidadesPermitidas.length && unidades.length > 1;
+    const todas = porUnidade || (unidades.length === ctx.unidadesPermitidas.length && unidades.length > 1);
     const onde = unidades.length === 1 ? `em ${nomeUnidade(unidades[0])}` : todas ? (ctx.papel === 'ADMIN' ? 'em todas as unidades' : 'nas suas unidades') : `em ${unidades.map(nomeUnidade).join(' e ')}`;
 
     if (p.itens.length > 1) return umaPorVez(p, p.itens, 'mais de um item');
@@ -165,7 +170,7 @@ const responderDados = async (pergunta, ctx, ensino, escolhas) => {
         return base({ texto: `${assunto.nome} é da unidade, não de cada pessoa. Pergunte sem o nome, ou pergunte quanto ${p.pessoas[0].candidatos[0].nome.split(' ')[0]} vendeu.`, assunto: assunto.id });
     }
 
-    const escopo = { periodo, periodoDito: !!dito, hoje: { tipo: 'dia', inicio: hoje, fim: hoje, rotulo: `hoje (${ddmmaaaa(hoje)})`, frase: 'hoje' }, unidades, onde, pessoa, pessoaDeFora };
+    const escopo = { periodo, periodoDito: !!dito, hoje: { tipo: 'dia', inicio: hoje, fim: hoje, rotulo: `hoje (${ddmmaaaa(hoje)})`, frase: 'hoje' }, unidades, onde, pessoa, pessoaDeFora, porUnidade };
     const r = await assunto.responder(p, ctx, escopo);
     const avisos = [...(r.avisos || [])];
     if (pessoaDeFora) avisos.unshift(`${pessoa.nome} é da equipe de ${pessoa.unidade || 'outra unidade'}. Aqui entram só as vendas feitas ${onde}.`);

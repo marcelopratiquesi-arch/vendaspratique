@@ -18,6 +18,10 @@ export const valorDe = (v) => Number(v.comissao ?? v.valor) || 0;
 export const mesmaUnidade = (a, b) => limpar(a) === limpar(b);
 export const nomeUnidade = (u) => String(u || '').trim().toUpperCase();
 
+// "Quem não vendeu?" (e "sem venda", "ninguém vendeu"...) e o pedido claro por PESSOAS
+export const perguntaQuemNaoVendeu = (p) => p.tem(/\b(nao (vendeu|venderam|vendi|fez|fizeram|lancou|lancaram)|sem vend\w*|zerad\w+|ninguem vendeu|nenhuma? vend\w*)\b/);
+export const querPessoas = (p) => p.tem(/\b(pessoas?|vendedor\w*|consultor\w*|colaborador\w*|funcionari\w*|equipe|time|galera|turma)\b/);
+
 // Período entendido → o filtro de data do Dashboard
 export const filtroDoPeriodo = (p) => {
     if (p.tipo === 'mes') return { tipoFiltro: 'mes', filtroMes: p.mes, filtroAno: p.ano };
@@ -30,7 +34,7 @@ export const lerVendasDoPeriodo = async (ctx, unidades, periodo) => {
     const inicioMes = `${periodo.inicio.slice(0, 7)}-01`;
     const [a, m] = periodo.fim.split('-').map(Number);
     const fimMes = `${periodo.fim.slice(0, 7)}-${String(new Date(a, m, 0).getDate()).padStart(2, '0')}`;
-    const todas = (await ctx.ler.vendas({ inicio: inicioMes, fim: fimMes })).filter(v => unidades.some(u => mesmaUnidade(u, v.unidade)));
+    const todas = (await ctx.ler.vendas({ inicio: inicioMes, fim: fimMes, unidades })).filter(v => unidades.some(u => mesmaUnidade(u, v.unidade)));
     const filtro = filtroDoPeriodo(periodo);
     return { vendas: todas.filter(v => vendaNoPeriodo(v, filtro)), doses: aplicarLimiteDoses(todas, ctx.planos, ctx.produtos) };
 };

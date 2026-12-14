@@ -39,20 +39,16 @@ function RelatorioComunicado({ comunicado, usuarioLogado, onVoltar }) {
             const emails = inboxData.map(i => i.email_usuario);
             let mapUsuarios = {};
             if (emails.length > 0) {
-                const { data: users } = await supabase
-                    .from('colaboradores')
-                    .select('email, nome, unidade, cargo')
-                    .in('email', emails);
-                if (users) {
-                    users.forEach(u => { mapUsuarios[u.email] = u; });
-                }
+                // O comunicado vai para LOGINS (a Equipe não tem e-mail). O Mentor não lê a tabela de logins: consulta segura.
+                let { data: users, error: erroNomes } = await supabase.rpc('comunicado_nomes', { p_comunicado: String(comunicado.id) });
+                if (erroNomes) ({ data: users } = await supabase.from('usuarios_sistema').select('email, nome, unidade').in('email', emails));
+                (users || []).forEach(u => { mapUsuarios[String(u.email).toLowerCase()] = u; });
             }
 
             const dadosEnriquecidos = inboxData.map(item => ({
                 ...item,
-                nome: mapUsuarios[item.email_usuario]?.nome || item.email_usuario,
-                unidade: mapUsuarios[item.email_usuario]?.unidade || '-',
-                cargo: mapUsuarios[item.email_usuario]?.cargo || '-'
+                nome: mapUsuarios[String(item.email_usuario).toLowerCase()]?.nome || item.email_usuario,
+                unidade: mapUsuarios[String(item.email_usuario).toLowerCase()]?.unidade || '-'
             }));
 
             setInboxes(dadosEnriquecidos);

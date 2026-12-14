@@ -581,6 +581,9 @@ export default function App() {
     // Líder com mais de uma unidade (fixa + temporárias, ou várias temporárias; 13/11/2026) troca de unidade no topo
     const liderVariasUnidades = usuarioLogado?.role === 'LIDER' && (usuarioLogado?.unidadesLider?.length || 0) > 1;
     const ehChefe = usuarioLogado?.role === 'ADMIN' || usuarioLogado?.role === 'MENTOR' || liderVariasUnidades;
+    // Permissões (Configurações → Permissões, 06/11/2026): pode('004') etc.; sem mudança do Admin vale o padrão de antes
+    const pode = usePermissoes(usuarioLogado);
+    const equipeCompleta = usuarioLogado?.role !== 'RECEPCAO' || pode('802'); // a mesma regra do banco (seg_colab_ver)
     const deveFiltrar = !ehChefe || (ehChefe && unidadeGlobal !== 'TODAS');
     const unidadeFiltro = ehChefe ? unidadeGlobal : usuarioLogado?.unidade;
 
@@ -641,7 +644,15 @@ export default function App() {
     }, []);
 
     const fetchUnidades = useCallback(async (isMounted = true) => { const { data } = await supabase.from('unidades').select('*').order('nome', { ascending: true }); if (aindaVale(isMounted) && data) setUnidades(data); }, []);
-    const fetchColaboradores = useCallback(async (isMounted = true) => { let query = supabase.from('colaboradores').select('*'); if (deveFiltrar) query = query.eq('unidade', unidadeFiltro); const { data } = await query; if (aindaVale(isMounted) && data) setColaboradores(data); }, [deveFiltrar, unidadeFiltro]);
+    // Recepção recebe só o básico da equipe (nome, setor, unidade, turno, ativo), sem CPF, telefone nem conta: o banco
+    // não entrega o resto (decisão do dono, 14/12/2026; sql/2026-12-14-equipe-recepcao). Sem o SQL, lê como antes.
+    const fetchColaboradores = useCallback(async (isMounted = true) => {
+        const ler = (origem) => (deveFiltrar ? origem.eq('unidade', unidadeFiltro) : origem);
+        let res = equipeCompleta ? null : await ler(supabase.rpc('equipe_basica'));
+        if (!res || res.error?.code === 'PGRST202') res = await ler(supabase.from('colaboradores').select('*'));
+        if (res.error) console.warn('Equipe: não deu para ler a lista.', res.error.message);
+        if (aindaVale(isMounted) && res.data) setColaboradores(res.data);
+    }, [deveFiltrar, unidadeFiltro, equipeCompleta]);
     const fetchCatalogo = useCallback(async (isMounted = true) => {
         const [{ data }, resGrupos] = await Promise.all([
             supabase.from('catalogo').select('*'),
@@ -953,8 +964,6 @@ export default function App() {
     const aoConfirmarDados = useCallback(({ nome, telefone }) => {
         setUsuarioLogado(u => (u ? { ...u, nome, telefone, dados_confirmados_em: new Date().toISOString() } : u));
     }, []);
-    // Permissões (Configurações → Permissões, 06/11/2026): pode('004') etc.; sem mudança do Admin vale o padrão de antes
-    const pode = usePermissoes(usuarioLogado);
     // O usuário de verdade (sem a troca de unidade do topo), já com as permissões, para as telas que usam o login real
     const usuarioComPode = useMemo(() => (usuarioLogado ? { ...usuarioLogado, pode } : usuarioLogado), [usuarioLogado, pode]);
     // Janela e cartão de cobranças: permissão 902 (padrão: Líder e Mentor; o Admin acompanha pela aba Pendências)
@@ -1082,6 +1091,7 @@ export default function App() {
     // Aba Perguntas (14/12/2026): Admin todas as unidades (as desativadas também somam no Dashboard); Mentor e Líder com
     // várias as deles; Líder/Recepção a própria. O banco confere de novo.
     const nomesUnidades = useMemo(() => unidades.map(u => u.nome), [unidades]);
+    const unidadesDesativadas = useMemo(() => unidades.filter(u => u.ativa === false).map(u => u.nome), [unidades]);
     const unidadesPerguntas = useMemo(() => (usuarioLogado?.role === 'ADMIN' ? nomesUnidades
         : ehChefe ? unidadesVisiveis.map(u => u.nome) : (usuarioLogado?.unidade ? [usuarioLogado.unidade] : [])), [usuarioLogado, ehChefe, nomesUnidades, unidadesVisiveis]);
     const unidadeTopoPerguntas = ehChefe ? (unidadeGlobal === 'TODAS' ? null : unidadeGlobal) : (usuarioLogado?.unidade || null);
@@ -1239,7 +1249,7 @@ export default function App() {
             {/* Perguntas (14/12/2026, permissão 014): pergunta em português, responde com os dados do sistema. Só lê. */}
             {pode('014') && (
                 <JanelaPerguntas aberta={perguntasAberta} onFechar={() => setPerguntasAberta(false)} usuario={usuarioComPode}
-                    unidadesTodas={nomesUnidades} unidadesPermitidas={unidadesPerguntas} unidadeTopo={unidadeTopoPerguntas} rotuloTodas={rotuloTodas}
+                    unidadesTodas={nomesUnidades} unidadesPermitidas={unidadesPerguntas} unidadesDesativadas={unidadesDesativadas} unidadeTopo={unidadeTopoPerguntas} rotuloTodas={rotuloTodas}
                     equipe={colaboradores} planos={planos} produtos={produtos} servicos={servicos}
                     vendas={vendasEnriquecidas} vendasProntas={vendasDaUnidade === (unidadeTopoPerguntas || 'TODAS')} />
             )}

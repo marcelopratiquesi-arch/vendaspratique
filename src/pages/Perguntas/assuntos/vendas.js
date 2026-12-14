@@ -9,7 +9,7 @@ import { ddmm, deIso } from '../motor/periodos.js';
 import { setorDaPessoa } from '../../FechamentoCaixa/setorDaVenda.js';
 import {
     agrupar, comissaoDe, criarQuemVendeu, detalheDasVendas, lerVendasDoPeriodo, medidaDaPergunta, mesmaUnidade, nomeUnidade,
-    somaQtd, validasNaMeta,
+    perguntaQuemNaoVendeu, somaQtd, validasNaMeta,
 } from './comum.js';
 
 const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
@@ -53,8 +53,23 @@ export const ASSUNTO_VENDAS = {
         const nomePessoa = pessoa ? (curtos.get(pessoa.nome) || pessoa.nome) : '';
         const verComissao = ctx.verComissao;
 
+        // ---- Unidades que NÃO venderam (quem tem várias unidades; a rede toda, mesmo com o topo numa só) ----
+        if (escopo.porUnidade) {
+            const venderam = [...new Set(medida.contar(vendas).map(x => x.venda.unidade))];
+            const sem = unidades.filter(u => !venderam.some(v => mesmaUnidade(v, u))).map(nomeUnidade).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+            const oQue = medida.tipo === 'tudo' ? '' : ` ${medida.rotulo[0]}`;
+            const soTopo = ctx.unidadeTopo ? ` de ${nomeUnidade(ctx.unidadeTopo)}` : '';
+            const periodoDito = p.periodos[0]?.trecho || 'este mês';
+            return {
+                texto: sem.length ? `${plural(sem.length, 'unidade não vendeu', 'unidades não venderam')}${oQue || ' nada'} ${quando}, de ${unidades.length}.` : `Todas as ${unidades.length} unidades já venderam${oQue} ${quando}.`,
+                linhas: sem,
+                avisos: ctx.unidadeTopo ? [`Olhei ${ctx.papel === 'ADMIN' ? 'a rede toda' : 'todas as suas unidades'}, não só ${nomeUnidade(ctx.unidadeTopo)}.`] : [],
+                opcoes: [{ rotulo: `Ver as pessoas${soTopo}`, pergunta: `quais pessoas não venderam${medida.tipo === 'tudo' ? '' : ` ${p.itens[0]?.trecho || medida.rotulo[1]}`} ${periodoDito}?` }],
+            };
+        }
+
         // ---- Quem NÃO vendeu: só Recepção e Saver ativos (a mesma regra da cobrança do ranking, regra 15) ----
-        if (p.tem(/\b(nao (vendeu|venderam|vendi|fez|fizeram|lancou|lancaram)|sem vend\w*|zerad\w+|ninguem vendeu|nenhuma? vend\w*)\b/) && !pessoa) {
+        if (perguntaQuemNaoVendeu(p) && !pessoa) {
             const venderam = new Set(medida.contar(vendas).map(x => quem(x.venda).chave));
             const cobrados = ctx.equipe.filter(c => c.ativo !== false && !c.desligado_em && unidades.some(u => mesmaUnidade(u, c.unidade))
                 && (setorPedido ? setorDaPessoa(c).chave === setorPedido.chave : ['RECEPCAO', 'SAVER'].includes(setorDaPessoa(c).chave)));

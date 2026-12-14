@@ -40,13 +40,13 @@ const CAMPOS_MOVIMENTO = 'unidade, data, faturamento, cancelamentos, ativos, nut
  * dono = e-mail do login (a memória nunca passa de um login para outro)
  * vendasAppProntas = true quando a lista do App já é da unidade que está no topo agora
  */
-export const montarContexto = ({ dono, papel, nomeUsuario, pode, unidadesTodas, unidadesPermitidas, unidadeTopo, equipe, planos, produtos, servicos, vendasApp, vendasAppProntas }) => {
+export const montarContexto = ({ dono, papel, nomeUsuario, pode, unidadesTodas, unidadesPermitidas, unidadesDesativadas, unidadeTopo, equipe, planos, produtos, servicos, vendasApp, vendasAppProntas }) => {
     const unidades = unidadeTopo ? [unidadeTopo] : unidadesPermitidas;
     const escopo = `${dono}|${unidades.join(',')}`;
     const soDaqui = (q) => q.in('unidade', unidades);
 
-    const doBanco = (inicio, fim) => comMemoria(`v|${escopo}|${inicio}|${fim}`, () => paginado(() =>
-        soDaqui(supabase.from('vendas').select('*')).gte('data', inicio).lte('data', fim).order('id', { ascending: true })));
+    const doBanco = (inicio, fim, quais = unidades) => comMemoria(`v|${dono}|${quais.join(',')}|${inicio}|${fim}`, () => paginado(() =>
+        supabase.from('vendas').select('*').in('unidade', quais).gte('data', inicio).lte('data', fim).order('id', { ascending: true })));
 
     // Quem vendeu e não está na Equipe (ex.: COMPRA NO SITE) também pode ser perguntado
     const daEquipe = new Set(equipe.map(c => normalizarNome(c.nome)));
@@ -57,11 +57,13 @@ export const montarContexto = ({ dono, papel, nomeUsuario, pode, unidadesTodas, 
         get agora() { return new Date(); }, // a janela pode ficar aberta na virada do dia
         papel, nomeUsuario, pode, ehLoginDaUnidade: papel === 'RECEPCAO',
         verComissao: pode('004') && pode('402'), // decisão do dono 1-A: comissão só para quem vê a aba Comissões
-        unidadesTodas, unidadesPermitidas, unidadeTopo: unidadeTopo || null,
+        unidadesTodas, unidadesPermitidas, unidadesDesativadas, unidadeTopo: unidadeTopo || null,
         equipe, pessoas: prepararPessoas([...equipe, ...extras.values()]),
         catalogo: prepararCatalogo({ planos, produtos, servicos }), planos, produtos, servicos,
         ler: {
-            vendas: async ({ inicio, fim }) => {
+            vendas: async ({ inicio, fim, unidades: pedidas = unidades }) => {
+                // Pergunta da rede toda com o topo numa unidade só: a lista do App não serve, lê no banco
+                if (pedidas.some(u => !unidades.includes(u))) return doBanco(inicio, fim, pedidas);
                 if (!vendasAppProntas) return doBanco(inicio, fim);
                 const corte = somarDias(iso(new Date()), -DIAS_NO_APP);
                 const doApp = vendasApp.filter(v => v.data >= inicio && v.data <= fim);

@@ -47,10 +47,10 @@ const METAS = [
     { unidade: 'PRAIA 2', mes: '12', ano: '2026', meta_nutri: 1, meta_produtos: 1, meta_personal: 0, meta_nutri_mensal: 4, meta_plus_mensal: 1, meta_pers_mensal: 0, meta_ativos_mensal: 500, ativos_atual: 500 },
 ];
 
-export const contextoProva = ({ papel = 'ADMIN', topo = null, unidades = UNIDADES, comissao = papel !== 'RECEPCAO', nome = 'ADMIN TESTE', negadas = [] } = {}) => ({
+export const contextoProva = ({ papel = 'ADMIN', topo = null, unidades = UNIDADES, comissao = papel !== 'RECEPCAO', nome = 'ADMIN TESTE', negadas = [], desativadas = [] } = {}) => ({
     agora: AGORA_PROVA, papel, nomeUsuario: nome, ehLoginDaUnidade: papel === 'RECEPCAO',
     pode: (c) => !negadas.includes(c), verComissao: comissao,
-    unidadesTodas: UNIDADES, unidadesPermitidas: unidades, unidadeTopo: topo || (unidades.length === 1 ? unidades[0] : null),
+    unidadesTodas: UNIDADES, unidadesPermitidas: unidades, unidadesDesativadas: desativadas, unidadeTopo: topo || (unidades.length === 1 ? unidades[0] : null),
     equipe: EQUIPE, pessoas: prepararPessoas(EQUIPE), catalogo: prepararCatalogo({ planos: PLANOS, produtos: PRODUTOS, servicos: SERVICOS }),
     planos: PLANOS, produtos: PRODUTOS, servicos: SERVICOS,
     ler: {
@@ -89,7 +89,16 @@ export const PERGUNTAS_PROVA = {
         ['quantos serviços ontem', '1 serviço ontem'],
         ['quantos nutri hoje', '1 Nutri hoje'],
         ['quantos nutri este mês', 'A mais no Tecace (renovações): 5'],
-        ['quem não vendeu hoje?', 'Maria Rita · Saver'],
+        ['quem não vendeu hoje?', 'SERRA', undefined, 'Maria Rita'],                                   // várias unidades: as UNIDADES (14/12/2026)
+        ['quem não vendeu hoje?', 'não só PRAIA 1', NA_PRAIA1, 'Maria Rita'],                          // mesmo com o topo numa só
+        ['quem não vendeu hoje?', 'Ver as pessoas de PRAIA 1', NA_PRAIA1],
+        ['quem não vendeu hoje?', 'Maria Rita · Saver', LIDER, 'Ver as pessoas'],                       // uma unidade só: pessoas
+        ['quais pessoas não venderam hoje?', 'Maria Rita · Saver'],
+        ['quais pessoas não venderam hoje?', 'Maria Rita · Saver', NA_PRAIA1, 'Wesley'],
+        ['quem não vendeu hoje?', 'Todas as 2 unidades já venderam hoje', { desativadas: ['SERRA'] }],     // unidade desativada não é cobrada
+        ['qual unidade não vendeu hoje', 'SERRA', NA_PRAIA1],
+        ['quem não vendeu whey hoje', 'Olhei a rede toda', NA_PRAIA1],
+        ['quem não vendeu hoje na praia 1', 'Maria Rita · Saver'],
         ['quem ainda nao vendeu hoje', 'PRAIA 1', RECEPCAO, 'Nilza'],                                  // desligada não entra
         ['qual unidade vendeu mais este mês', 'PRAIA 1 vendeu mais'],
         ['qual a produtividade este mês', '83,3%'],

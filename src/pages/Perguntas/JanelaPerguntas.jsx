@@ -25,7 +25,7 @@ const ERROS_MICROFONE = {
 };
 const SEM_ENSINO = { apelidos: [], respostas: [] };
 
-const JanelaPerguntas = ({ aberta, onFechar, usuario, unidadesTodas, unidadesPermitidas, unidadeTopo, rotuloTodas, equipe, planos, produtos, servicos, vendas, vendasProntas }) => {
+const JanelaPerguntas = ({ aberta, onFechar, usuario, unidadesTodas, unidadesPermitidas, unidadesDesativadas, unidadeTopo, rotuloTodas, equipe, planos, produtos, servicos, vendas, vendasProntas }) => {
     const podeEnsinar = !!usuario?.pode?.('015');
     const [texto, setTexto] = useState('');
     const [conversa, setConversa] = useState([]); // { chave, pergunta?, r?, registro?, escolhida? }
@@ -46,8 +46,8 @@ const JanelaPerguntas = ({ aberta, onFechar, usuario, unidadesTodas, unidadesPer
 
     const ctx = useMemo(() => (aberta && usuario?.pode ? montarContexto({
         dono: usuario.email, papel: usuario.role, nomeUsuario: usuario.nome, pode: usuario.pode,
-        unidadesTodas, unidadesPermitidas, unidadeTopo, equipe, planos, produtos, servicos, vendasApp: vendas, vendasAppProntas: vendasProntas,
-    }) : null), [aberta, usuario, unidadesTodas, unidadesPermitidas, unidadeTopo, equipe, planos, produtos, servicos, vendas, vendasProntas]);
+        unidadesTodas, unidadesPermitidas, unidadesDesativadas, unidadeTopo, equipe, planos, produtos, servicos, vendasApp: vendas, vendasAppProntas: vendasProntas,
+    }) : null), [aberta, usuario, unidadesTodas, unidadesPermitidas, unidadesDesativadas, unidadeTopo, equipe, planos, produtos, servicos, vendas, vendasProntas]);
     const pronto = !!ctx && planos.length > 0 && unidadesTodas.length > 0 && equipe.length > 0;
 
     const recarregar = useCallback(async () => {
