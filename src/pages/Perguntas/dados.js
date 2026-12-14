@@ -2,6 +2,9 @@ import { supabase } from '../../supabaseClient.js';
 import { prepararCatalogo, prepararPessoas } from './motor/entender.js';
 import { normalizarNome } from './motor/texto.js';
 import { iso, somarDias } from './motor/periodos.js';
+import { carregarDadosPendencias } from '../Pendencias/pendencias.js';
+import { lerImportacoes } from '../Pendencias/importacaoTecace.js';
+import { ACOES_DE_CONTATO } from '../CadastroGeral/panorama/contasPanorama.js';
 
 // ==========================================
 // ABA PERGUNTAS — leitura dos dados no navegador (SÓ LÊ)
@@ -83,6 +86,28 @@ export const montarContexto = ({ dono, papel, nomeUsuario, pode, unidadesTodas, 
             },
             metas: ({ ano, mes }) => comMemoria(`t|${escopo}|${ano}|${mes}`, () => paginado(() =>
                 soDaqui(supabase.from('metas_unidades').select('*')).eq('ano', String(ano)).eq('mes', String(mes).padStart(2, '0')).order('unidade'))),
+            // A mesma leitura da aba Pendências (o que não der para ler volta vazio e a resposta avisa)
+            pendencias: () => comMemoria(`p|${escopo}`, async () => {
+                const [dados, importacao] = await Promise.all([carregarDadosPendencias(new Date()), lerImportacoes(unidadesPermitidas).catch(() => null)]);
+                return { ...dados, importacao };
+            }),
+            pagamentos: ({ mes }) => comMemoria(`g|${dono}|${mes}`, async () => {
+                const { data, error } = await supabase.from('comissoes_pagamentos').select('*').eq('mes', mes).order('aprovado_em', { ascending: false }).limit(2000);
+                if (error) throw error;
+                return data || [];
+            }),
+            // Histórico e contatos do CRM no período (o banco só devolve o que a pessoa pode ver)
+            crm: ({ inicio, fim }) => comMemoria(`c|${dono}|${inicio}|${fim}`, async () => {
+                const de = new Date(`${inicio}T00:00:00`).toISOString();
+                const ate = new Date(`${somarDias(fim, 1)}T00:00:00`).toISOString();
+                const [historico, feitos] = await Promise.all([
+                    paginado(() => supabase.from('historico_leads').select('id, lead_id, consultor, tipo_acao, observacao, data_registro')
+                        .in('tipo_acao', ACOES_DE_CONTATO).gte('data_registro', de).lt('data_registro', ate).order('data_registro', { ascending: true }).order('id')),
+                    paginado(() => supabase.from('crm_contatos_feitos').select('id, unidade, criado_em, consultor, tipo, canal, lead_id, aluno_id')
+                        .gte('criado_em', de).lt('criado_em', ate).order('criado_em', { ascending: true }).order('id')),
+                ]);
+                return { historico, feitos };
+            }),
             semPersonal: () => comMemoria(`s|${escopo}`, async () => {
                 const { data, error } = await supabase.from('unidades_sem_personal').select('unidade, sem_personal');
                 if (error) throw error;

@@ -29,6 +29,8 @@ export const ASSUNTO_VENDAS = {
     nome: 'Vendas',
     permitido: (ctx) => ctx.pode('003') || ctx.pode('002'),
     telaDaPermissao: 'Dashboard',
+    porPessoa: true,
+    aceitaSetor: () => true,
     // Serve para esta pergunta? (o item ou a pessoa sozinhos já bastam: "Plus hoje", "Fulana ontem")
     serve: (p) => p.tem(/\b(vend\w*|comprar?a?m?|comprou|ranking|campeao|campea|produtividade|planos?|produtos?|complementos?|suplementos?|servicos?|doses?|itens|item|assinaturas?|contratos?|sabor(?:es)?|sai(?:u|ram|em)?)\b/) || p.itens.length > 0 || p.pessoas.length > 0 || p.setores.length > 0,
     modelos: [

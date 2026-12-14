@@ -5,7 +5,8 @@
 // ==========================================
 import { ASSUNTOS } from './assuntos/index.js';
 
-// [assunto, pergunta, quando] — quando: 'rede' = só com várias unidades no topo em "Todas"; 'uma' = só numa unidade
+// [assunto, pergunta, quando] — quando: 'rede' = só com várias unidades no topo em "Todas"; 'uma' = só numa unidade;
+// 'comissao' = só para quem vê a aba Comissões
 const TEMAS_TODOS = [
     { id: 'dashboard', emoji: '📊', nome: 'Dashboard', itens: [
         ['vendas', 'Quantos planos vendeu hoje?'], ['vendas', 'Quantos produtos vendeu hoje?'], ['vendas', 'Quantos serviços vendeu hoje?'], ['vendas', 'Quantos nutri vendeu este mês?'],
@@ -31,14 +32,25 @@ const TEMAS_TODOS = [
         ['vendas', 'Quem vendeu mais hoje?'], ['vendas', 'Quem vendeu mais este mês?'], ['vendas', 'Quais pessoas não venderam hoje?'], ['vendas', 'Quanto a recepção vendeu hoje?'],
     ] },
     { id: 'pendencias', emoji: '⏰', nome: 'Pendências', itens: [
-        ['movimento', 'Quais unidades não lançaram hoje?', 'rede'], ['movimento', 'Já lançou a movimentação hoje?', 'uma'], ['vendas', 'Quais unidades não venderam hoje?', 'rede'], ['vendas', 'Quem não vendeu hoje?', 'uma'],
+        ['pendencias', 'O que está faltando hoje?'], ['pendencias', 'Quais unidades estão atrasadas?', 'rede'],
+        ['pendencias', 'Quais unidades não mandaram o relatório?', 'rede'], ['pendencias', 'A recepção mandou o relatório?', 'uma'],
+        ['pendencias', 'As metas do mês estão preenchidas?'], ['pendencias', 'O faturamento foi importado?'],
+        ['movimento', 'Quais unidades não lançaram hoje?', 'rede'], ['movimento', 'Já lançou a movimentação hoje?', 'uma'],
+    ] },
+    { id: 'fechamento', emoji: '💵', nome: 'Fechamento', itens: [
+        ['fechamento', 'O que falta conferir?'], ['fechamento', 'Quanto vai de comissão este mês?', 'comissao'], ['fechamento', 'Quanto vai de comissão mês passado?', 'comissao'],
+        ['fechamento', 'O pagamento das comissões foi aprovado?', 'comissao'],
+    ] },
+    { id: 'crm', emoji: '📞', nome: 'CRM', itens: [
+        ['crm', 'Quantas pessoas a recepção contatou hoje?'], ['crm', 'Quem não fez o CRM hoje?'], ['crm', 'Quantas ligações fizeram hoje?'],
+        ['crm', 'Quantos WhatsApp mandaram hoje?'], ['crm', 'Quantos contatos a recepção fez esta semana?'],
     ] },
 ];
-export const EM_BREVE = ['Cadastros', 'Unidades', 'Comunicados', 'Acessos', 'Avaliação', 'CRM · Equipe', 'CRM · Painel', 'Fechamento'];
+export const EM_BREVE = ['Cadastros', 'Unidades', 'Comunicados', 'Acessos', 'Avaliação'];
 
 export const temas = (ctx) => {
     const pode = new Set(ASSUNTOS.filter(a => a.permitido(ctx)).map(a => a.id));
     const rede = !ctx.unidadeTopo && ctx.unidadesPermitidas.length > 1;
-    return TEMAS_TODOS.map(t => ({ ...t, itens: t.itens.filter(([assunto, , quando]) => pode.has(assunto) && (!quando || (quando === 'rede') === rede)).map(([, pergunta]) => pergunta) }))
+    return TEMAS_TODOS.map(t => ({ ...t, itens: t.itens.filter(([assunto, , quando]) => pode.has(assunto) && (!quando || (quando === 'comissao' ? ctx.verComissao : (quando === 'rede') === rede))).map(([, pergunta]) => pergunta) }))
         .filter(t => t.itens.length);
 };

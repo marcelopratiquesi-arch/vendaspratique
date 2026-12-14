@@ -27,7 +27,8 @@ import { INICIO_VENDAS, mesmaUnidade, nomeUnidade, perguntaQuemNaoVendeu, querPe
 // IA PAGA COMO RESERVA: DESLIGADA. O dono ainda não autorizou (docs/modelo-perguntas.md, parte 8).
 // Se um dia autorizar, o único lugar dela é dentro de naoEntendi(), e ela só reescreve a pergunta: quem calcula é o sistema.
 
-const ORDEM_GRUPOS = ['metas', 'vendas', 'movimento'];
+const ORDEM_GRUPOS = ['metas', 'vendas', 'movimento', 'pendencias', 'fechamento', 'crm'];
+const RESPONDO = 'Por enquanto respondo sobre vendas, metas, movimentação, pendências, fechamento e CRM.';
 const base = (r) => ({ emoji: '', titulo: '', blocos: [], avisosZap: [], semTextoNoZap: false, considerei: [], avisos: [], detalhe: null, opcoes: [], partes: null, proximas: [], telas: [], entendeu: true, duvida: false, ensinada: false, ...r });
 
 // "hoje (14/12/2026)" → "hoje"; "novembro/2026" → "em novembro/2026"
@@ -123,15 +124,17 @@ const responderDados = async (pergunta, ctx, ensino, escolhas, nivel = 0) => {
     const semFicha = SEM_FICHA.find(s => s.r.test(p.limpo) && !s.exceto?.test(p.limpo));
     if (semFicha) {
         const opcoes = sugestoes(p, ctx, ensino);
-        return base({ texto: `Ainda não sei responder sobre ${semFicha.nome}. Por enquanto respondo sobre vendas, metas e movimentação. Guardei a sua pergunta.`, opcoes, entendeu: false });
+        return base({ texto: `Ainda não sei responder sobre ${semFicha.nome}. ${RESPONDO} Guardei a sua pergunta.`, opcoes, entendeu: false });
     }
     if (p.pronome && !escolhas.pessoa) return base({ texto: `Não sei de quem é "${p.pronome}". Escreva de novo com o nome da pessoa.`, duvida: true, semMemoria: true });
     if (p.periodos.some(x => x.invalida)) return base({ texto: `Essa data não existe: "${p.periodos.find(x => x.invalida).trecho}".` });
 
     const assunto = ASSUNTOS.find(a => a.serve(p));
-    if (p.sobraram.length) {
+    // Palavra própria de um assunto ("comissão", "relatório") só vale dentro dele
+    const sobraram = assunto?.palavras ? p.sobraram.filter(x => !assunto.palavras.test(x)) : p.sobraram;
+    if (sobraram.length) {
         // Parece nome? ("quanto a Fulana vendeu") → "não achei", nunca o total de todo mundo
-        const nomes = p.sobraram.map(x => `"${x}"`).join(', ');
+        const nomes = sobraram.map(x => `"${x}"`).join(', ');
         return naoEntendi(p, ctx, ensino, assunto ? `Não achei ${nomes} na equipe, no catálogo nem nas unidades${ctx.unidadeTopo ? ` de ${nomeUnidade(ctx.unidadeTopo)}` : ''}, então não vou arriscar um número.` : `Não entendi ${nomes}.`);
     }
     if (!assunto && comecaComE(pergunta)) return base({ texto: `Não tenho a pergunta de antes: eu lembro da conversa por ${MINUTOS_DE_MEMORIA} minutos. Escreva a pergunta inteira.`, duvida: true, semMemoria: true });
@@ -186,7 +189,7 @@ const responderDados = async (pergunta, ctx, ensino, escolhas, nivel = 0) => {
     // ---- Pessoa ----
     let pessoa = null;
     let pessoaDeFora = false;
-    if (assunto.id === 'vendas') {
+    if (assunto.porPessoa) {
         const daTela = (c) => unidades.some(u => mesmaUnidade(u, c.unidade)) || c.foraDaEquipe;
         if (p.pessoas.length > 1 && !escolhas.pessoa) return responderCadaUma(frasesSeparadas(p, p.pessoas.map(x => [x.trecho])), ctx, ensino, escolhas, nivel);
         if (escolhas.pessoa) pessoa = ctx.pessoas.find(x => String(x.id ?? x.nome) === String(escolhas.pessoa)) || null;
@@ -218,10 +221,14 @@ const responderDados = async (pergunta, ctx, ensino, escolhas, nivel = 0) => {
     }
 
     const escopo = { periodo, periodoDito: !!dito, hoje: { tipo: 'dia', inicio: hoje, fim: hoje, rotulo: `hoje (${ddmmaaaa(hoje)})`, frase: 'hoje' }, unidades, onde, pessoa, pessoaDeFora, porUnidade };
-    if (assunto.id === 'movimento' && (p.itens.length || p.setores.length)) return base({ texto: `A Movimentação é da unidade inteira: não separa por ${p.itens.length ? p.itens[0].rotulo : 'setor'}. Pergunte sem ${p.itens.length ? 'o item' : 'o setor'}, ou pergunte quanto vendeu.`, assunto: assunto.id });
+    const setorQueNaoVale = p.setores.find(s => !assunto.aceitaSetor?.(s) && assunto.id !== 'metas');
+    // "quantos serviços não foram conferidos?" não pode virar o total de tudo
+    const categoria = assunto.semCategoria ? ['plano', 'produto', 'serviço', 'dose'].find(c => p.tem(new RegExp(`\\b${c.replace('ç', 'c')}s?\\b`))) : null;
+    const item = p.itens[0]?.rotulo || categoria;
+    if (assunto.semItem && (item || setorQueNaoVale)) return base({ texto: `${assunto.semItem} por ${item || 'setor'}. Pergunte sem ${item ? 'o item' : 'o setor'}, ou pergunte quanto vendeu.`, assunto: assunto.id });
     const r = await assunto.responder(p, ctx, escopo);
     const avisos = [...(r.avisos || [])];
-    if (pessoaDeFora) avisos.unshift(`${pessoa.nome} é da equipe de ${pessoa.unidade || 'outra unidade'}. Aqui entram só as vendas feitas ${onde}.`);
+    if (pessoaDeFora) avisos.unshift(assunto.avisoDeFora?.(pessoa, onde) || `${pessoa.nome} é da equipe de ${pessoa.unidade || 'outra unidade'}. Aqui entram só as vendas feitas ${onde}.`);
     if (periodo.inicio < INICIO_VENDAS) avisos.push(`O sistema só tem dados a partir de ${ddmmaaaa(INICIO_VENDAS)}.`);
     const considerei = [!r.periodoMostrado && `${periodo.rotulo}${dito ? '' : ' (você não disse o período)'}`, onde.replace(/^(em|nas) /, ''), pessoa && pessoa.nome, ...(r.considerei || [])].filter(Boolean);
     // A pergunta com a pessoa já escolhida ("Maria" → "Maria Clara"), para a conversa continuar dela
@@ -287,6 +294,6 @@ export const responder = (bruta, ctx, ensino = {}, escolhas = {}, memoria = null
     return { ...r, ensinada: !!ensinada, pergunta: ensinada && !continuou ? bruta : r.pergunta || pergunta, continuou, memoria: nova };
 });
 
-// Botões de sugestão, por assunto, na ordem Metas · Vendas · Movimentação
+// Botões de sugestão, por assunto, na ordem de ORDEM_GRUPOS
 export const EXEMPLOS = (ctx) => ASSUNTOS.filter(a => a.permitido(ctx)).map(a => ({ ...a.grupo, id: a.id, itens: a.exemplos(ctx) }))
     .sort((a, b) => ORDEM_GRUPOS.indexOf(a.id) - ORDEM_GRUPOS.indexOf(b.id));

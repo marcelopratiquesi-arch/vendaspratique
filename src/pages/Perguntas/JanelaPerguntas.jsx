@@ -31,6 +31,9 @@ const COR_GRUPO = {
     metas: 'border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 text-amber-900 dark:text-amber-200 hover:border-amber-400',
     vendas: 'border-blue-200 dark:border-blue-500/30 bg-blue-50 dark:bg-blue-500/10 text-blue-900 dark:text-blue-200 hover:border-blue-400',
     movimento: 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-900 dark:text-emerald-200 hover:border-emerald-400',
+    pendencias: 'border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-900 dark:text-rose-200 hover:border-rose-400',
+    fechamento: 'border-orange-200 dark:border-orange-500/30 bg-orange-50 dark:bg-orange-500/10 text-orange-900 dark:text-orange-200 hover:border-orange-400',
+    crm: 'border-sky-200 dark:border-sky-500/30 bg-sky-50 dark:bg-sky-500/10 text-sky-900 dark:text-sky-200 hover:border-sky-400',
 };
 
 const JanelaPerguntas = ({ aberta, onFechar, aoAbrirTela, usuario, unidadesTodas, unidadesPermitidas, unidadesDesativadas, unidadeTopo, rotuloTodas, equipe, planos, produtos, servicos, vendas, vendasProntas }) => {
@@ -161,7 +164,7 @@ const JanelaPerguntas = ({ aberta, onFechar, aoAbrirTela, usuario, unidadesTodas
                     <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 space-y-4" aria-live="polite">
                         {conversa.length === 0 && (
                             <div className="space-y-3">
-                                <p className="text-[14px] font-bold text-slate-700 dark:text-slate-200">{tx('Pergunte do seu jeito, escrevendo ou falando. Por enquanto respondo sobre vendas, metas e movimentação.')}</p>
+                                <p className="text-[14px] font-bold text-slate-700 dark:text-slate-200">{tx('Pergunte do seu jeito, escrevendo ou falando. Por enquanto respondo sobre vendas, metas, movimentação, pendências, fechamento e CRM.')}</p>
                                 {!pronto && <p className="text-[12px] font-bold text-slate-400 animate-pulse">{tx('Carregando os dados...')}</p>}
                                 {pronto && EXEMPLOS(ctx).map(g => (
                                     <div key={g.id} className="space-y-1.5">

@@ -19,7 +19,7 @@ export const memoriaViva = (m, agora = Date.now()) => (m && agora - m.quando < M
 const LIGACAO = /^\s*(?:(?:t[áa]|ok|certo|beleza|legal|entendi|sim|mas|agora)[\s,.!]+)*e\s+(?!(?:a[ií]|ent[ãa]o)(?:[\s,.!?]|$))/i;
 export const comecaComE = (s) => LIGACAO.test(String(s));
 // A frase já diz sozinha o que quer saber
-const INTENCAO = /\b(quem|qual|quais|ranking|top|campeao|campea|por (?:unidade|pessoa|dia|item|sabor|produto|plano|vendedor\w*|consultor\w*)|cada|produtividade|metas?|falta\w*|bat(?:er|eu|em|i|emos|eram|endo|ida|idas)|fatur\w*|cancel\w*|saidas?|saldo|ativos?|entradas?|movimenta\w*|movimento|lanc\w*|vend\w*|compr(?:ou|aram)|sai|saiu|sairam|ninguem)\b/;
+const INTENCAO = /\b(quem|qual|quais|ranking|top|campeao|campea|por (?:unidade|pessoa|dia|item|sabor|produto|plano|vendedor\w*|consultor\w*)|cada|produtividade|metas?|falta\w*|comiss\w*|confer\w*|pagamentos?|pendenc\w*|atrasad\w*|relatorios?|crm|contat\w*|ligac\w*|whats\w*|bat(?:er|eu|em|i|emos|eram|endo|ida|idas)|fatur\w*|cancel\w*|saidas?|saldo|ativos?|entradas?|movimenta\w*|movimento|lanc\w*|vend\w*|compr(?:ou|aram)|sai|saiu|sairam|ninguem)\b/;
 const LISTA_DE_PESSOAS = /\b(quem|qual|quais|ranking|top|campeao|campea|ninguem|por|cada|nao)\b/;
 const TOTAL = /\b(no total|no geral|ao todo|geral|total|todo mundo|todas?|todos)\b/;
 const CATEGORIA = /\b(planos?|assinaturas?|contratos?|produtos?|complementos?|suplementos?|servicos?|doses? unicas?|doses?)\b/g;
@@ -52,7 +52,8 @@ export const nomeCurto = (nome) => {
 };
 
 const achados = (p, r) => [...new Set([...p.ditado.matchAll(r)].map(m => m[0]))];
-const assuntoDe = (p) => ASSUNTOS.find(a => a.serve(p))?.id || null;
+const fichaDe = (p) => ASSUNTOS.find(a => a.serve(p)) || null;
+const assuntoDe = (p) => fichaDe(p)?.id || null;
 
 // As peças de uma pergunta, escritas como a pessoa escreveu
 const pecasDe = (p) => {
@@ -127,7 +128,9 @@ export const completar = (bruta, memoria, ctx) => {
     if (temIntencao || (citada && !comE && oQue)) {
         // "e por unidade?" continua falando de vendas
         const id = assuntoDe(p) || antesId;
-        let frase = assuntoDe(p) || id !== 'vendas' ? comNome(nova) : `vendas ${comNome(nova)}`;
+        // Sem a palavra do assunto ("e quem não fez?"), leva a de antes para a pergunta continuar no mesmo lugar
+        const prefixo = !assuntoDe(p) && (antesId === 'vendas' ? 'vendas' : fichaDe(a)?.prefixo?.(a));
+        let frase = prefixo ? `${prefixo} ${comNome(nova)}` : comNome(nova);
         const porUnidade = p.tem(/\b(unidades?|academias?)\b/) && !lugar;
         // "quantos ela vendeu?" e "quem vendeu mais?" falam do mesmo item; "quanto ela vendeu?" é tudo
         const mesmoItem = !oQue && antesOQue.length && antesId !== 'movimento' && (id === 'vendas' || (id === 'metas' && antesId === 'metas'))
@@ -161,6 +164,9 @@ export const completar = (bruta, memoria, ctx) => {
     if (!n.unidades.length) herdarUnidade();
     const quem = citada ? nomeCurto(citada.nome) : p.eu ? 'eu' : juntar(n.pessoas.length ? n.pessoas : n.setores);
     const artigo = deQuem ? artigoDe(nova, n.pessoas[0] || n.setores[0]) : '';
+    // "quem não fez o CRM?" + "e a Thaís?" → a pergunta daquele assunto, só dela
+    const daPessoa = quem && (n.pessoas.length || citada) && fichaDe(a)?.perguntaDaPessoa;
+    if (daPessoa && !oQue) return pronta(daPessoa(quem, artigo, `${onde} ${quando}`.trim() || 'hoje'));
     // "quem vendeu mais?" + "e a Thaís?" → "quanto a Thaís vendeu ...?" (a pergunta de antes não serve para uma pessoa só)
     const naoServe = (quem && (antesId !== 'vendas' || a.eu || p.eu || (a.tem(LISTA_DE_PESSOAS) && !a.tem(/\bprodutividade\b/)))) || (oQue && antesId === 'movimento')
         || (n.unidades.length && a.tem(/\b(qual|quais|que|por|cada) (?:a |as )?(unidades?|academias?)\b/));

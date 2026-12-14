@@ -20,7 +20,8 @@ export const proximasPerguntas = ({ p, frase, escolhas, assunto, periodo, pessoa
     const outra = trecho ? trocar(frase, trecho, novo) : `${frase.replace(/[\s?!.]+$/, '')} ${novo}?`;
     const lancou = p.tem(/\b(lanc\w*|preench\w*)\b/);
     const ativos = assunto === 'movimento' && p.tem(/\bativos?\b/);
-    if (outra && !lancou && !ativos) por(rotulo, outra, escolhas);
+    const semOutroPeriodo = assunto === 'pendencias' || (assunto === 'fechamento' && p.tem(/\b(pagament\w*|aprov\w+|pag[oa]s?)\b/) && !p.tem(/\bquanto\b/));
+    if (outra && !lancou && !ativos && !semOutroPeriodo) por(rotulo, outra, escolhas);
 
     const quando = trecho ? comoEscreveu(trecho, frase) : 'este mês';
     const onde = citadas.length === 1 ? `em ${nomeUnidade(citadas[0])}` : '';
@@ -34,6 +35,16 @@ export const proximasPerguntas = ({ p, frase, escolhas, assunto, periodo, pessoa
     } else if (assunto === 'metas') {
         if (!p.tem(/\b(mensal|start)\b/) && mesAtual(periodo, hoje)) por('E a meta mensal?', `como está a meta mensal ${onde}?`);
         if (unidades.length > 1 && !p.tem(/\bunidades?\b/)) por('Qual unidade bateu a meta?', `qual unidade bateu a meta ${quando}?`);
+    } else if (assunto === 'fechamento') {
+        if (!p.tem(/\bconfer\w+/)) por('O que falta conferir?', `o que falta conferir ${onde}?`);
+        if (ctx.verComissao && !p.tem(/\bcomiss\w+/)) por('Quanto vai de comissão?', `quanto vai de comissão ${onde} este mês?`);
+        if (ctx.verComissao && !semOutroPeriodo) por('O pagamento foi aprovado?', `o pagamento das comissões foi aprovado ${onde}?`);
+    } else if (assunto === 'pendencias') {
+        if (!p.tem(/\brelatorios?\b/)) por('E o relatório da recepção?', `a recepção mandou o relatório ${onde}?`);
+        if (ctx.pode('004') && !p.tem(/\bconfer\w+/)) por('O que falta conferir?', `o que falta conferir ${onde}?`);
+    } else if (assunto === 'crm') {
+        if (!p.tem(/\bnao\b/)) por('Quem não fez o CRM?', `quem não fez o crm ${onde} ${quando === 'este mês' ? 'hoje' : quando}?`);
+        if (!p.tem(/\bligac\w+/)) por('E as ligações?', `quantas ligações fizeram ${onde} ${quando === 'este mês' ? 'hoje' : quando}?`);
     } else {
         if (!p.tem(/\bsaldo\b/)) por('Qual o saldo?', `qual o saldo ${onde} ${quando}?`);
         if (!lancou) por('Já lançou a movimentação hoje?', `já lançou a movimentação hoje ${onde}?`);
@@ -52,5 +63,9 @@ export const telasParaAbrir = ({ p, assunto, periodo, porUnidade, citadas, ctx }
     const historico = ctx.pode('002') && { tela: 'assinaturas', aba: 'registros', rotulo: 'Abrir no Histórico' };
     const telas = assunto === 'vendas' ? [painel, historico] : assunto === 'metas' || p.tem(/\b(lanc\w*|preench\w*|movimentac\w*)\b/) ? [metas] : [painel];
     const { tipo, inicio, fim, mes, ano } = periodo;
+    // Fechamento abre com outro período ("Este mês"): sem botão. Pendências e CRM só quando a tela mostra o mesmo
+    if (assunto === 'fechamento') return [];
+    if (assunto === 'pendencias') return ctx.pode('010') && !citadas.length ? [{ tela: 'pendencias', rotulo: 'Abrir nas Pendências', unidade, periodo: { tipo, inicio, fim, mes, ano } }] : [];
+    if (assunto === 'crm') { const hoje = iso(ctx.agora); return ctx.pode('005') && inicio === hoje && fim === hoje ? [{ tela: 'crm', aba: 'painel', rotulo: 'Abrir no Painel do CRM', unidade, periodo: { tipo, inicio, fim, mes, ano } }] : []; }
     return telas.filter(Boolean).map(t => ({ ...t, unidade, periodo: { tipo, inicio, fim, mes, ano } }));
 };

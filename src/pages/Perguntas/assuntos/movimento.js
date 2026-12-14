@@ -17,6 +17,8 @@ export const ASSUNTO_MOVIMENTO = {
     nome: 'Movimentação',
     permitido: (ctx) => ctx.pode('003'),
     telaDaPermissao: 'Dashboard',
+    aceitaSetor: () => false,
+    semItem: 'A Movimentação é da unidade inteira: não separa',
     serve: (p) => p.tem(/\b(faturamento|faturou|faturar|faturamos|faturado|fatura|dinheiro|cancelamentos?|cancelou|cancelaram|cancelad[oa]s?|saidas?|saldo|ativos?|movimentacao|movimento|entradas?|entrou|entraram|lancou|lancaram|lancado|lancar|preench\w+)\b/)
         // "saíram" / "entraram" com item do catálogo é venda; "lançou venda" também
         && !(p.itens.length && !p.tem(/\b(cancel\w*|fatur\w*|ativos?)\b/)) && !p.tem(/\bvend(a|as|eu|eram)\b(?!.*\b(fatur|cancel|ativo|movimenta)\w*)/),

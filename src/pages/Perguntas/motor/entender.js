@@ -5,6 +5,7 @@
 // ==========================================
 import { limpar, palavras, parecida, distanciaAteUm, formasNoSingular } from './texto.js';
 import { lerPeriodos } from './periodos.js';
+import { PALAVRA_DE_ASSUNTO } from '../assuntos/palavras.js';
 
 // Trocas comuns do ditado por voz (só palavra inteira). O dicionário do Admin vem por cima, no ensino.js.
 const DITADO = [
@@ -186,7 +187,8 @@ export const entender = (textoOriginal, ctx) => {
         if (certa) t.p = certa;
     });
 
-    const naoEhNome = (p) => conhecida(p) || /^dias?$/.test(p); // "dias" sozinho nunca é o sobrenome Dias
+    // "dias" sozinho nunca é o sobrenome Dias; "pago" e "contato" também não são nome de ninguém
+    const naoEhNome = (p) => conhecida(p) || /^dias?$/.test(p) || PALAVRA_DE_ASSUNTO.test(p);
     const compostas = lerPessoas(tokens, ctx.pessoas, naoEhNome, true); // "Ana Prado" é pessoa, não a unidade Prado
     const unidades = lerUnidades(tokens, ctx.unidadesTodas);
     const itens = lerItens(tokens, ctx.catalogo, (p) => nomes.has(p));

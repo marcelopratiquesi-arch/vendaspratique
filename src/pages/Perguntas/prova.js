@@ -19,7 +19,7 @@ const EQUIPE = [
     ['Lorrane Invento Teste', 'PRAIA 1', 'RECEPÇÃO'], ['Maria Clara Teste', 'PRAIA 1', 'RECEPÇÃO'], ['Maria Rita Teste', 'PRAIA 1', 'SAVER'], ['Bruno Serra Teste', 'PRAIA 1', 'MUSCULAÇÃO'],
     ['Thaís Moura Teste', 'PRAIA 2', 'RECEPÇÃO'], ['Marco Lima Teste', 'PRAIA 2', 'SAVER'], ['Wesley Pires Teste', 'SERRA', 'RECEPÇÃO'], ['Olga Dias Teste', 'PRAIA 1', 'LÍDER'],
     ['Nilza Parada Teste', 'PRAIA 1', 'RECEPÇÃO', false],
-].map(([nome, unidade, role, ativo = true], i) => ({ id: i + 1, nome, unidade, role, ativo }));
+].map(([nome, unidade, role, ativo = true], i) => ({ id: i + 1, nome, unidade, role, ativo, ...(nome.startsWith('Maria Clara') ? { turno: 'NOITE' } : {}) }));
 
 let numero = 0;
 const v = (data, unidade, vendedor, produto, comissao, extra = {}) => ({ id: ++numero, data, created_at: `${data}T15:00:00`, unidade, vendedor: vendedor.toUpperCase(), produto, quantidade: 1, valor: comissao, comissao, matricula: `T${numero}`, nome_aluno: `ALUNO INVENTADO ${numero}`, ...extra });
@@ -39,6 +39,18 @@ export const VENDAS_PROVA = [
     // ano anterior não existe no sistema; agosto existe
     v('2026-08-10', 'PRAIA 1', LORRANE, 'PLUS', 8),
 ];
+// Conferidas: tudo antes de 10/12, menos o SSP de 10/11 (que fica atrasado)
+VENDAS_PROVA.filter(x => x.data < '2026-12-10' && x.produto !== 'SSP').forEach(x => Object.assign(x, { conferiu: true, conferido_em: '2026-12-11T18:00:00', conferido_por: 'OLGA DIAS TESTE' }));
+// CRM: hoje a Lorrane falou com 3 pessoas, a Thaís com 1 (e fechou); o Wesley não começou; a Maria Clara é da noite
+const h = (id, quando, consultor, tipo_acao, lead_id, observacao = '') => ({ id, data_registro: `${quando}:00`, consultor: consultor.toUpperCase(), tipo_acao, lead_id, observacao });
+const HISTORICO = [
+    h(1, '2026-12-14T08:00', LORRANE, 'WhatsApp', 1), h(2, '2026-12-14T08:10', LORRANE, 'WhatsApp', 2), h(3, '2026-12-14T08:20', LORRANE, 'Ligação', 3), h(4, '2026-12-14T08:30', LORRANE, 'Ligação', 1),
+    h(5, '2026-12-14T09:00', THAIS, 'WhatsApp', 4), h(6, '2026-12-14T09:05', THAIS, 'Mudança de Fase', 4, 'Movido de "Em Contato" para "Fechado"'), h(7, '2026-12-13T10:00', LORRANE, 'WhatsApp', 5),
+];
+const PAGAMENTOS = [
+    { unidade: 'PRAIA 1', mes: '2026-11', ativo: true, aprovado_em: '2026-12-10T12:00:00', aprovado_por: 'ADMIN TESTE' },
+    { unidade: 'PRAIA 2', mes: '2026-11', ativo: true, setor: 'SAVER', setor_nome: 'Saver', venda_ids: [], aprovado_em: '2026-12-10T12:00:00', aprovado_por: 'ADMIN TESTE' },
+];
 const MOVIMENTO = [
     ['PRAIA 1', '2026-11-30', 90000, 20, 800, 12], ['PRAIA 1', '2026-12-12', 30000, 8, 810, 5], ['PRAIA 1', '2026-12-14', 35000.5, 10, 812, 6],
     ['PRAIA 2', '2026-12-12', 20000, 4, 500, 1], ['SERRA', '2026-12-14', 10000, 3, 300, null],
@@ -48,9 +60,11 @@ const METAS = [
     { unidade: 'PRAIA 2', mes: '12', ano: '2026', meta_nutri: 1, meta_produtos: 1, meta_personal: 0, meta_nutri_mensal: 4, meta_plus_mensal: 1, meta_pers_mensal: 0, meta_ativos_mensal: 500, ativos_atual: 500 },
 ];
 
+// Como no sistema de verdade: a Recepção não tem Fechamento (004) nem Pendências (010 e 902)
+const SEM_ACESSO = { RECEPCAO: ['004', '010', '902'], LIDER: ['010'] };
 export const contextoProva = ({ papel = 'ADMIN', topo = null, unidades = UNIDADES, comissao = papel !== 'RECEPCAO', nome = 'ADMIN TESTE', negadas = [], desativadas = [] } = {}) => ({
     agora: AGORA_PROVA, papel, nomeUsuario: nome, ehLoginDaUnidade: papel === 'RECEPCAO',
-    pode: (c) => !negadas.includes(c), verComissao: comissao,
+    pode: (c) => !negadas.includes(c) && !(SEM_ACESSO[papel] || []).includes(c), verComissao: comissao,
     unidadesTodas: UNIDADES, unidadesPermitidas: unidades, unidadesDesativadas: desativadas, unidadeTopo: topo || (unidades.length === 1 ? unidades[0] : null),
     equipe: EQUIPE, pessoas: prepararPessoas(EQUIPE), catalogo: prepararCatalogo({ planos: PLANOS, produtos: PRODUTOS, servicos: SERVICOS }),
     planos: PLANOS, produtos: PRODUTOS, servicos: SERVICOS,
@@ -59,6 +73,16 @@ export const contextoProva = ({ papel = 'ADMIN', topo = null, unidades = UNIDADE
         movimento: async () => MOVIMENTO,
         metas: async ({ ano, mes }) => METAS.filter(m => m.ano === ano && m.mes === mes),
         semPersonal: async () => [{ unidade: 'PRAIA 2', sem_personal: true }],
+        pagamentos: async ({ mes }) => PAGAMENTOS.filter(x => x.mes === mes),
+        crm: async ({ inicio, fim }) => ({ historico: HISTORICO.filter(x => x.data_registro.slice(0, 10) >= inicio && x.data_registro.slice(0, 10) <= fim), feitos: [] }),
+        pendencias: async () => ({
+            vendas: VENDAS_PROVA.filter(x => !x.conferiu && x.data >= '2026-11-01'),
+            movimento: { linhas: MOVIMENTO, temAtivos: true, temNutri: true },
+            metas: METAS.filter(m => m.mes === '12'),
+            semPersonal: [{ unidade: 'PRAIA 2', sem_personal: true }],
+            envios: [], conferenciasRelatorio: [],
+            importacao: { ate: { 'PRAIA 1': '2026-12-11', 'PRAIA 2': '2026-12-09', SERRA: null }, log: [] },
+        }),
     },
 });
 const RECEPCAO = { papel: 'RECEPCAO', unidades: ['PRAIA 1'], nome: 'PRAIA 1' };
@@ -178,8 +202,8 @@ export const PERGUNTAS_PROVA = {
         ['e ontem?', 'Escreva a pergunta inteira'],
         ['como eu lanço uma venda?', 'Ainda não sei responder sobre o passo a passo'],
         ['como foi hoje a venda de plus?', '2 Plus hoje'],                                             // "como foi" pede resultado, não passo a passo
-        ['quantas ligações fizeram hoje', 'Ainda não sei responder sobre CRM'],
-        ['quanto a Lorrane tem de comissão', 'Ainda não sei responder sobre comissão'],
+        ['quantas carteiras estão cheias?', 'Ainda não sei responder sobre visitantes'],
+        ['qual o salário da Lorrane?', 'Ainda não sei responder sobre salários'],
         ['vendeu mais que no mês passado?', 'Ainda não sei responder sobre comparação'],
         ['quanto ela vendeu hoje', 'Escreva de novo com o nome'],
         ['bom dia', 'Não entendi'],
@@ -242,7 +266,12 @@ export const PERGUNTAS_PROVA = {
         [['quantos planos vendeu hoje', 'e a Joaquina?', 'e ontem?'], '1 plano ontem'],                                 // o erro não apaga a conversa
         [['quantos planos vendeu hoje', 'é verdade?'], 'Não entendi "verdade"'],
         [['quanto a Lorrane vendeu hoje', 'qual o cpf dela?'], 'eu não mostro'],
-        [['quanto a Lorrane vendeu hoje', 'e a comissão dela?'], 'Ainda não sei responder sobre comissão'],
+        [['quanto a Lorrane vendeu hoje', 'e a comissão dela?'], 'Lorrane Invento: R$ 0,00 de comissão conferida hoje'],
+        [['quantas pessoas a recepção contatou hoje?', 'e ontem?'], '1 pessoa contatada ontem'],
+        [['quantas pessoas a recepção contatou hoje?', 'e a Thaís?'], 'Thaís Moura contatou 1 pessoa hoje'],
+        [['quem não fez o crm hoje?', 'e ontem?'], 'não fizeram nenhum contato ontem'],
+        [['quanto vai de comissão este mês?', 'e a Lorrane?'], 'Lorrane Invento: R$ 22,00 de comissão conferida'],
+        [['o que falta conferir?', 'e na praia 1?'], '6 vendas sem conferir desde 01/11 em PRAIA 1'],
         [['quanto a Lorrane vendeu hoje', 'e na praia 2?'], 'Você não tem acesso aos dados de PRAIA 2', RECEPCAO],
         [['quanto vendeu hoje', 'obrigado'], 'De nada'],
         [['quanto ela vendeu hoje'], 'Escreva de novo com o nome'],
@@ -263,6 +292,47 @@ export const PERGUNTAS_PROVA = {
         ['quanto vendeu hoje', '5 itens', { papel: 'MENTOR', unidades: ['PRAIA 1', 'SERRA'] }, 'PRAIA 2'],
     ],
 };
+
+Object.assign(PERGUNTAS_PROVA, {
+    Fechamento: [
+        ['o que falta conferir?', '9 vendas sem conferir desde 01/11 em todas as unidades: 1 atrasada'],
+        ['o que falta conferir?', 'A mais antiga é de 10/11'],
+        ['tem venda sem conferir?', '6 vendas sem conferir desde 01/11 em PRAIA 1', NA_PRAIA1],
+        ['tem venda da Lorrane sem conferir?', '3 vendas sem conferir (Lorrane Invento)'],
+        ['quanto vai de comissão este mês?', 'R$ 45,00 de comissão conferida este mês em todas as unidades. Ainda há R$ 49,00 sem conferir'],
+        ['quanto vai de comissão este mês?', 'R$ 22,00 de comissão conferida este mês em PRAIA 1', LIDER],
+        ['quanto a Lorrane tem de comissão?', 'Lorrane Invento: R$ 22,00 de comissão conferida este mês. Ainda há R$ 15,00 sem conferir'],
+        ['o pagamento das comissões foi aprovado?', '1 de 3 unidades com o pagamento de novembro/2026 aprovado'],
+        ['o pagamento foi aprovado?', 'Sim: o pagamento de novembro/2026 de PRAIA 1', NA_PRAIA1],
+        ['o pagamento de dezembro foi aprovado?', 'ainda não terminou'],
+        ['quanto vai de comissão este mês?', 'Seu acesso não mostra Fechamento', RECEPCAO, 'R$'],
+        ['quantos serviços não foram conferidos?', 'O Fechamento aqui não separa por serviço', undefined, '9 vendas'],
+    ],
+    Pendências: [
+        ['o que está faltando hoje?', '3 unidades com pendência agora, de 3'],
+        ['o que está faltando hoje?', 'Falta 1 coisa em PRAIA 1', NA_PRAIA1],
+        ['qual unidade está atrasada?', 'unidades com pendência'],
+        ['quem não importou o faturamento?', '2 unidades com pendência de importação do faturamento'],
+        ['as metas do mês estão preenchidas?', '1 unidade com pendência de metas do mês'],
+        ['a recepção mandou o relatório?', 'PRAIA 1 está em dia em relatório da recepção', NA_PRAIA1],
+        ['o que está faltando hoje?', 'Falta 1 coisa em PRAIA 1', LIDER, 'SERRA'],
+        ['o que está faltando hoje?', 'Seu acesso não mostra Pendências', RECEPCAO],
+        ['quantos planos pendentes?', 'Não achei "pendentes"', undefined, '6 planos'],
+    ],
+    CRM: [
+        ['quantas pessoas a recepção contatou hoje?', '4 pessoas contatadas hoje em todas as unidades, de uma meta de 600 (4 recepcionistas)'],
+        ['quantas pessoas contataram hoje?', '3 pessoas contatadas hoje em PRAIA 1, de uma meta de 300', NA_PRAIA1],
+        ['quem não fez o CRM hoje?', '1 recepcionista não fez nenhum contato hoje em todas as unidades, de 4'],
+        ['quem não fez o crm?', 'Toda a recepção que já devia ter começado fez contato hoje', LIDER],
+        ['quantas ligações fizeram hoje', '2 ligações hoje'],
+        ['quantos whatsapp mandaram hoje', '3 WhatsApps hoje'],
+        ['quantos contatos a Lorrane fez ontem?', 'Lorrane Invento contatou 1 pessoa ontem'],
+        ['quantos contatos fizeram este mês?', '7 contatos este mês'],
+        ['quantos contatos a Maria Rita fez hoje?', 'não aparece no CRM'],
+        ['quantas mensagens a Thaís mandou?', 'Thaís Moura: 1 WhatsApp hoje'],
+        ['quantas pessoas a recepção contatou hoje?', '3 pessoas contatadas', RECEPCAO, 'SERRA'],
+    ],
+});
 
 const textoDoBloco = (b) => [b.titulo && `${b.titulo} — ${b.nota}`, ...b.itens.map(i => [linhaDoItem(i), i.extra, i.sub].filter(Boolean).join(' · '))].filter(Boolean);
 export const textoInteiro = (r) => [r.titulo, r.texto, ...r.blocos.flatMap(textoDoBloco), ...r.considerei, ...r.avisos, ...r.opcoes.map(o => o.rotulo), ...(r.partes || []).map(textoInteiro)].join('\n');

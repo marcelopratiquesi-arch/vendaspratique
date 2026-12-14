@@ -100,10 +100,11 @@ const Linha = ({ i }) => {
     const [barra, fundo] = CORES[tomDaMarca(i.marca)];
     return (
         <li className={`rounded-xl px-3 py-1.5 ${fundo}`}>
-            <div className="flex items-baseline gap-2">
+            {/* valor comprido desce para a linha de baixo, em vez de espremer o nome */}
+            <div className="flex flex-wrap items-baseline gap-x-2">
                 <span aria-hidden="true" className="shrink-0 text-[13px]">{i.marca}</span>
-                <span className="flex-1 min-w-0 text-[13px] font-bold break-words">{i.nome}</span>
-                {i.valor !== '' && <span className="text-[14px] font-black text-right tabular-nums">{i.valor}</span>}
+                <span className="flex-1 min-w-[40%] text-[13px] font-bold break-words">{i.nome}</span>
+                {i.valor !== '' && <span className="ml-auto max-w-full text-[14px] font-black text-right tabular-nums">{i.valor}</span>}
             </div>
             {i.barra !== undefined && <div className="mt-1 h-1.5 rounded-full bg-slate-200/70 dark:bg-slate-700 overflow-hidden"><div className={`h-full rounded-full ${barra}`} style={{ width: `${Math.min(100, Math.max(0, i.barra * 100))}%` }} /></div>}
             {(i.sub || i.extra) && <p className="mt-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">{[i.extra, i.sub].filter(Boolean).join(' · ')}</p>}
@@ -187,7 +188,7 @@ const Botoes = ({ lista, aoEscolher, destaque }) => (
 const Parte = ({ r, escolhida, aoEscolher, aoAbrir }) => (
     <div className="space-y-2">
         <BalaoResposta r={r} />
-        {(r.titulo || r.ensinada) && r.entendeu && !r.duvida && !r.falhou && <CopiarZap r={r} />}
+        {(r.titulo || r.ensinada) && !r.semZap && r.entendeu && !r.duvida && !r.falhou && <CopiarZap r={r} />}
         {r.opcoes.length > 0 && !escolhida && <Botoes lista={r.opcoes} aoEscolher={aoEscolher} destaque />}
         {(r.detalhe || (aoAbrir && r.telas.length > 0)) && (
             <div className="flex flex-wrap items-start gap-x-4">
