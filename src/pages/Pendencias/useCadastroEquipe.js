@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState, useCallback } from 'react';
 import { supabase } from '../../supabaseClient.js';
 import { tx } from '../../i18n/traduzir.js';
 import { conjuntoDeSetores, colaboradoresComProblema } from '../CadastroGeral/cadastroColaborador.js';
+import { lerVinculos, expandirEquipe, mesclarColaborador, atualizarVinculado } from '../CadastroGeral/vinculosEquipe.js';
 
 export const useCadastroEquipe = ({ ativo, unidades = [], colaboradoresApp = [], setColaboradoresApp }) => {
     const [lidos, setLidos] = useState(null);
@@ -17,14 +18,16 @@ export const useCadastroEquipe = ({ ativo, unidades = [], colaboradoresApp = [],
         if (!ativo || !chaveUnidades) { setLidos(null); return undefined; }
         let vivo = true;
         (async () => {
-            const [equipe, listaSetores] = await Promise.all([
+            // Colaborador em várias unidades (15/12/2026): o Líder de cada unidade dele vê a pendência do cadastro
+            const [equipe, listaSetores, vinculos] = await Promise.all([
                 supabase.from('colaboradores').select('*'),
                 supabase.from('setores').select('id, nome'),
+                lerVinculos(),
             ]);
             if (!vivo) return;
             if (equipe.error) { console.warn('Aviso de cadastro da equipe: não deu para ler a equipe.', equipe.error); return; }
             if (listaSetores.error) console.warn('Aviso de cadastro da equipe: não deu para ler os setores (não confere setor fora da lista).', listaSetores.error);
-            setLidos(equipe.data || []);
+            setLidos(expandirEquipe(equipe.data || [], vinculos));
             setSetores(listaSetores.error ? null : (listaSetores.data || []));
         })();
         return () => { vivo = false; };
@@ -32,18 +35,23 @@ export const useCadastroEquipe = ({ ativo, unidades = [], colaboradoresApp = [],
 
     const itens = useMemo(() => {
         if (!ativo || !lidos) return [];
-        const mapa = new Map(lidos.map(c => [c.id, c]));
-        (colaboradoresApp || []).forEach(c => { if (c?.id != null) mapa.set(c.id, c); });
+        const chave = (c) => `${c.id}|${String(c.unidade || '').toUpperCase()}`;
+        const mapa = new Map(lidos.map(c => [chave(c), c]));
+        (colaboradoresApp || []).forEach(c => { if (c?.id != null) mapa.set(chave(c), c); });
         return colaboradoresComProblema([...mapa.values()], chaveUnidades ? chaveUnidades.split('|') : [], conjuntoDeSetores(setores));
     }, [ativo, lidos, colaboradoresApp, setores, chaveUnidades]);
 
     const salvar = useCallback(async (id, campos) => {
         const { data, error } = await supabase.from('colaboradores').update(campos).eq('id', id).select();
         if (error) return { error };
-        const novo = data?.[0];
+        let novo = data?.[0];
+        if (!novo) {
+            // Unidade extra da pessoa: o Líder completa os dados pela consulta segura (só alguns campos)
+            try { novo = await atualizarVinculado(id, campos); } catch (e) { return { error: { message: e.message } }; }
+        }
         if (!novo) return { error: { message: tx('O banco não deixou gravar (confira a permissão de editar a equipe).') } };
-        setLidos(l => (l || []).map(c => (c.id === id ? novo : c)));
-        setColaboradoresApp?.(l => (l || []).map(c => (c.id === id ? novo : c)));
+        setLidos(l => mesclarColaborador(l || [], novo));
+        setColaboradoresApp?.(l => mesclarColaborador(l || [], novo));
         return { data: novo };
     }, [setColaboradoresApp]);
 

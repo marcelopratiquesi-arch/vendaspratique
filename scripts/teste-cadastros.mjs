@@ -153,7 +153,8 @@ teste('Equipe: CPF com dígito errado é barrado e o turno mostra 7h–13h / 13h
 
 // 19) Item 2: o mesmo CPF não entra duas vezes (banco + tela, com e sem pontos)
 teste('Equipe: CPF repetido não salva',
-    cad2.includes(".in('cpf', [payload.cpf, cpfNumeros])") && cad2.includes("const outro = [...(mesmos || []), ...daTela].find(c => c.id !== payload.id);"));
+    cad2.includes(".in('cpf', [payload.cpf, cpfNumeros])") && cad2.includes("[...(mesmos || []), ...daTela].find(c => c.id !== payload.id)") && cad2.includes('acharPorCpf(cpfNumeros)'));
+// (15/12/2026) CPF repetido agora oferece VINCULAR à unidade (colaborador em várias unidades), mas continua sem criar um segundo cadastro
 
 // 20) Itens 4, 5 e 7: comissão com vírgula, aviso ao mudar a comissão e "Vai contar como"
 teste('Catálogo: vírgula na comissão, aviso de que vale só para vendas novas e "Vai contar como"',

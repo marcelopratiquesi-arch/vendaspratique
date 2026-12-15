@@ -8,6 +8,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Pencil, Loader2, Check, AlertTriangle } from 'lucide-react';
 import { supabase } from '../../../supabaseClient.js';
 import Janela from '../../../components/celular/Janela.jsx';
+import { colaboradoresDasUnidades } from '../../CadastroGeral/vinculosEquipe.js';
 import { avisar } from '../../../components/avisar.js';
 import { tx, localeAtual } from '../../../i18n/traduzir.js';
 import { itensCatalogoParaEdicao } from '../../HistoricoVendas/utils.js';
@@ -60,10 +61,9 @@ const JanelaEditarVendaFicha = ({ venda, catalogo = [], onFechar, onSalvou, inic
     // Consultores da unidade da venda (a venda não muda de unidade)
     useEffect(() => {
         let vivo = true;
-        supabase.from('colaboradores').select('nome, ativo').eq('unidade', venda.unidade)
-            .then(({ data, error }) => {
+        colaboradoresDasUnidades([venda.unidade], 'nome, ativo')
+            .then((data) => {
                 if (!vivo) return;
-                if (error) console.warn('Equipe da unidade (editar venda na ficha)', error.message || error);
                 setEquipe((data || []).filter(c => c.ativo !== false).map(c => norm(c.nome)));
             });
         return () => { vivo = false; };

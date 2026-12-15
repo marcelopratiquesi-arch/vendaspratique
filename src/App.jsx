@@ -51,6 +51,7 @@ import { JanelaCadastroEquipe, CartaoCadastroEquipe } from './pages/Pendencias/A
 import { useCadastroEquipe } from './pages/Pendencias/useCadastroEquipe.js';
 import CentralColaboradorGlobal from './pages/CadastroGeral/colaborador/CentralColaboradorGlobal.jsx';
 import { pedirFiltroEquipe } from './pages/CadastroGeral/cadastroColaborador.js';
+import { lerVinculos, expandirEquipe, mesmaUnidade, EVENTO_EQUIPE_MUDOU } from './pages/CadastroGeral/vinculosEquipe.js';
 import { tx } from './i18n/traduzir.js';
 import { avisar } from './components/avisar.js';
 import { usePermissoes } from './permissoes/usePermissoes.js';
@@ -648,12 +649,29 @@ export default function App() {
     const fetchUnidades = useCallback(async (isMounted = true) => { const { data } = await supabase.from('unidades').select('*').order('nome', { ascending: true }); if (aindaVale(isMounted) && data) setUnidades(data); }, []);
     // Recepção recebe só o básico da equipe (nome, setor, unidade, turno, ativo), sem CPF, telefone nem conta: o banco
     // não entrega o resto (decisão do dono, 14/12/2026; sql/2026-12-14-equipe-recepcao). Sem o SQL, lê como antes.
+    // Colaborador em várias unidades (15/12/2026): a pessoa vira uma linha em cada unidade dela (expandirEquipe).
+    // Sem o SQL de sql/2026-12-15-colaborador-varias-unidades, não há vínculos e tudo fica como antes.
+    const unidadesEquipeRef = useRef(null);
     const fetchColaboradores = useCallback(async (isMounted = true) => {
-        const ler = (origem) => (deveFiltrar ? origem.eq('unidade', unidadeFiltro) : origem);
-        let res = equipeCompleta ? null : await ler(supabase.rpc('equipe_basica'));
-        if (!res || res.error?.code === 'PGRST202') res = await ler(supabase.from('colaboradores').select('*'));
+        const vinculos = await lerVinculos();
+        let res = equipeCompleta ? null : await supabase.rpc('equipe_basica');
+        if (!res || res.error?.code === 'PGRST202') {
+            if (deveFiltrar) {
+                // só a unidade escolhida + quem tem esta unidade como extra
+                const ids = [...new Set(vinculos.filter(v => mesmaUnidade(v.unidade, unidadeFiltro)).map(v => v.colaborador_id))];
+                const [daUnidade, extras] = await Promise.all([
+                    supabase.from('colaboradores').select('*').eq('unidade', unidadeFiltro),
+                    ids.length ? supabase.from('colaboradores').select('*').in('id', ids) : Promise.resolve({ data: [] }),
+                ]);
+                res = daUnidade.error ? daUnidade : { data: [...new Map([...(daUnidade.data || []), ...(extras.data || [])].map(c => [c.id, c])).values()] };
+            } else {
+                res = await supabase.from('colaboradores').select('*');
+            }
+        }
         if (res.error) console.warn('Equipe: não deu para ler a lista.', res.error.message);
-        if (aindaVale(isMounted) && res.data) setColaboradores(res.data);
+        if (aindaVale(isMounted) && res.data) {
+            setColaboradores(expandirEquipe(res.data, vinculos, { unidade: deveFiltrar ? unidadeFiltro : null, permitidas: deveFiltrar ? null : unidadesEquipeRef.current }));
+        }
     }, [deveFiltrar, unidadeFiltro, equipeCompleta]);
     const fetchCatalogo = useCallback(async (isMounted = true) => {
         const [{ data }, resGrupos] = await Promise.all([
@@ -821,8 +839,7 @@ export default function App() {
         realtimeChannel = escutar(realtimeChannel, 'leads', encaixar('leads', setDadosVisitantes, recarregarLeads, null, (l) => !ehContatoDeLista(l), avisarContatos));
         realtimeChannel = escutar(realtimeChannel, 'avaliacoes_realizadas', encaixar('avaliacoes', setDadosAvaliacoes, fetchAvaliacoes, fetchAlunosEspecificos));
         realtimeChannel = realtimeChannel
-            .on('postgres_changes', { event: '*', schema: 'public', table: 'colaboradores' }, agendar('colaboradores', fetchColaboradores))
-            .subscribe((status) => {
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'colaboradores' }, agendar('colaboradores', fetchColaboradores))            .subscribe((status) => {
                 // Aviso de conexão: o "ao vivo" caiu (o Supabase tenta voltar sozinho). CLOSED não conta: é a própria
                 // tela fechando o canal (troca de unidade, pausa).
                 if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') { setAoVivoOk(false); return; }
@@ -903,6 +920,25 @@ export default function App() {
         const minhas = new Set(unidadesMentorTodas || []);
         return ativas.filter(u => minhas.has(normalizarNomeBusca(u.nome)));
     }, [ehMentor, unidades, unidadesMentorTodas, liderVariasUnidades, unidadesLiderLogin]);
+    // Unidades que a pessoa pode ver na Equipe (Admin = todas): a linha da unidade principal de alguém que só está
+    // vinculado a uma unidade sua não pode aparecer como se fosse da unidade dela (15/12/2026).
+    const unidadesEquipePermitidas = useMemo(() => {
+        if (usuarioLogado?.role === 'ADMIN') return null;
+        if (usuarioLogado?.role === 'MENTOR' || liderVariasUnidades) return unidadesVisiveis.map(u => u.nome);
+        return usuarioLogado?.unidade ? [usuarioLogado.unidade] : null;
+    }, [usuarioLogado?.role, usuarioLogado?.unidade, liderVariasUnidades, unidadesVisiveis]);
+    const chaveUnidadesEquipe = unidadesEquipePermitidas ? unidadesEquipePermitidas.join('|') : '*';
+    useEffect(() => {
+        unidadesEquipeRef.current = unidadesEquipePermitidas;
+        if (usuarioLogado) fetchColaboradores();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [chaveUnidadesEquipe]);
+    // Vínculo de unidade criado, pedido ou tirado nesta tela: relê a Equipe (a tabela dos vínculos não usa o tempo real)
+    useEffect(() => {
+        const aoMudar = () => fetchColaboradores();
+        window.addEventListener(EVENTO_EQUIPE_MUDOU, aoMudar);
+        return () => window.removeEventListener(EVENTO_EQUIPE_MUDOU, aoMudar);
+    }, [fetchColaboradores]);
 
     // Central de cobranças (decisão do dono, 05/11/2026): Líder = a unidade dele; Mentor = as dele; Admin = todas.
     // Um carregamento só, usado pela janela do login, pelo cartão do canto e pela aba Pendências (com o número vermelho).

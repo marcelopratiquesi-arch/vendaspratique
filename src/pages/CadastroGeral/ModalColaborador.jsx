@@ -5,6 +5,7 @@ import { validarCPFBrasil as validarCPF } from './utilsAlunos.js';
 import CopyButton from '../HistoricoVendas/CopyButton.jsx';
 import { avisar } from '../../components/avisar.js';
 import { tx } from '../../i18n/traduzir.js';
+import { setorTemTurno, mesmaUnidade } from './vinculosEquipe.js';
 
 const ModalColaborador = ({ isOpen, onClose, onSave, isSubmitting, dadosEdicao, listaSetores, unidades, temVisaoGlobal }) => {
     const [nome, setNome] = useState('');
@@ -20,11 +21,16 @@ const ModalColaborador = ({ isOpen, onClose, onSave, isSubmitting, dadosEdicao, 
     const hojeIso = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
     const [dataInicio, setDataInicio] = useState(hojeIso);
     const [retroativo, setRetroativo] = useState(false);
+    // Turno (Manhã/Noite): Recepção e Bem-estar (decisão do dono, 15/12/2026). A cobrança do relatório de fechamento só olha a Recepção.
+    const temTurno = setorTemTurno(role);
     const ehRecepcao = role.toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes('RECEP');
+    // Outras unidades onde a pessoa também trabalha (cadastro único em várias unidades, 15/12/2026)
+    const [extras, setExtras] = useState([]);
 
     useEffect(() => {
         if (isOpen) {
             setTurno(dadosEdicao?.turno || '');
+            setExtras((dadosEdicao?.unidades || []).filter(u => !mesmaUnidade(u, dadosEdicao?.unidade)));
             setDataInicio(dadosEdicao?.data_inicio ? String(dadosEdicao.data_inicio).slice(0, 10) : hojeIso);
             setRetroativo(false);
             if (dadosEdicao) {
@@ -74,7 +80,8 @@ const ModalColaborador = ({ isOpen, onClose, onSave, isSubmitting, dadosEdicao, 
             unidade: unidade.toUpperCase(),
             tipo_conta: tipoConta,
             conta_inter: tipoConta === 'INTER' ? contaInter.trim() : null,
-            turno: ehRecepcao ? (turno || null) : null
+            turno: temTurno ? (turno || null) : null,
+            ...(temVisaoGlobal ? { unidadesExtras: extras.filter(u => !mesmaUnidade(u, unidade)) } : {})
         });
     };
 
@@ -130,9 +137,9 @@ const ModalColaborador = ({ isOpen, onClose, onSave, isSubmitting, dadosEdicao, 
                                 </select>
                             </div>
 
-                            {ehRecepcao && (
+                            {temTurno && (
                                 <div className="sm:col-span-2">
-                                    <label className={labelBase}>{tx("Turno da recepção")}</label>
+                                    <label className={labelBase}>{ehRecepcao ? tx("Turno da recepção") : tx("Turno")}</label>
                                     <div className="flex bg-slate-100 p-1.5 rounded-xl border border-slate-200 shadow-inner dark:bg-slate-800 dark:border-slate-800">
                                         {[['MANHA', tx('Manhã (7h às 13h)')], ['NOITE', tx('Noite (13h às 21h)')], ['', tx('Sem turno')]].map(([valor, rotulo]) => (
                                             <button key={valor || 'nenhum'} type="button" onClick={() => setTurno(valor)}
@@ -141,7 +148,7 @@ const ModalColaborador = ({ isOpen, onClose, onSave, isSubmitting, dadosEdicao, 
                                             </button>
                                         ))}
                                     </div>
-                                    <p className="text-[10px] font-semibold text-slate-400 mt-1.5 ml-1">{tx("Usado para cobrar o relatório de fechamento pelo nome de quem estava no turno.")}</p>
+                                    <p className="text-[10px] font-semibold text-slate-400 mt-1.5 ml-1">{ehRecepcao ? tx("Usado para cobrar o relatório de fechamento pelo nome de quem estava no turno.") : tx("O turno vale para todas as unidades onde a pessoa trabalha.")}</p>
                                 </div>
                             )}
 
@@ -162,11 +169,30 @@ const ModalColaborador = ({ isOpen, onClose, onSave, isSubmitting, dadosEdicao, 
 
                             {temVisaoGlobal && (
                                 <div className="sm:col-span-1">
-                                    <label className={labelBase}>{tx("Unidade Vínculo")}</label>
+                                    <label className={labelBase}>{extras.length || dadosEdicao?.unidades?.length > 1 ? tx("Unidade principal") : tx("Unidade Vínculo")}</label>
                                     <select value={unidade} onChange={e => setUnidade(e.target.value)} required className={`${inputBase} cursor-pointer`}>
                                         <option value="" disabled>{tx("Selecione...")}</option>
                                         {unidades.map(u => <option key={u.id} value={u.nome}>{u.nome}</option>)}
                                     </select>
+                                </div>
+                            )}
+
+                            {temVisaoGlobal && unidade && (
+                                <div className="sm:col-span-2">
+                                    <label className={labelBase}>{tx("Trabalha também em")}</label>
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {unidades.filter(u => !mesmaUnidade(u.nome, unidade)).map(u => {
+                                            const marcada = extras.some(x => mesmaUnidade(x, u.nome));
+                                            return (
+                                                <button key={u.id} type="button" aria-pressed={marcada}
+                                                    onClick={() => setExtras(l => (marcada ? l.filter(x => !mesmaUnidade(x, u.nome)) : [...l, u.nome]))}
+                                                    className={`h-9 px-3 rounded-lg border text-[10px] font-black uppercase tracking-wide transition-colors ${marcada ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-200 text-slate-600 hover:border-blue-300 hover:text-blue-700 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-300'}`}>
+                                                    {marcada && <Check className="w-3 h-3 inline mr-1" />}{u.nome}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                    <p className="text-[10px] font-semibold text-slate-400 mt-1.5 ml-1">{tx("É o mesmo cadastro em todas: CPF, conta, telefone, setor e turno não se repetem. Cada unidade paga só as vendas feitas nela. Sem limite de unidades.")}</p>
                                 </div>
                             )}
 

@@ -24,9 +24,10 @@ import renovacaoCrm from './frases/renovacaoCrm.js'; // aba Renovação do CRM (
 import movimentoTecace from './frases/movimentoTecace.js'; // Movimentação × Tecace (10/12/2026)
 import importacaoPendencia from './frases/importacaoPendencia.js'; // cobrança da importação do Tecace (12/12/2026)
 import perguntas from './frases/perguntas.js'; // aba Perguntas (14/12/2026)
+import equipeUnidades from './frases/equipeUnidades.js'; // colaborador em várias unidades (15/12/2026)
 import fichaVendas from './frases/fichaVendas.js'; // Ficha do aluno: Tecace nas abas, editar/apagar venda (10/12/2026)
 
-const CELULAR = [celA, celB, celC, celD, celE, tecace, planoTecace, fichaVendas, historicoTecace, renovacaoCrm, tecaceCatalogo, movimentoTecace, importacaoPendencia, perguntas];
+const CELULAR = [celA, celB, celC, celD, celE, tecace, planoTecace, fichaVendas, historicoTecace, renovacaoCrm, tecaceCatalogo, movimentoTecace, importacaoPendencia, perguntas, equipeUnidades];
 const juntar = (base, locale) => Object.assign({}, base, ...CELULAR.map(g => g[locale] || {}));
 const FRASES = { 'en-US': juntar(frasesEn, 'en-US'), 'es-AR': juntar(frasesEs, 'es-AR') };
 let idiomaAtual = 'pt-BR';

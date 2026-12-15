@@ -15,6 +15,7 @@ import { fecharContatosPelaVenda } from '../../CrmVisitantes/compraDePlano.js';
 import { formasDoCpf } from '../../Alunos/pagamentosTecace.js';
 import { diaDaVenda } from './conferenciaTecace.js';
 import { mudaDeMes, ehCompraNoSite, VENDEDOR_SITE } from './motivosTecace.js';
+import { colaboradoresDasUnidades } from '../../CadastroGeral/vinculosEquipe.js';
 
 const dataBR = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '');
 const norm = (s) => String(s || '').trim().toUpperCase();
@@ -124,8 +125,8 @@ const equipes = new Map();
 export const equipeDaUnidade = (unidade) => {
     const u = norm(unidade);
     if (!equipes.has(u)) {
-        equipes.set(u, supabase.from('colaboradores').select('nome, ativo').eq('unidade', u)
-            .then(({ data }) => (data || []).filter(c => c.ativo !== false).map(c => norm(c.nome)).sort((a, b) => a.localeCompare(b, 'pt-BR')))
+        equipes.set(u, colaboradoresDasUnidades([u], 'nome, ativo')
+            .then((data) => (data || []).filter(c => c.ativo !== false).map(c => norm(c.nome)).sort((a, b) => a.localeCompare(b, 'pt-BR')))
             .catch(() => { equipes.delete(u); return []; }));
     }
     return equipes.get(u);

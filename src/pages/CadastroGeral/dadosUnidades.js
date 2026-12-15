@@ -4,6 +4,7 @@ import { avisar } from '../../components/avisar.js';
 import { tx } from '../../i18n/traduzir.js';
 import { resumoDaUnidade, mentoresDaUnidade, prontidaoDaUnidade, normalizarUnidade } from '../Configuracoes/conferenciaLogins.js';
 import { metasDaUnidade } from '../Pendencias/pendencias.js';
+import { lerVinculos, expandirEquipe } from './vinculosEquipe.js';
 
 // ==========================================
 // DADOS E AÇÕES DAS UNIDADES — uma peça só, usada pela aba Cadastros → Unidades e pela Central da Unidade
@@ -47,7 +48,7 @@ export const useDadosUnidades = ({ ativo = true, completo = true, unidades = [],
             if (c.error) console.warn('Unidades: não foi possível ler a equipe.', c.error);
             if (m.error) console.warn('Unidades: não foi possível ler as metas do mês.', m.error);
             setUsuarios(l.data || []);
-            setColaboradores(c.data || []);
+            setColaboradores(expandirEquipe(c.data || [], await lerVinculos()));
             setMetas(m.error ? null : (m.data || []));
             setSemPersonal(Object.fromEntries((p.error ? [] : (p.data || [])).filter(x => x.sem_personal).map(x => [normalizarUnidade(x.unidade), true])));
             setCarregado(true);

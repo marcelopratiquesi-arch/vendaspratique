@@ -19,6 +19,7 @@ import { tx } from '../../i18n/traduzir.js';
 import { podeVer, podeFazer } from '../../permissoes/catalogoPermissoes.js';
 import { consumirSubaba, avisarSubabaAtual, EVENTO_PEDIR_SUBABA } from '../../components/subAbas.js';
 import { normalizeString } from '../AnaliseVendas/utils.js';
+import { acharPorCpf, vincularUnidade, tirarDaUnidade, pedirVinculo, atualizarVinculado, mesclarColaborador, mesmaUnidade, avisarEquipeMudou } from './vinculosEquipe.js';
 
 // 🔥 CORREÇÃO: Adicionado 'usuarioVirtual' à assinatura de props para espelhar a unidade da TopBar
 // todasUnidades/setUnidades (09/11/2026): a aba Unidades mostra também as desativadas (o "unidades" daqui são só as visíveis)
@@ -90,13 +91,48 @@ const CadastroGeral = ({ usuarioLogado, usuarioVirtual, unidades = [], todasUnid
             // CPF repetido na Equipe (revisão de 10/11/2026): a mesma pessoa duas vezes duplicaria o consultor na Nova Venda
             // e na comissão. Confere no banco (com e sem pontos) e na lista da tela.
             const cpfNumeros = String(payload.cpf || '').replace(/\D/g, '');
+            const unidadeDestino = temVisaoGlobal ? payload.unidade : (usuarioVirtual?.unidade || usuarioLogado?.unidade);
             if (cpfNumeros.length === 11) {
-                const { data: mesmos, error: erroCpf } = await supabase.from('colaboradores').select('id, nome, unidade, ativo').in('cpf', [payload.cpf, cpfNumeros]);
-                if (erroCpf) console.warn('Equipe: não deu para conferir CPF repetido.', erroCpf);
-                const daTela = colaboradores.filter(c => String(c.cpf || '').replace(/\D/g, '') === cpfNumeros);
-                const outro = [...(mesmos || []), ...daTela].find(c => c.id !== payload.id);
+                // A consulta segura enxerga a rede inteira (o Líder não lê o cadastro de outra unidade). Sem o SQL, vale a busca antiga.
+                const achado = payload.id ? null : await acharPorCpf(cpfNumeros);
+                let outro = achado && achado.id !== payload.id ? achado : null;
+                if (!outro) {
+                    const { data: mesmos, error: erroCpf } = await supabase.from('colaboradores').select('id, nome, unidade, ativo').in('cpf', [payload.cpf, cpfNumeros]);
+                    if (erroCpf) console.warn('Equipe: não deu para conferir CPF repetido.', erroCpf);
+                    const daTela = colaboradores.filter(c => String(c.cpf || '').replace(/\D/g, '') === cpfNumeros);
+                    outro = [...(mesmos || []), ...daTela].find(c => c.id !== payload.id) || null;
+                }
                 if (outro) {
-                    avisar(tx('Este CPF já está na Equipe: {nome} ({unidade}{situacao}). Edite o cadastro que já existe em vez de criar outro.', { nome: outro.nome, unidade: outro.unidade || '—', situacao: outro.ativo === false ? ` · ${tx('desligado')}` : '' }), 'erro');
+                    // Colaborador em várias unidades (15/12/2026, decisão do dono): a mesma pessoa pode trabalhar em mais de uma
+                    // unidade. Em vez de bloquear, oferece vincular a esta unidade (Admin/Mentor direto; Líder pede).
+                    const unidadesDele = outro.unidades || [outro.unidade];
+                    const ja = unidadeDestino && unidadesDele.some(u => mesmaUnidade(u, unidadeDestino));
+                    if (!payload.id && outro.ativo !== false && !ja && unidadeDestino && achado) {
+                        const direto = temVisaoGlobal;
+                        const pergunta = direto
+                            ? tx('{nome} já está na Equipe de {unidades}.\n\nO mesmo colaborador pode trabalhar em mais de uma unidade. Quer vincular {nome} também a {destino}?\n\nOs dados dele (CPF, conta, telefone, setor) continuam os mesmos, num cadastro só.', { nome: outro.nome, unidades: unidadesDele.join(', '), destino: unidadeDestino })
+                            : tx('{nome} já está na Equipe de {unidades}.\n\nO mesmo colaborador pode trabalhar em mais de uma unidade. Quer PEDIR para vincular {nome} também a {destino}?\n\nO pedido vai para o Mentor ou o Admin liberarem. Enquanto isso, nada muda.', { nome: outro.nome, unidades: unidadesDele.join(', '), destino: unidadeDestino });
+                        if (window.confirm(pergunta)) {
+                            try {
+                                if (direto) {
+                                    await vincularUnidade(outro.id, unidadeDestino);
+                                    avisar(tx('{nome} agora também trabalha em {destino}.', { nome: outro.nome, destino: unidadeDestino }), 'sucesso');
+                                } else {
+                                    await pedirVinculo(outro.id, unidadeDestino);
+                                    avisar(tx('Pedido enviado. O Mentor ou o Admin vão liberar {nome} em {destino}.', { nome: outro.nome, destino: unidadeDestino }), 'sucesso');
+                                }
+                                avisarEquipeMudou();
+                                setModalColabAberto(false);
+                            } catch (erroVinculo) {
+                                avisar(tx('Não foi possível vincular: {erro}', { erro: erroVinculo.message }), 'erro');
+                            }
+                        }
+                        setIsSubmitting(false);
+                        return;
+                    }
+                    avisar(ja
+                        ? tx('{nome} já trabalha em {destino}. Edite o cadastro que já existe.', { nome: outro.nome, destino: unidadeDestino })
+                        : tx('Este CPF já está na Equipe: {nome} ({unidade}{situacao}). Edite o cadastro que já existe em vez de criar outro.', { nome: outro.nome, unidade: outro.unidade || '—', situacao: outro.ativo === false ? ` · ${tx('desligado')}` : '' }), 'erro');
                     setIsSubmitting(false);
                     return;
                 }
@@ -115,8 +151,21 @@ const CadastroGeral = ({ usuarioLogado, usuarioVirtual, unidades = [], todasUnid
                 if (erroQtd) console.warn('Equipe: consulta equipe_vendas_do_cpf não existe — rode sql/2026-12-10-cpf-colaborador/1_cpf_acompanha.sql', erroQtd);
                 if (!window.confirm(pergunta)) { setIsSubmitting(false); return; }
             }
-            const unidadeFinal = temVisaoGlobal ? payload.unidade : (usuarioVirtual?.unidade || usuarioLogado?.unidade);
-            const finalPayload = { ...payload, unidade: unidadeFinal };
+            // Quem edita sem ser Admin/Mentor não muda a unidade principal (cadastro de pessoa que está em várias unidades)
+            const unidadeFinal = temVisaoGlobal ? payload.unidade : (antigo ? (antigo.vinculoExtra ? antigo.unidadePrincipal : antigo.unidade) : (usuarioVirtual?.unidade || usuarioLogado?.unidade));
+            const { unidadesExtras, ...semExtras } = payload;
+            const finalPayload = { ...semExtras, unidade: unidadeFinal };
+            const sincronizarExtras = async (id) => {
+                if (!temVisaoGlobal || !Array.isArray(unidadesExtras)) return;
+                const antes = (antigo?.unidades || []).filter(u => !mesmaUnidade(u, unidadeFinal));
+                const entrar = unidadesExtras.filter(u => !antes.some(a => mesmaUnidade(a, u)) && !mesmaUnidade(u, unidadeFinal));
+                const sair = antes.filter(u => !unidadesExtras.some(a => mesmaUnidade(a, u)));
+                const erros = [];
+                for (const u of entrar) { try { await vincularUnidade(id, u); } catch (e) { erros.push(`${u}: ${e.message}`); } }
+                for (const u of sair) { try { await tirarDaUnidade(id, u); } catch (e) { erros.push(`${u}: ${e.message}`); } }
+                if (erros.length) avisar(tx('Algumas unidades não foram atualizadas: {erros}', { erros: erros.join(' · ') }), 'erro');
+                if (entrar.length || sair.length) avisarEquipeMudou();
+            };
             // Sem o campo "turno" no banco (falta rodar sql/2026-11-05-relatorio-fechamento), grava o resto e avisa
             const semTurno = (error) => /turno/i.test(error?.message || '');
             // Sem o campo data_inicio no banco (falta rodar sql/2026-11-18-gestao-a-vista), grava o resto e avisa
@@ -129,7 +178,14 @@ const CadastroGeral = ({ usuarioLogado, usuarioVirtual, unidades = [], todasUnid
                 if (error && semTurno(error)) { delete finalPayload.turno; avisarSemTurno(); ({ data, error } = await supabase.from('colaboradores').update(finalPayload).eq('id', payload.id).select()); }
                 if (error && semInicio(error)) { delete finalPayload.data_inicio; avisarSemInicio(); ({ data, error } = await supabase.from('colaboradores').update(finalPayload).eq('id', payload.id).select()); }
                 if (error) throw error;
-                if (data) setColaboradores(colaboradores.map(c => c.id === payload.id ? data[0] : c));
+                let novo = data?.[0];
+                if (!novo) {
+                    // A regra do banco não deixa editar cadastro cuja unidade principal é de outra pessoa: nas unidades extras,
+                    // o Líder/Mentor completa só os dados que faltam (telefone, conta, setor, turno, CPF).
+                    try { novo = await atualizarVinculado(payload.id, finalPayload); } catch (e) { throw new Error(e.message); }
+                }
+                if (novo) setColaboradores(mesclarColaborador(colaboradores, novo));
+                await sincronizarExtras(payload.id);
             } else {
                 delete finalPayload.id;
                 finalPayload.ativo = true;
@@ -137,7 +193,8 @@ const CadastroGeral = ({ usuarioLogado, usuarioVirtual, unidades = [], todasUnid
                 if (error && semTurno(error)) { delete finalPayload.turno; avisarSemTurno(); ({ data, error } = await supabase.from('colaboradores').insert([finalPayload]).select()); }
                 if (error && semInicio(error)) { delete finalPayload.data_inicio; avisarSemInicio(); ({ data, error } = await supabase.from('colaboradores').insert([finalPayload]).select()); }
                 if (error) throw error;
-                if (data) setColaboradores([...colaboradores, data[0]]);
+                if (data?.[0]) setColaboradores([...colaboradores, { ...data[0], unidades: [data[0].unidade] }]);
+                if (data?.[0]) await sincronizarExtras(data[0].id);
             }
             setModalColabAberto(false);
         } catch (error) {
@@ -160,7 +217,7 @@ const CadastroGeral = ({ usuarioLogado, usuarioVirtual, unidades = [], todasUnid
                 ({ data, error } = await supabase.from('colaboradores').update({ ativo: campos.ativo }).eq('id', colab.id).select());
             }
             if (error) throw error;
-            if (data) setColaboradores(colaboradores.map(c => c.id === colab.id ? data[0] : c));
+            if (data?.[0]) setColaboradores(mesclarColaborador(colaboradores, data[0]));
             return true;
         } catch (error) {
             avisar(tx("Erro ao atualizar status: {message}", { message: error.message }));
@@ -182,6 +239,22 @@ const CadastroGeral = ({ usuarioLogado, usuarioVirtual, unidades = [], todasUnid
         });
         return () => { vivo = false; };
     }, [desligando]);
+
+    // Tirar só desta unidade (o Líder faz isto; desligar da empresa é do Admin/Mentor). Decisão do dono, 15/12/2026.
+    const handleTirarDaUnidade = async (colab) => {
+        const msg = tx('Tirar {nome} da unidade {unidade}?\n\nEle continua trabalhando nas outras unidades ({outras}). Nada é apagado: as vendas dele continuam onde foram feitas.', { nome: colab.nome, unidade: colab.unidade, outras: (colab.unidades || []).filter(u => !mesmaUnidade(u, colab.unidade)).join(', ') });
+        if (!window.confirm(msg)) return;
+        setIsSubmitting(true);
+        try {
+            await tirarDaUnidade(colab.id, colab.unidade);
+            avisar(tx('{nome} saiu da unidade {unidade}.', { nome: colab.nome, unidade: colab.unidade }), 'sucesso');
+            avisarEquipeMudou();
+        } catch (erro) {
+            avisar(tx('Não foi possível tirar da unidade: {erro}', { erro: erro.message }), 'erro');
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
 
     const handleToggleStatusColaborador = async (colab) => {
         const statusAtual = colab.ativo !== false;
@@ -411,8 +484,9 @@ const CadastroGeral = ({ usuarioLogado, usuarioVirtual, unidades = [], todasUnid
                         podeEditarEquipe={podeEditarEquipe}
                         ehAdmin={ehAdmin}
                         listaSetores={listaSetores}
-                        onEdit={(colab) => { setColabEditando(colab); setModalColabAberto(true); }}
+                        onEdit={(colab) => { setColabEditando(colab.vinculoExtra ? { ...colab, unidade: colab.unidadePrincipal } : colab); setModalColabAberto(true); }}
                         onToggleStatus={handleToggleStatusColaborador}
+                        onTirarDaUnidade={handleTirarDaUnidade}
                         onOpenModal={() => { setColabEditando(null); setModalColabAberto(true); }}
                     />
                 )}

@@ -6,6 +6,7 @@ import { chaveDocumento, documentoCompleto } from '../../../components/documento
 import { formasDoCpf } from '../../Alunos/pagamentosTecace.js';
 import { diaDaVenda, ehAlertaTecace } from './conferenciaTecace.js';
 import { motivoDaVenda, alertaVendedor, DIAS_PROCURA_MOTIVO } from './motivosTecace.js';
+import { colaboradoresDasUnidades } from '../../CadastroGeral/vinculosEquipe.js';
 
 const TABELA = 'alunos_pagamentos_tecace';
 const COLUNAS = 'id, cpf, nome, matricula, unidade, data, status, plano, parcela, parcelas, valor_pago';
@@ -36,10 +37,9 @@ const lerPistas = async (alertas) => {
 
 const lerEquipe = async (unidades) => {
     if (!unidades.length) return [];
-    let r = await supabase.from('colaboradores').select('nome, unidade, ativo, desligado_em').in('unidade', unidades);
-    if (r.error) r = await supabase.from('colaboradores').select('nome, unidade, ativo').in('unidade', unidades);
-    if (r.error) throw r.error;
-    return r.data || [];
+    // Quem trabalha na unidade como unidade extra também conta (15/12/2026)
+    try { return await colaboradoresDasUnidades(unidades, 'nome, unidade, ativo, desligado_em'); } catch { /* campo desligado_em ainda não existe */ }
+    return colaboradoresDasUnidades(unidades, 'nome, unidade, ativo');
 };
 
 /** vendas = as da tela (com tipoCatalogo, se tiver); etiquetas = { id: info }. Devolve as etiquetas com { motivo, vendedor }. */
