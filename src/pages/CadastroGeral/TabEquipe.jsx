@@ -36,7 +36,7 @@ const VALORES = {
     banco: c => c.tipo_conta || null,
 };
 
-const TabEquipe = ({ colaboradores = [], onEdit, onToggleStatus, temVisaoGlobal, unidades = [], onOpenModal, podeEditarEquipe = true, ehAdmin = false, listaSetores = [], onSetores, onTirarDaUnidade }) => {
+const TabEquipe = ({ colaboradores = [], onEdit, onToggleStatus, temVisaoGlobal, podeVincularDireto = false, unidades = [], onOpenModal, podeEditarEquipe = true, ehAdmin = false, listaSetores = [], onSetores, onTirarDaUnidade }) => {
     const [termoBusca, setTermoBusca] = useState('');
     // Unidades e setores em caixinhas (10/12/2026, decisão do dono): estado = os escondidos (vazio = todos)
     const [unidadesOcultas, setUnidadesOcultas] = useState([]);
@@ -333,7 +333,7 @@ const TabEquipe = ({ colaboradores = [], onEdit, onToggleStatus, temVisaoGlobal,
                                                             <Unlink className="w-3.5 h-3.5" />
                                                         </button>
                                                     )}
-                                                    {isAtivo && emVariasUnidades && !temVisaoGlobal ? null : isAtivo ? (
+                                                    {isAtivo && emVariasUnidades && !podeVincularDireto ? null : isAtivo ? (
                                                         <button type="button" onClick={() => onToggleStatus(c)} className="w-10 h-10 md:w-8 md:h-8 inline-flex items-center justify-center bg-white text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-lg transition-colors dark:bg-slate-900 dark:text-rose-400 dark:hover:bg-rose-500/10 dark:border-rose-500/30" title={tx('Desligar/Inativar Colaborador')} aria-label={tx('Desligar/Inativar Colaborador')}>
                                                             <PowerOff className="w-3.5 h-3.5" />
                                                         </button>

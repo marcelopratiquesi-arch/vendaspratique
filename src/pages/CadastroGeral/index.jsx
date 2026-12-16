@@ -48,6 +48,9 @@ const CadastroGeral = ({ usuarioLogado, usuarioVirtual, unidades = [], todasUnid
     // Contexto de Permissão Global
     const roleBaseApp = usuarioVirtual?.role || usuarioLogado?.role || '';
     const temVisaoGlobal = roleBaseApp === 'ADMIN' || roleBaseApp === 'MENTOR';
+    // Vincular direto a outra unidade e desligar quem está em várias: Admin e Mentor DE VERDADE (com uma unidade escolhida
+    // no topo eles viram "Líder" no role; e o Líder com várias unidades vira "Mentor"). O banco confere de novo.
+    const podeVincularDireto = ['ADMIN', 'MENTOR'].includes(String(usuarioVirtual?.roleReal || usuarioLogado?.roleReal || usuarioLogado?.role || '').toUpperCase());
     // Editar a equipe: permissão 807 (padrão: Admin, Mentor e Líder; o banco confere, só nas unidades da pessoa)
     const podeEditarEquipe = podeFazer(usuarioVirtual || usuarioLogado, '807');
     // Catálogo e setores: Admin de verdade, mesmo com uma unidade escolhida no topo (corrigido em 06/11/2026;
@@ -108,7 +111,7 @@ const CadastroGeral = ({ usuarioLogado, usuarioVirtual, unidades = [], todasUnid
                     const unidadesDele = outro.unidades || [outro.unidade];
                     const ja = unidadeDestino && unidadesDele.some(u => mesmaUnidade(u, unidadeDestino));
                     if (!payload.id && outro.ativo !== false && !ja && unidadeDestino && achado) {
-                        const direto = temVisaoGlobal;
+                        const direto = podeVincularDireto;
                         const pergunta = direto
                             ? tx('{nome} já está na Equipe de {unidades}.\n\nO mesmo colaborador pode trabalhar em mais de uma unidade. Quer vincular {nome} também a {destino}?\n\nOs dados dele (CPF, conta, telefone, setor) continuam os mesmos, num cadastro só.', { nome: outro.nome, unidades: unidadesDele.join(', '), destino: unidadeDestino })
                             : tx('{nome} já está na Equipe de {unidades}.\n\nO mesmo colaborador pode trabalhar em mais de uma unidade. Quer PEDIR para vincular {nome} também a {destino}?\n\nO pedido vai para o Mentor ou o Admin liberarem. Enquanto isso, nada muda.', { nome: outro.nome, unidades: unidadesDele.join(', '), destino: unidadeDestino });
@@ -156,7 +159,7 @@ const CadastroGeral = ({ usuarioLogado, usuarioVirtual, unidades = [], todasUnid
             const { unidadesExtras, ...semExtras } = payload;
             const finalPayload = { ...semExtras, unidade: unidadeFinal };
             const sincronizarExtras = async (id) => {
-                if (!temVisaoGlobal || !Array.isArray(unidadesExtras)) return;
+                if (!podeVincularDireto || !Array.isArray(unidadesExtras)) return;
                 const antes = (antigo?.unidades || []).filter(u => !mesmaUnidade(u, unidadeFinal));
                 const entrar = unidadesExtras.filter(u => !antes.some(a => mesmaUnidade(a, u)) && !mesmaUnidade(u, unidadeFinal));
                 const sair = antes.filter(u => !unidadesExtras.some(a => mesmaUnidade(a, u)));
@@ -453,7 +456,7 @@ const CadastroGeral = ({ usuarioLogado, usuarioVirtual, unidades = [], todasUnid
 
     return (
         <div className="space-y-4 animate-[fadeIn_0.3s_ease-out] max-w-[1400px] mx-auto relative pb-10">
-            <ModalColaborador isOpen={modalColabAberto} onClose={() => setModalColabAberto(false)} onSave={handleSaveColaborador} isSubmitting={isSubmitting} dadosEdicao={colabEditando} listaSetores={listaSetores} unidades={unidades} temVisaoGlobal={temVisaoGlobal} />
+            <ModalColaborador isOpen={modalColabAberto} onClose={() => setModalColabAberto(false)} onSave={handleSaveColaborador} isSubmitting={isSubmitting} dadosEdicao={colabEditando} listaSetores={listaSetores} unidades={unidades} temVisaoGlobal={temVisaoGlobal} podeVincularDireto={podeVincularDireto} />
             <JanelaDesligamento key={desligando?.id || 'nenhum'} acesso={acessoDoDesligado} podeTirarAcesso={['ADMIN', 'MENTOR'].includes(String(usuarioLogado?.roleReal || roleBaseApp).toUpperCase())} colaborador={desligando} salvando={isSubmitting} onConfirmar={confirmarDesligamento} onCancelar={() => setDesligando(null)} />
             <ModalCatalogo isOpen={modalCatAberto} onClose={() => setModalCatAberto(false)} onSave={handleSaveCatalogo} isSubmitting={isSubmitting} dadosEdicao={catEditando} grupos={gruposCatalogo} unidadesRede={todasUnidades || unidades || []} temUnidades={bancoTemUnidadesDoItem(catalogoCompleto)} />
             <ModalSetor isOpen={modalSetorAberto} onClose={() => setModalSetorAberto(false)} onSave={handleSaveSetor} isSubmitting={isSubmitting} dadosEdicao={setorEditando} />
@@ -480,6 +483,7 @@ const CadastroGeral = ({ usuarioLogado, usuarioVirtual, unidades = [], todasUnid
                         onSetores={veSetores ? () => setVerSetores(true) : undefined}
                         colaboradores={colaboradores} 
                         temVisaoGlobal={temVisaoGlobal} 
+                        podeVincularDireto={podeVincularDireto}
                         unidades={unidades} 
                         podeEditarEquipe={podeEditarEquipe}
                         ehAdmin={ehAdmin}

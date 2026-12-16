@@ -7,7 +7,7 @@ import { avisar } from '../../components/avisar.js';
 import { tx } from '../../i18n/traduzir.js';
 import { setorTemTurno, mesmaUnidade } from './vinculosEquipe.js';
 
-const ModalColaborador = ({ isOpen, onClose, onSave, isSubmitting, dadosEdicao, listaSetores, unidades, temVisaoGlobal }) => {
+const ModalColaborador = ({ isOpen, onClose, onSave, isSubmitting, dadosEdicao, listaSetores, unidades, temVisaoGlobal, podeVincularDireto = false }) => {
     const [nome, setNome] = useState('');
     const [cpf, setCpf] = useState('');
     const [telefone, setTelefone] = useState('');
@@ -81,7 +81,7 @@ const ModalColaborador = ({ isOpen, onClose, onSave, isSubmitting, dadosEdicao, 
             tipo_conta: tipoConta,
             conta_inter: tipoConta === 'INTER' ? contaInter.trim() : null,
             turno: temTurno ? (turno || null) : null,
-            ...(temVisaoGlobal ? { unidadesExtras: extras.filter(u => !mesmaUnidade(u, unidade)) } : {})
+            ...(podeVincularDireto ? { unidadesExtras: extras.filter(u => !mesmaUnidade(u, unidade)) } : {})
         });
     };
 
@@ -177,7 +177,7 @@ const ModalColaborador = ({ isOpen, onClose, onSave, isSubmitting, dadosEdicao, 
                                 </div>
                             )}
 
-                            {temVisaoGlobal && unidade && (
+                            {podeVincularDireto && unidade && (
                                 <div className="sm:col-span-2">
                                     <label className={labelBase}>{tx("Trabalha também em")}</label>
                                     <div className="flex flex-wrap gap-1.5">
