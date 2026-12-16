@@ -66,7 +66,7 @@ teste('Dashboard e Cadastros ligados ao menu (sem rolar até a Movimentação ao
 const equipe = ler('src/pages/CadastroGeral/TabEquipe.jsx');
 teste('Equipe: botões só com a permissão 807 e CPF/conta bancária só para o Admin',
     equipe.includes('{podeEditarEquipe && (') && (equipe.match(/podeEditarEquipe && \(/g) || []).length >= 2
-    && equipe.includes('{ehAdmin && <span className="block text-[10px] font-mono') && cad.includes('ehAdmin={ehAdmin}'));
+    && equipe.includes('{ehAdmin && <span className="flex items-center gap-1 text-[10px] font-mono') && cad.includes('ehAdmin={ehAdmin}'));
 
 // 7) Item 2: o mesmo nome em QUALQUER categoria bloqueia
 teste('Catálogo: nome repetido em outra categoria é bloqueado',

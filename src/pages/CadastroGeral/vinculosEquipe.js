@@ -64,6 +64,16 @@ export const acharPorCpf = async (cpf) => {
         return null;
     }
 };
+/** Para a tela de cadastro (CPF primeiro): diz se o CPF está livre, já é de alguém, ou se não deu para conferir. */
+export const consultarCpf = async (cpf) => {
+    try {
+        const pessoa = ((await chamar('equipe_achar_por_cpf', { p_cpf: cpf })) || [])[0] || null;
+        return pessoa ? { status: 'achou', pessoa } : { status: 'livre' };
+    } catch (e) {
+        console.warn('Equipe: não deu para conferir o CPF antes de preencher.', e.message);
+        return { status: 'erro' };
+    }
+};
 export const vincularUnidade = (id, unidade) => chamar('equipe_vincular_unidade', { p_id: id, p_unidade: unidade });
 export const tirarDaUnidade = (id, unidade) => chamar('equipe_tirar_da_unidade', { p_id: id, p_unidade: unidade });
 export const pedirVinculo = (id, unidade, motivo) => chamar('equipe_pedir_vinculo', { p_id: id, p_unidade: unidade, p_motivo: motivo || null });

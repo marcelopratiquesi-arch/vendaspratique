@@ -306,7 +306,7 @@ const TabEquipe = ({ colaboradores = [], onEdit, onToggleStatus, temVisaoGlobal,
                                                     <span className="w-6 h-6 rounded bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0 dark:bg-emerald-500/20 dark:text-emerald-400"><Zap className="w-3.5 h-3.5" /></span>
                                                     <span>
                                                         <span className="block text-[10px] font-black text-emerald-600 uppercase tracking-widest dark:text-emerald-400">{tx('PIX (Chave CPF)')}</span>
-                                                        {ehAdmin && <span className="block text-[10px] font-mono font-bold text-emerald-800 dark:text-emerald-300">{c.cpf}</span>}
+                                                        {ehAdmin && <span className="flex items-center gap-1 text-[10px] font-mono font-bold text-emerald-800 dark:text-emerald-300">{c.cpf}{c.cpf && <CopyButton textToCopy={soNumeros(c.cpf)} label={tx('Copiar chave PIX')} />}</span>}
                                                         {isAtivo && <span className="mt-0.5 inline-block px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-700 text-[10px] font-black uppercase dark:bg-rose-500/10 dark:text-rose-300" title={tx('O pagamento principal é o Banco Inter. O PIX (chave CPF) é só para quem ainda não tem conta no Inter.')}>{tx('Trocar para Inter')}</span>}
                                                     </span>
                                                 </span>
@@ -315,7 +315,7 @@ const TabEquipe = ({ colaboradores = [], onEdit, onToggleStatus, temVisaoGlobal,
                                                     <span className="w-6 h-6 rounded bg-orange-100 text-orange-600 flex items-center justify-center shrink-0 dark:bg-orange-500/20 dark:text-orange-400"><Building className="w-3.5 h-3.5" /></span>
                                                     <span>
                                                         <span className="block text-[10px] font-black text-orange-600 uppercase tracking-widest dark:text-orange-400">{tx('Banco Inter')}</span>
-                                                        {ehAdmin && <span className="block text-[11px] font-mono font-black text-orange-900 dark:text-orange-300">{c.conta_inter || tx('Não informada')}</span>}
+                                                        {ehAdmin && <span className="flex items-center gap-1 text-[11px] font-mono font-black text-orange-900 dark:text-orange-300">{c.conta_inter || tx('Não informada')}{c.conta_inter && <CopyButton textToCopy={c.conta_inter} label={tx('Copiar conta')} />}</span>}
                                                     </span>
                                                 </span>
                                             ) : (

@@ -259,6 +259,26 @@ const CadastroGeral = ({ usuarioLogado, usuarioVirtual, unidades = [], todasUnid
         }
     };
 
+    // Confirmação do vínculo feita na janela "Novo Colaborador", logo depois de digitar o CPF (16/12/2026)
+    const handleVincularPeloCpf = async (pessoa, destino) => {
+        setIsSubmitting(true);
+        try {
+            if (podeVincularDireto) {
+                await vincularUnidade(pessoa.id, destino);
+                avisar(tx('{nome} agora também trabalha em {destino}.', { nome: pessoa.nome, destino }), 'sucesso');
+            } else {
+                await pedirVinculo(pessoa.id, destino);
+                avisar(tx('Pedido enviado. O Mentor ou o Admin vão liberar {nome} em {destino}.', { nome: pessoa.nome, destino }), 'sucesso');
+            }
+            avisarEquipeMudou();
+            setModalColabAberto(false);
+        } catch (erro) {
+            avisar(tx('Não foi possível vincular: {erro}', { erro: erro.message }), 'erro');
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+
     const handleToggleStatusColaborador = async (colab) => {
         const statusAtual = colab.ativo !== false;
         if (statusAtual) { setDesligando(colab); return; }
@@ -456,7 +476,7 @@ const CadastroGeral = ({ usuarioLogado, usuarioVirtual, unidades = [], todasUnid
 
     return (
         <div className="space-y-4 animate-[fadeIn_0.3s_ease-out] max-w-[1400px] mx-auto relative pb-10">
-            <ModalColaborador isOpen={modalColabAberto} onClose={() => setModalColabAberto(false)} onSave={handleSaveColaborador} isSubmitting={isSubmitting} dadosEdicao={colabEditando} listaSetores={listaSetores} unidades={unidades} temVisaoGlobal={temVisaoGlobal} podeVincularDireto={podeVincularDireto} />
+            <ModalColaborador isOpen={modalColabAberto} onClose={() => setModalColabAberto(false)} onSave={handleSaveColaborador} isSubmitting={isSubmitting} dadosEdicao={colabEditando} listaSetores={listaSetores} unidades={unidades} temVisaoGlobal={temVisaoGlobal} podeVincularDireto={podeVincularDireto} unidadeFixa={usuarioVirtual?.unidade || usuarioLogado?.unidade || ''} onVincular={handleVincularPeloCpf} />
             <JanelaDesligamento key={desligando?.id || 'nenhum'} acesso={acessoDoDesligado} podeTirarAcesso={['ADMIN', 'MENTOR'].includes(String(usuarioLogado?.roleReal || roleBaseApp).toUpperCase())} colaborador={desligando} salvando={isSubmitting} onConfirmar={confirmarDesligamento} onCancelar={() => setDesligando(null)} />
             <ModalCatalogo isOpen={modalCatAberto} onClose={() => setModalCatAberto(false)} onSave={handleSaveCatalogo} isSubmitting={isSubmitting} dadosEdicao={catEditando} grupos={gruposCatalogo} unidadesRede={todasUnidades || unidades || []} temUnidades={bancoTemUnidadesDoItem(catalogoCompleto)} />
             <ModalSetor isOpen={modalSetorAberto} onClose={() => setModalSetorAberto(false)} onSave={handleSaveSetor} isSubmitting={isSubmitting} dadosEdicao={setorEditando} />
